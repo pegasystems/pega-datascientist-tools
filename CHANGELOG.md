@@ -8,6 +8,126 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- What-if: Business Levers in the Decision Analysis Tool: replace levers at
+  Issue, Group, or Action level with a -50% to +50% slider centered on the
+  selected offers' median recorded lever and compare
+  reconstructed Top-N winning-share changes in a delta chart, with independent
+  Issue/Group/Action analysis granularity, arbitration-only selected-target
+  decision coverage, evaluated decision counts, and elapsed time.
+  Reset restores the original levers; 0% replaces them with their median.
+  The same simulation is available through
+  `DecisionAnalyzer.scoring.lever_simulation()` (#1033).
+- Thresholding Analysis shares the same delta comparison, Top-N and analysis
+  granularity controls, and timing footer. Global propensity/priority thresholds
+  filter offers before re-ranking survivors; notebook users can reproduce this
+  with `DecisionAnalyzer.scoring.threshold_simulation()` (#1033).
+- Both simulation pages show overall Before/After horizontal stacked distributions
+  above the gains/losses chart, with shared scales, all categories, and decision
+  counts on hover. Action colors follow the baseline distribution, stay fixed
+  across scenarios, and repeat as needed. Notebook users can call
+  `DecisionAnalyzer.plot.simulation_distribution()` (#1033).
+- Simulation analysis granularity defaults to Group, with explicit choices
+  preserved across both pages (#1033).
+- AGB category gain and split-share plots support `by_split_type=True`
+  for independently normalized All splits, Numeric, and Symbolic rows,
+  classified by actual conditions, with per-subset totals on hover.
+  Paler subset bars at 60% of the reference height emphasize All splits;
+  absent types and models without splits display explanatory notes.
+- `ADMTreesModel.plot.splits_by_namespace()` shows the percentage of split
+  nodes in each predictor category as a 100% stacked horizontal bar, ordered
+  from largest to smallest split share.
+- Per-tree reliability-weighted leaf-score spreads and their ensemble mean
+  for AGB exports with usable leaf sample counts (#1019).
+- AGB `sanity_check()` advisories report the 50% cumulative-gain crossover
+  and the leading non-context predictor's gain share, separately from
+  heuristic warnings. The AGB Explained notebook marks warnings with a
+  red flag icon, distinguishes advisories and predictor warnings with
+  information and warning icons, and handles unavailable AUC and response counts.
+
+### Changed
+
+- Decision Analysis Tool re-ranking treats a zero Value as neutral and keeps
+  mandatory-action ordering independent of reconstructed PVCL scores (#1033).
+- Business Levers marks all-mandatory selections with ★; Thresholding flags
+  all-mandatory populations and explains that thresholds can still filter them.
+- The affected Decision Analysis pages share a collapsed explanation of
+  prioritization and the app's reconstruction assumptions (#1033).
+- Decision Analysis Tool hover tooltips include absolute counts beside
+  percentages, and stacked distribution bars show segment and whole-bar
+  totals. Colored optionality labels fractional counts as weighted decisions.
+  Rank-based win/loss data now retains an additional `Count` column (#1033).
+- **Breaking:** Rename `propensity_th` / `priority_th` to
+  `propensity_threshold` / `priority_threshold` on
+  `DecisionAnalyzer.aggregates.filtered_action_counts()`, and rename
+  `propensity_th` to `propensity_threshold` on the offer-quality pie helpers.
+  Update keyword callers; positional calls are unchanged (#1033).
+- Decision Analysis Tool charts share stable stage/filter-family and categorical
+  colors. Outside simulation distributions, the ten most frequent actions retain
+  distinct colors, with other actions in gray; Win/Loss bars stay fully opaque and outlined. Optionality
+  adds persistent Issue/Group coloring without changing its counts or
+  propensity line (#1033).
+- Thresholding distribution charts are reusable through
+  `DecisionAnalyzer.plot.threshold_distribution()`; existing sliders and
+  chart-click selection behavior are unchanged (#1033).
+- `ADMTreesModel.from_file`, `from_url`, `from_dict` and `from_datamart_blob`
+  now detect encoded AGB scoring-model JSON and decode it, so encoded
+  exports load the same way as decoded ones (#1020). Decoding no longer
+  modifies the caller's dict. Unsupported encodings, unknown predictor
+  indices, out-of-range bins, missing `inputsEncoder` data and models that
+  mix encoded and decoded splits now raise a `ValueError` that explains the
+  problem.
+- `ADMTreesModel.plot.gain_by_namespace()` now shows category gain shares
+  as a 100% stacked horizontal bar, with raw signed gains available on hover
+  and through `return_df=True`. Categories are ordered by decreasing gain
+  share, independently of the split-share plot, with consistent colors.
+  Undefined shares display an explanatory note.
+- Renamed the pooled AGB leaf-score metric `leaf_score_std` to
+  `pooled_leaf_score_std`; update callers to use the new key (#1019).
+
+### Fixed
+
+- Decision Analyzer no longer marks missing or non-finite priority values as
+  mandatory, preventing false warnings and stars in the default sample.
+- Sidebar navigation keeps all available pages visible in standalone tools and
+  the unified launcher, replacing the CSS workaround that hid the menu's
+  expansion button (#1033).
+- AGB tree depth now counts edges from the root, and all gain summaries
+  include signed and zero split gains. Gain shares and entropy are
+  unavailable when the relevant aggregated gains are negative or their total
+  is not positive; individual negative splits are retained (#1022).
+
+- Selected example notebooks accept optional environment variables for custom
+  input data while retaining their bundled or generated sample data defaults.
+
+## [5.1.1] — 2026-11-16
+
+### Added
+
+- Documentation examples of the ADM Health Check and Naive Bayes Model Report,
+  regenerated from the shared synthetic sample during HTML documentation builds.
+- Internal canonical-calendar, per-entity random streams and validated immutable
+  catalogs for the shared synthetic sample generator (#999). The catalogs include
+  explicit action/treatment baselines, predictor policies, model contexts and
+  timed stories.
+- `pdstools.demo_data()` returns the datamart, prediction and Interaction
+  History views of one seeded synthetic world (#999), built lazily and cached
+  per process. `demo_data().write_ds_export(path)` writes the model, predictor
+  and prediction views as Pega dataset export zips that the readers, the CLI
+  and the app upload flows accept.
+- `ADMDatamart.from_mock_data()` builds a datamart from the shared synthetic
+  sample world (#999). It has daily snapshots for 864 action-level models in
+  seven configurations (Naive Bayes and AGB, including a specialized Web model
+  for lending offers), plus the predictor binning of the last snapshot. Use
+  `seed`, `end` and `scale` like `Prediction.from_mock_data()`.
+- `ImpactAnalyzer.from_mock_data()` aggregates the exposures of
+  `IH.from_mock_data()` with matching arguments and a fixed seed and window,
+  so the counts reconcile exactly with that Interaction History (#999). The
+  five experiment types each hold about 1 percent of customers per month,
+  with model control split between two arms; small channels and short windows
+  can leave arms sparse. Pass `return_df=True` for the aggregated frame.
+- `ADMTreesModel.context_key_counts` counts distinct categorical values
+  referenced in tree splits for all standard and configured context keys.
+  The AGB Explained notebook uses it to compare model configurations.
 - `pdstools.utils.cdh_utils.resolve_trend_interval()` and
   `trend_interval_label()` provide shared date-range-based trend cadence
   selection and display labels.
@@ -25,11 +145,44 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Shared sample action weights spread response volumes across issues, with
+  Sales and Service receiving the largest shares in the main channels.
+  The ADM, Interaction History and Impact Analyzer views use the same catalog.
+- Synthetic customer predictors now appear among interaction history and
+  parameter predictors in Naive Bayes and AGB importance plots.
+- The synthetic `Param.CallToActionStyle` predictor is deliberately 100% missing
+  and inactive, while `Param.CreativeFormat` has some missing values, illustrating
+  data-quality issues in the ADM Health Check.
+- `ADMDatamart.plot.tree_map(relative_color=True)` can compare response or
+  positive counts against the largest sibling. The Health Check response
+  overview uses this scale, while hover details retain actual totals.
+- `Prediction.from_mock_data()` now samples the shared synthetic world (#999):
+  five standard predictions (Web, Mobile, E-mail, Call Center and the
+  multi-channel `PredictActionPropensity`) in the real snapshot shape, with
+  Daily AUC rows plus Test, Control and NBA rows. New keyword arguments
+  `seed`, `end` and `scale`; `days` must be at least 56. By default the window
+  ends on the most recent completed Sunday; pass `end="canonical"` for fixed
+  dates. The Call Center prediction is deliberately invalid (tiny model-control
+  arms), so `is_valid` is `False` for the default mock.
+
+- `IH.from_mock_data()` now samples the shared synthetic world (#999): Web,
+  Mobile, Email and a small Call Center, with one exposure per offered
+  action and Impact Analyzer control groups in `MktValue`, `MktType` and
+  `ModelControlGroup`. New columns include `ExposureID`, `SubjectID`,
+  `Treatment`, `ModelPropensity` and `Value`; `BasePropensity` is gone.
+  Email uses Pending, Opened and Accepted outcomes; Call Center uses Pending
+  and Accepted. `outcome_labels_used` declares the labels per channel. The
+  defaults are now `days=182` and `seed=42`, so the data is deterministic;
+  pass `seed=None` for a random world. New keyword arguments `end` and `scale`
+  behave as in `Prediction.from_mock_data()`. Experiment assignments follow
+  actual calendar months, so changing `end` can also change IH decisions and
+  Impact Analyzer aggregates.
+- `IH.get_sequences()` orders each customer's interactions by `OutcomeTime`
+  instead of relying on the input row order.
+
 - ADM Health Check trend plots now use date-range-based daily, weekly, or
   monthly intervals. Success rate and response counts show per-interval
   changes, while performance (AUC) uses the latest value in each interval.
-  `cdh_sample()` uses repository data in source checkouts and falls back to
-  the canonical URL when those files are unavailable.
 - `plot.over_time()` now applies `every` to all metrics, cumulative or not,
   with the same meaning as in Polars `group_by_dynamic`: each model's last
   snapshot per interval is used and `SnapshotTime` is the interval start.
@@ -41,17 +194,29 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   automatic range. `add_metric_limit_lines()` (also used by
   `bubble_chart(show_metric_limits=True)`) adds subtle background bands for
   the threshold ranges.
-- The CDH sample data now spans 18 days (October 13–30, 2026), with model
-  and predictor snapshots sharing the same snapshot times, and includes
-  more actions. Most actions now receive responses every day, so the daily
-  number of used actions stays above the Health Check minimum.
+- The legacy CDH sample archives retained for compatibility span 18 days
+  (October 13–30, 2026), with aligned model and predictor snapshot times.
+  Most actions receive responses every day, so the daily number of used
+  actions stays above the Health Check minimum.
 - **Breaking:** `Analysis.health_check_maturity_overview()` now returns
   `"Number of Action/Treatment Records"` instead of `"Number of Models"`,
   and its category labels describe action/treatment records. Update callers
   that select the previous column name.
 
+### Changed
+
+- Restored `pdstools.cdh_sample()` and `pdstools.datasets.cdh_sample()` as
+  legacy loaders for the historical ADM archives. New reports and notebooks
+  use `pdstools.demo_data()` instead. `demo_data(source="snapshot")` loads the
+  versioned Pega-format ADM, Prediction Studio and Interaction History zips;
+  the Health Check app uses this snapshot while reports and notebooks generate
+  data on demand.
+
 ### Fixed
 
+- ADM treemap hover details now show correct totals and response-weighted
+  metrics at every hierarchy level, including the 50–100 performance scale,
+  and display compact rounded response and positive counts.
 - AGB configuration-summary rows (#667) are now also removed when model data
   is loaded with `ADMDatamart.from_ds_export()`. `read_ds_export()` no longer
   fills null `Channel`, `Direction`, `Issue`, `Group` and `Name` values with

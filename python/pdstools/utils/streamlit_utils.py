@@ -12,7 +12,7 @@ from packaging.version import InvalidVersion, Version
 from .. import __version__ as pdstools_version
 from ..adm.ADMDatamart import ADMDatamart
 from ..prediction.Prediction import Prediction
-from ..utils import datasets
+from ..sample_data import demo_data
 from . import cdh_utils
 
 if TYPE_CHECKING:
@@ -111,19 +111,6 @@ def _apply_sidebar_logo():
             "  padding: 0 1rem 0.75rem;"
             "}"
         )
-    # Streamlit auto-collapses sidebar nav past ~10 items into a
-    # "View N more" button. With three apps hosted side-by-side the
-    # launcher easily exceeds that, hiding entire tools by default.
-    # Force-expand by setting max-height on the nav list and hiding
-    # the toggle. Targets stable testid attributes only — no JS.
-    css_parts.append(
-        "[data-testid='stSidebarNav'] ul {"
-        "  max-height: none !important;"
-        "}"
-        "[data-testid='stSidebarNavViewButton'] {"
-        "  display: none !important;"
-        "}"
-    )
     css_parts.append("</style>")
     st.html("".join(css_parts))
 
@@ -319,8 +306,8 @@ def get_current_index(options, key, default=0):
 
 @st.cache_resource
 def cached_sample():
-    """Cached sample."""
-    return datasets.cdh_sample()
+    """Cached ADM datamart from the versioned demo snapshot."""
+    return demo_data(source="snapshot").datamart
 
 
 @st.cache_resource
@@ -347,8 +334,8 @@ def cached_datamart(**kwargs):
 
 @st.cache_resource
 def cached_sample_prediction():
-    """Cached sample prediction."""
-    return Prediction.from_mock_data(days=60)
+    """Cached Prediction from the versioned demo snapshot."""
+    return demo_data(source="snapshot").prediction
 
 
 @st.cache_resource

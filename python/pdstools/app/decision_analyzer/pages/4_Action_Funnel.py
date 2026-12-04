@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 # python/pdstools/app/decision_analyzer/pages/5_Action_Funnel.py
+from typing import cast
+
 import polars as pl
 import streamlit as st
 
 from pdstools.app.decision_analyzer.da_streamlit_utils import (
+    ANALYSIS_GRANULARITY_LABEL,
     collect_page_filters,
     contextual_filters,
     ensure_data,
@@ -23,12 +26,14 @@ standard_page_config(page_title="Action Funnel · Decision Analysis")
 Understand how your offers flow through the decisioning pipeline and where they drop off.
 See which filtering rules are impacting your offer mix and identify opportunities to improve
 customer reach.
-
-**Key questions:**
-* Which offers are being filtered out too early?
-* Are high-value offers getting blocked by business rules?
-* Where in the pipeline do specific offer categories drop off?
 """
+
+st.info(
+    "- Which offers are filtered out too early?\n"
+    "- Are high-value offers blocked by business rules?\n"
+    "- Where do specific offer categories drop off?",
+    title="Key questions",
+)
 
 ensure_data()
 ensure_funnel()
@@ -70,7 +75,7 @@ with st.session_state["sidebar"]:
         st.session_state.scope = scope_options[0]
     scope_index = get_current_index(scope_options, "scope")
     st.selectbox(
-        "Granularity:",
+        ANALYSIS_GRANULARITY_LABEL,
         options=scope_options,
         index=scope_index,
         key="scope",
@@ -218,7 +223,7 @@ if has_components:
             if sort_by_display is None:
                 st.error("Select a sort option.")
                 st.stop()
-            sort_by = sort_options_mapping[sort_by_display]
+            sort_by = sort_options_mapping[cast(str, sort_by_display)]
 
             impact_fig = da.plot.component_action_impact(
                 top_n=impact_top_n,
@@ -226,6 +231,10 @@ if has_components:
                 additional_filters=combined_filters,
             )
             st.plotly_chart(impact_fig)
+            st.caption(
+                "Colors identify filter families such as eligibility, suitability, and applicability. "
+                "Components spanning multiple families are gray."
+            )
 
             drilldown_df = da.aggregates.get_component_drilldown(
                 component_name=selected_component,
