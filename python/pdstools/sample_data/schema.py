@@ -71,7 +71,7 @@ class ActionChannel:
     configuration: str
     """Primary configuration, never an unsafe fallback."""
     challenger_configuration: str | None
-    """Optional Mobile challenger."""
+    """Optional challenger, shared by every action of the channel."""
     baseline_probability: float
     """Mature action-level response probability."""
     volume_weight: float
@@ -210,6 +210,12 @@ class Configuration:
     """Report sections or demonstrations exercised."""
     performance_plateau: float = 62.0
     """Mean AUC at which mature models of this configuration settle."""
+    multi_channel: bool = False
+    """Whether this configuration has one model per action and channel,
+    without a treatment, next to the channel's own configuration."""
+    exclusive_to: tuple[str, Direction, str, str] | None = None
+    """Channel, direction, issue and group whose actions must route to
+    this configuration and no other; ``None`` for a general configuration."""
 
 
 @dataclass(frozen=True)
@@ -232,6 +238,58 @@ class ModelContext:
     """Action stop day; snapshots continue with frozen counts."""
     prehistory: bool
     """Whether this particular context has pre-window feedback."""
+
+
+CaseKind = Literal["stuck", "weak", "overfit", "showcase", "hidden_name", "hidden_group", "empty_group"]
+
+
+@dataclass(frozen=True)
+class ModelCase:
+    """Plant a standing defect on the models of one action in one channel.
+
+    ``stuck``, ``weak`` and ``overfit`` fix the model performance at chance,
+    just above chance or implausibly high. ``hidden_name``, ``hidden_group``
+    and ``empty_group`` are export-only naming defects. ``showcase`` marks
+    the healthy model used by the default Model Report.
+    """
+
+    kind: CaseKind
+    """Defect to plant."""
+    action_id: str
+    """Action whose models are affected."""
+    channel: str
+    """Channel name."""
+    direction: Direction
+    """Interaction direction."""
+    treatment_ids: tuple[str, ...] | None = None
+    """Treatments whose models are affected; ``None`` means every model of
+    the action in the channel, including multi-channel models."""
+    configuration: str | None = None
+    """Restrict the case to one configuration; ``None`` means all."""
+
+    def applies_to(self, context: ModelContext) -> bool:
+        """Return whether a model context is one this case plants its defect on."""
+        return (
+            context.action_id == self.action_id
+            and context.channel == self.channel
+            and context.direction == self.direction
+            and (self.treatment_ids is None or context.treatment_id in self.treatment_ids)
+            and (self.configuration is None or context.configuration == self.configuration)
+        )
+
+
+@dataclass(frozen=True)
+class SeededCases:
+    """Draw mature models per seed for the model quality defects."""
+
+    stuck: int
+    """Number of models without active predictors at chance performance."""
+    weak: int
+    """Number of models just above chance."""
+    overfit: int
+    """Number of low-volume models with an implausibly high performance."""
+    channels: tuple[str, ...]
+    """Names of the channels whose mature models are eligible."""
 
 
 @dataclass(frozen=True)

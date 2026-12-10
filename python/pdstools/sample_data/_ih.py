@@ -41,7 +41,7 @@ POLICY_PASS = {"eligibility": 0.95, "applicability": 0.85, "suitability": 0.9}
 """Probability that an action passes each synthetic engagement policy for a subject."""
 
 _CANDIDATES = 8
-_MOBILE_AGB_NOISE_FACTOR = 0.55
+_CHALLENGER_NOISE_FACTOR = 0.55
 _CONVERSION = {"Conversion-Test": 0.3, "Conversion-Control": 0.2}
 _CONVERSION_CONTROL_SHARE = 0.2
 _SUBJECTS_PER_INTERACTION = 1 / 3
@@ -154,6 +154,7 @@ class _Candidate:
     treatments: tuple[Treatment, ...]
     shares: tuple[float, ...]
     technique: str
+    challenger_technique: str | None
     value: float
     context: float
     lever: float
@@ -163,6 +164,7 @@ class _Candidate:
 class _Offer:
     candidate: _Candidate
     treatment: Treatment
+    technique: str
     probability: float
     score: float
     random_score: float
@@ -186,6 +188,7 @@ def _catalog(world: SampleWorld) -> dict[str, tuple[tuple[_Candidate, int, int],
                 options,
                 tuple(t.volume_share for t in options),
                 techniques[membership.configuration],
+                techniques.get(membership.challenger_configuration or ""),
                 action_value(action.id),
                 context_weight(action.id),
                 business_lever(action.id),
@@ -321,8 +324,8 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
 
         active, volume_weights = _active(world, channel, day, memo)
         drawn = {c.action.id: c for c in rng.choices(active, volume_weights, k=_CANDIDATES)}
-        mobile_challenger = channel == "Mobile" and day >= world.challenger_day
-        technique = rng.choice(("NaiveBayes", "GradientBoost")) if mobile_challenger else None
+        challenger_day = world.challenger_day(channel)
+        challenged = challenger_day is not None and day >= challenger_day and rng.choice((False, True))
         scale = state.ctr / (1 + state.lift) / world.baseline(channel)
         spec_channel = channels[channel]
         sigma = spec_channel.affinity_sigma
@@ -339,13 +342,15 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
             treatment = rng.choices(candidate.treatments, candidate.shares)[0]
             affinity = exp(sigma * rng.gauss(0.0, 1.0) - sigma * sigma / 2)
             probability = min(0.95, treatment.baseline_probability * scale * affinity)
-            noise = _score_noise(state.auc, technique or candidate.technique)
-            if mobile_challenger and technique == "GradientBoost":
-                noise *= _MOBILE_AGB_NOISE_FACTOR
+            technique = (challenged and candidate.challenger_technique) or candidate.technique
+            noise = _score_noise(state.auc, technique)
+            if challenged:
+                noise *= _CHALLENGER_NOISE_FACTOR
             offers.append(
                 _Offer(
                     candidate,
                     treatment,
+                    technique,
                     probability,
                     _noisy(probability, noise, rng),
                     rng.random(),
@@ -376,7 +381,7 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
                 candidate.action.group,
                 candidate.action.name,
                 treatment.name,
-                technique or candidate.technique,
+                offer.technique,
                 experiment,
                 f"NBAHealth_{group}",
                 mkt_type,

@@ -209,7 +209,7 @@ def test_model_control_labels(raw):
 
 def test_mobile_challenger_mixes_techniques(world, raw):
     mobile = raw.filter(pl.col("pyChannel") == "Mobile").with_columns(day=pl.col("pxOutcomeTime").dt.date())
-    challenger = world.dates[world.challenger_day]
+    challenger = world.dates[world.challenger_day("Mobile")]
     before = set(mobile.filter(pl.col("day") < challenger)["pyModelTechnique"].unique())
     after = set(mobile.filter(pl.col("day") > challenger)["pyModelTechnique"].unique())
     assert before == {"NaiveBayes"}
@@ -240,7 +240,7 @@ def test_mobile_challenger_has_a_modest_auc_advantage(raw, end):
         raw = interaction_history(world, 100_000).collect()
     mobile = raw.filter(
         pl.col("pyChannel") == "Mobile",
-        pl.col("pxOutcomeTime").dt.date() >= world.dates[world.challenger_day],
+        pl.col("pxOutcomeTime").dt.date() >= world.dates[world.challenger_day("Mobile")],
     )
     performance = (
         IH(mobile.lazy()).plot.model_performance_trend(by="ModelTechnique", every="1y", return_df=True).collect()

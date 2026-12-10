@@ -103,6 +103,18 @@ CUSTOM_CONFIGURATIONS = (
         Configuration(name, "NaiveBayes", _CONTEXT_KEYS, _PREDICTOR_IDS, 0, True, "standard", "Invented.", SERVES)
         for name in ("Kiosk_Accept", "Push_Tap_Rate", "Courier_Accept")
     ),
+    Configuration(
+        "AllChannels_Engagement",
+        "NaiveBayes",
+        _CONTEXT_KEYS[:-1],
+        _PREDICTOR_IDS,
+        0,
+        True,
+        "standard",
+        "Invented multi-channel configuration.",
+        SERVES,
+        multi_channel=True,
+    ),
 )
 
 # Issue, group, name, rate multiplier, volume weight and the number of treatments per channel.
@@ -173,5 +185,6 @@ def custom_specification(**changes) -> SampleSpec:
         "predictors": CUSTOM_PREDICTORS,
         "predictor_groups": CUSTOM_GROUPS,
         "stories": (),
+        "cases": (),
     }
     return SampleSpec(**{**fields, **changes})

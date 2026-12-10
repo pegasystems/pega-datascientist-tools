@@ -11,15 +11,17 @@ from ._actions import ACTIONS
 from ._calendar import DEFAULT_DAYS
 from ._configurations import CONFIGURATIONS
 from ._predictors import PREDICTORS
-from ._stories import STORIES
+from ._stories import CASES, STORIES
 from ._treatments import TREATMENTS
 from .schema import (
     Action,
     Channel,
     Configuration,
+    ModelCase,
     ModelContext,
     Predictor,
     PredictorGroup,
+    SeededCases,
     Story,
     Treatment,
 )
@@ -137,6 +139,10 @@ class SampleSpec:
     All nested records contain tuples rather than mutable dictionaries or lists.
     Constructing a modified specification validates cross-references immediately.
     Generated samples and private source-document metadata are not stored here.
+
+    Every field defaults to the built-in retail-banking catalog. A caller
+    with their own catalog passes every field; ``stories=()`` and
+    ``cases=()`` give a control world in which nothing is planted.
     """
 
     channels: tuple[Channel, ...] = CHANNELS
@@ -153,6 +159,8 @@ class SampleSpec:
     """Rationales shared by each family of predictors."""
     stories: tuple[Story, ...] = STORIES
     """Timed underlying-rate and feedback-measurement events."""
+    cases: tuple[ModelCase | SeededCases, ...] = CASES
+    """Standing naming and quality defects planted on models."""
 
     def __post_init__(self) -> None:
         _unique(tuple(c.name for c in self.channels), "Channel")
@@ -195,6 +203,23 @@ class SampleSpec:
             ):
                 raise ValueError(f"{story.name} has an invalid canonical lifetime.")
             _probability(story.ctr_multiplier, f"{story.name} response multiplier")
+        self._validate_cases()
+
+    def _validate_cases(self) -> None:
+        channels = {c.name for c in self.channels}
+        contexts = self.model_contexts
+        for case in self.cases:
+            if isinstance(case, SeededCases):
+                if min(case.stuck, case.weak, case.overfit) < 0 or not set(case.channels) <= channels:
+                    raise ValueError("Seeded cases need non-negative counts and known channels.")
+            elif not any(case.applies_to(context) for context in contexts):
+                raise ValueError(f"The {case.kind} case on {case.action_id} matches no model of the specification.")
+
+    def challenger(self, channel: str) -> Configuration | None:
+        """Return the challenger configuration of a channel, if it has one."""
+        names = {m.challenger_configuration for a in self.actions for m in a.channels if m.channel == channel}
+        name = next(iter(names - {None}), None)
+        return next((c for c in self.configurations if c.name == name), None)
 
     @staticmethod
     def _validate_channel_behaviour(channel: Channel) -> None:
@@ -283,6 +308,8 @@ class SampleSpec:
         channels = {c.name: c for c in self.channels}
         configurations = {c.name: c for c in self.configurations}
         treatments = {t.id: t for t in self.treatments}
+        exclusive = {c.exclusive_to: c.name for c in self.configurations if c.exclusive_to is not None}
+        challengers: dict[str, set[str | None]] = {}
         claimed: list[str] = []
         for action in self.actions:
             stop = action.stop_day if action.stop_day is not None else DEFAULT_DAYS
@@ -298,12 +325,19 @@ class SampleSpec:
                     raise ValueError(f"{action.id} has an unknown channel or mismatched direction.")
                 if membership.configuration not in configurations:
                     raise ValueError(f"{action.id} routes to an unknown configuration.")
-                configuration = configurations[membership.configuration]
-                is_loans = membership.channel == "Web" and action.issue == "Sales" and action.group == "Loans"
-                if is_loans != (configuration.role == "single-group specialization"):
-                    raise ValueError(f"{action.id} violates exclusive Web Loans routing.")
+                scope = (membership.channel, membership.direction, action.issue, action.group)
+                reserved = exclusive.get(scope)
+                if membership.configuration != (reserved or membership.configuration) or (
+                    configurations[membership.configuration].exclusive_to not in (None, scope)
+                ):
+                    raise ValueError(f"{action.id} violates the exclusive routing of a configuration.")
+                if configurations[membership.configuration].multi_channel:
+                    raise ValueError(f"{action.id} routes to a multi-channel configuration.")
+                challengers.setdefault(membership.channel, set()).add(membership.challenger_configuration)
                 if membership.challenger_configuration is not None and (
-                    membership.channel != "Mobile" or membership.challenger_configuration not in configurations
+                    membership.challenger_configuration not in configurations
+                    or membership.challenger_configuration == membership.configuration
+                    or configurations[membership.challenger_configuration].multi_channel
                 ):
                     raise ValueError(f"{action.id} has an invalid challenger route.")
                 if not isfinite(membership.volume_weight) or membership.volume_weight <= 0:
@@ -337,22 +371,24 @@ class SampleSpec:
                     raise ValueError(f"{action.id}/{membership.channel} treatment volume shares must sum to one.")
         if set(claimed) != set(treatments) or len(claimed) != len(treatments):
             raise ValueError("Every treatment must be owned by exactly one action/channel.")
+        if any(len(names) > 1 for names in challengers.values()):
+            raise ValueError("Every action of a channel must share the channel's challenger route.")
 
     @property
     def model_contexts(self) -> tuple[ModelContext, ...]:
-        """Enumerate primary, challenger and derived Omni action-level models."""
+        """Enumerate primary, challenger and derived multi-channel action-level models."""
         configurations = {c.name: c for c in self.configurations}
+        multi_channel = [c.name for c in self.configurations if c.multi_channel]
         contexts = []
         for action in self.actions:
             for membership in action.channels:
                 names = [membership.configuration]
                 if membership.challenger_configuration is not None:
                     names.append(membership.challenger_configuration)
-                if "OmniAdaptiveModel" in configurations:
-                    names.append("OmniAdaptiveModel")
+                names.extend(multi_channel)
                 for name in names:
                     configuration = configurations[name]
-                    treatment_ids = (None,) if name == "OmniAdaptiveModel" else membership.treatment_ids
+                    treatment_ids = (None,) if configuration.multi_channel else membership.treatment_ids
                     for treatment_id in treatment_ids:
                         contexts.append(
                             ModelContext(

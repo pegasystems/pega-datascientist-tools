@@ -185,6 +185,7 @@ CONFIGURATIONS = (
         rationale="Strict subset for Sales / Loans / Web only",
         serves=("health_check", "model_report", "predictor_catalog"),
         performance_plateau=66.0,
+        exclusive_to=("Web", "Inbound", "Sales", "Loans"),
     ),
     Configuration(
         name="Mobile_Click_Through_Rate",
@@ -885,5 +886,6 @@ CONFIGURATIONS = (
         rationale="Existing baseline design channel/technique coverage.",
         serves=("health_check", "model_report", "predictor_catalog"),
         performance_plateau=64.0,
+        multi_channel=True,
     ),
 )

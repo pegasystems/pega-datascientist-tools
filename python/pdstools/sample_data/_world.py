@@ -26,13 +26,12 @@ if TYPE_CHECKING:
 
 CANONICAL_WEEKS = DEFAULT_DAYS // 7
 OMNI = "Omni"
-"""Multi-channel pseudo channel served by ``OmniAdaptiveModel``."""
+"""Multi-channel pseudo channel served by the multi-channel configurations."""
 
 _OMNI_DAILY_RESPONSES = 40_000
 _OMNI_BASELINE = 0.025
 _OMNI_LIFT = 0.45
 _OMNI_AUC = 66.0
-_MOBILE_CHALLENGER = "Mobile_Click_Through_Rate_GB"
 _NEGATIVE_BURST = 2.0
 
 
@@ -131,11 +130,9 @@ class SampleWorld:
             return "recovery", (day - start - duration) / recovery
         return "none", 0.0
 
-    @property
-    def challenger_day(self) -> int:
-        """Window day on which the Mobile AGB challenger starts."""
-        configuration = next(c for c in self.spec.configurations if c.name == _MOBILE_CHALLENGER)
-        return self.window_day(configuration.start_day)
+    def challenger_day(self, channel: str) -> int | None:
+        """Window day on which the challenger of a channel starts; ``None`` without one."""
+        return _challenger_day(self, channel)
 
     @property
     def channels(self) -> tuple[str, ...]:
@@ -184,13 +181,13 @@ class SampleWorld:
             daily = (spec_channel.window_responses or 0) / DEFAULT_DAYS
         return daily * self.scale, spec_channel.baseline_probability
 
-    def _learning(self, day: int, baseline: float, initial: float) -> tuple[float, float, float]:
-        challenger = self.challenger_day
+    def _learning(self, channel: str, day: int, baseline: float, initial: float) -> tuple[float, float, float]:
+        challenger = self.challenger_day(channel)
         nb_learning = 1 - exp(-day / 9)
         nb_lift = 0.05 + 0.37 * (1 - exp(-day / 28))
         nb_auc = 50 + 20 * nb_learning
         ctr = initial + (baseline - initial) * (1 - exp(-day / 14))
-        if day < challenger:
+        if challenger is None or day < challenger:
             return ctr, nb_lift, nb_auc
         age = day - challenger
         agb_learning = 1 - exp(-age / 14)
@@ -210,7 +207,7 @@ def _channel_days(world: SampleWorld, channel: str) -> tuple[ChannelDay, ...]:
         if spec_channel is None:
             ctr, lift, auc = baseline, _OMNI_LIFT, _OMNI_AUC
         elif spec_channel.initial_probability is not None:
-            ctr, lift, auc = world._learning(day, baseline, spec_channel.initial_probability)
+            ctr, lift, auc = world._learning(channel, day, baseline, spec_channel.initial_probability)
         else:
             ctr, lift, auc = baseline, spec_channel.target_lift, spec_channel.stable_auc
         if weekend and spec_channel is not None:
@@ -232,6 +229,12 @@ def _channel_days(world: SampleWorld, channel: str) -> tuple[ChannelDay, ...]:
                 auc -= 4 * (1 - progress)
         result.append(ChannelDay(day, when, volume, ctr, lift, auc, positive_only, burst))
     return tuple(result)
+
+
+@cache
+def _challenger_day(world: SampleWorld, channel: str) -> int | None:
+    configuration = world.spec.challenger(channel)
+    return None if configuration is None else world.window_day(configuration.start_day)
 
 
 @cache
