@@ -20,6 +20,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Sample data stories for a caller's catalog: `Story.volume_multiplier` plants
   a volume outage or surge on a channel and `Story.action_id` restricts a
   story to one action.
+- `DemoData.interaction_counts`: daily impressions and positive responses per
+  treatment at the world's full channel volumes, an aggregate counterpart of
+  the sampled Interaction History.
 - What-if: Business Levers in the Decision Analysis Tool: replace levers at
   Issue, Group, or Action level with a -50% to +50% slider centered on the
   selected offers' median recorded lever and compare

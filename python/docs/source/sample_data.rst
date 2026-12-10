@@ -282,6 +282,21 @@ aggregates these exposures per day, control group, channel and action, so it
 reconciles exactly with the Interaction History. Arms on small channels or
 short windows can be empty or without accepts; they are never filled in.
 
+Aggregate interaction counts
+----------------------------
+
+``demo.interaction_counts`` is the aggregate counterpart of the Interaction
+History view: one row per treatment and day with ``Impressions`` and
+``Positives``, keyed by ``ActionID`` and ``TreatmentID`` next to the channel,
+direction and action hierarchy. It is drawn from the world at the full channel
+volumes rather than from the sampled decisions, without simulating a subject,
+so a treatment's daily series is dense enough to see a story in it. A
+treatment gets its share of the channel volume of the day among the active
+treatments and responds at its own probability; timed stories on the channel
+or the action apply. It agrees with the model snapshots in expectation and has
+its own noise. The built-in world has about 80000 rows and takes under a
+second.
+
 Randomness contract
 -------------------
 

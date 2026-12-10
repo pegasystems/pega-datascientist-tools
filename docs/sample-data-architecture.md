@@ -20,7 +20,7 @@ specification are historical inputs and are not kept in the repository.
 ```
 spec (immutable catalog)  →  world (noise-free truth per channel-day)  →  views
 _spec, _actions, _treatments,   _world                                   _prediction, _adm, _binning,
-_predictors, _configurations,                                            _ih, _impact
+_predictors, _configurations,                                            _ih, _impact, _counts
 _stories, _calendar, _random                                             → _demo.demo_data()
 ```
 
@@ -84,6 +84,9 @@ world of the same seed.
   Prediction views (`test_sample_demo.py::test_adm_and_prediction_views_shift_only_their_timestamps`).
   IH and Impact Analyzer data may change, because experiment assignment follows calendar months.
 - Impact Analyzer mock counts reconcile exactly with IH for matching arguments.
+- `_counts.interaction_counts` draws daily counts per treatment at full volume;
+  it agrees with the model snapshots in expectation, not row by row, and takes
+  under a second for the built-in world.
 - Predictor bin totals reconcile with model snapshots, and stored Performance is
   the AUC of the emitted bins.
 - Model IDs are stable UUIDs. The default Model Report hardcodes the

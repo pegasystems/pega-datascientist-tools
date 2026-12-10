@@ -123,6 +123,21 @@ class DemoData:
         return ih
 
     @cached_property
+    def interaction_counts(self) -> pl.LazyFrame:
+        """Daily impressions and positive responses per treatment.
+
+        The aggregate counterpart of :attr:`ih`: drawn from the world at its
+        full channel volumes instead of from sampled decisions, with one row
+        per treatment and day, keyed by the action and treatment identifiers
+        of the specification.
+        """
+        from ._counts import interaction_counts
+
+        if self.world is None:
+            raise ValueError("Only generated demo data has aggregate interaction counts.")
+        return interaction_counts(self.world)
+
+    @cached_property
     def models(self) -> pl.DataFrame:
         """The models of the world, keyed by the identifiers of the specification.
 
