@@ -12,7 +12,11 @@ Family = Literal["customer", "account", "clickstream", "ih", "param", "external_
 
 @dataclass(frozen=True)
 class Channel:
-    """Define one channel's volume, baseline and demonstration purpose."""
+    """Define one channel's volume, baseline and demonstration purpose.
+
+    A channel is identified by its name and direction, so the same name can
+    exist once inbound and once outbound.
+    """
 
     name: str
     """Display name."""
@@ -28,6 +32,36 @@ class Channel:
     """Reason this channel is in the demo."""
     serves: tuple[str, ...]
     """Report sections or demonstrations exercised."""
+    target_lift: float = 0.4
+    """Mature model lift over random selection."""
+    stable_auc: float = 65.0
+    """Mature channel-level model quality on Pega's 50-100 scale."""
+    weekend_rate_multiplier: float = 1.0
+    """Multiplier on the response probability on Saturdays and Sundays."""
+    initial_probability: float | None = None
+    """First-day response probability of a channel whose models start
+    without history and learn during the window; ``None`` for an
+    established channel."""
+    low_signal_issues: tuple[str, ...] = ()
+    """Issues whose models settle at a weaker performance on this channel."""
+    prehistory_days: tuple[float, float] = (90.0, 270.0)
+    """Range of days of usual volume a model saw before the window."""
+    prediction: str | None = None
+    """Prediction Studio prediction name; ``None`` derives the standard
+    ``Predict<Direction><Name>Propensity``."""
+    nba_arm: bool = True
+    """Whether the prediction reports an NBA arm next to Test and Control."""
+    interaction_share: float | None = None
+    """Fixed share of sampled Interaction History decisions; ``None`` shares
+    what the fixed channels leave by volume."""
+    second_offer_probability: float = 0.0
+    """Probability that a decision shows a second action."""
+    affinity_sigma: float = 0.6
+    """Spread of a subject's affinity for an action, on the log scale."""
+    open_event: bool = False
+    """Whether an exposure is opened before it can be accepted."""
+    response_delay_minutes: float = 0.7
+    """Mean delay between an exposure and its positive response."""
 
 
 @dataclass(frozen=True)
@@ -41,7 +75,7 @@ class ActionChannel:
     configuration: str
     """Primary configuration, never an unsafe fallback."""
     challenger_configuration: str | None
-    """Optional Mobile challenger."""
+    """Optional challenger, shared by every action of the channel."""
     baseline_probability: float
     """Mature action-level response probability."""
     volume_weight: float
@@ -178,6 +212,14 @@ class Configuration:
     """Why this configuration exists."""
     serves: tuple[str, ...]
     """Report sections or demonstrations exercised."""
+    performance_plateau: float = 62.0
+    """Mean AUC at which mature models of this configuration settle."""
+    multi_channel: bool = False
+    """Whether this configuration has one model per action and channel,
+    without a treatment, next to the channel's own configuration."""
+    exclusive_to: tuple[str, Direction, str, str] | None = None
+    """Channel, direction, issue and group whose actions must route to
+    this configuration and no other; ``None`` for a general configuration."""
 
 
 @dataclass(frozen=True)
@@ -202,9 +244,67 @@ class ModelContext:
     """Whether this particular context has pre-window feedback."""
 
 
+CaseKind = Literal["stuck", "weak", "overfit", "showcase", "hidden_name", "hidden_group", "empty_group"]
+
+
+@dataclass(frozen=True)
+class ModelCase:
+    """Plant a standing defect on the models of one action in one channel.
+
+    ``stuck``, ``weak`` and ``overfit`` fix the model performance at chance,
+    just above chance or implausibly high. ``hidden_name``, ``hidden_group``
+    and ``empty_group`` are export-only naming defects. ``showcase`` marks
+    the healthy model used by the default Model Report.
+    """
+
+    kind: CaseKind
+    """Defect to plant."""
+    action_id: str
+    """Action whose models are affected."""
+    channel: str
+    """Channel name."""
+    direction: Direction
+    """Interaction direction."""
+    treatment_ids: tuple[str, ...] | None = None
+    """Treatments whose models are affected; ``None`` means every model of
+    the action in the channel, including multi-channel models."""
+    configuration: str | None = None
+    """Restrict the case to one configuration; ``None`` means all."""
+
+    def applies_to(self, context: ModelContext) -> bool:
+        """Return whether a model context is one this case plants its defect on."""
+        return (
+            context.action_id == self.action_id
+            and context.channel == self.channel
+            and context.direction == self.direction
+            and (self.treatment_ids is None or context.treatment_id in self.treatment_ids)
+            and (self.configuration is None or context.configuration == self.configuration)
+        )
+
+
+@dataclass(frozen=True)
+class SeededCases:
+    """Draw mature models per seed for the model quality defects."""
+
+    stuck: int
+    """Number of models without active predictors at chance performance."""
+    weak: int
+    """Number of models just above chance."""
+    overfit: int
+    """Number of low-volume models with an implausibly high performance."""
+    channels: tuple[str, ...]
+    """Names of the channels whose mature models are eligible."""
+
+
 @dataclass(frozen=True)
 class Story:
-    """Define one timed effect on the canonical opportunity stream."""
+    """Define one timed effect on the canonical opportunity stream.
+
+    A channel story changes the response probability (with the lift and
+    performance dip of a feed-quality problem), withholds negative feedback,
+    or changes the volume. With ``action_id`` it changes the volume and the
+    response probability of that one action instead.
+    """
 
     name: str
     """Stable story identifier."""
@@ -226,3 +326,13 @@ class Story:
     """Why the story is included."""
     serves: tuple[str, ...]
     """Report sections or demonstrations exercised."""
+    direction: Direction | None = None
+    """Direction of the affected channel; ``None`` affects the channel name
+    in every direction it exists."""
+    volume_multiplier: float = 1.0
+    """Multiplier on the opportunity volume during the event: an outage
+    below one, a surge above. It returns to one over the recovery."""
+    action_id: str | None = None
+    """Restrict the story to one action in the channel: its volume and
+    response probability change while every other action stays as it is.
+    ``None`` affects the whole channel."""

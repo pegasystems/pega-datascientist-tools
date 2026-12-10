@@ -27,24 +27,23 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from ._world import SampleWorld
-    from .schema import Action, ActionChannel, Treatment
+    from .schema import Action, ActionChannel, Channel, Direction, Treatment
+
+    ChannelKey = tuple[str, Direction]
 
 IA_TARGET_FRACTION = 0.01
 """Configured target of each Impact Analyzer control group."""
 IA_GROUPS = ("EngagementPolicy", "ModelControl", "LeverPriority", "PropensityPriority", "NBAPrioritization")
 """Active Impact Analyzer experiment types, in stock hash-range order."""
-POSITIVE_OUTCOME = {"Web": "Clicked", "Mobile": "Clicked", "Email": "Accepted", "Call Center": "Accepted"}
-"""Channel-specific positive engagement outcome."""
-IMPRESSION_OUTCOME = {"Web": "Impression", "Mobile": "Impression", "Email": "Pending", "Call Center": "Pending"}
-"""Outcome recorded when an action is offered."""
+POSITIVE_OUTCOME = {"Inbound": "Clicked", "Outbound": "Accepted"}
+"""Positive engagement outcome per direction."""
+IMPRESSION_OUTCOME = {"Inbound": "Impression", "Outbound": "Pending"}
+"""Outcome recorded per direction when an action is offered."""
 POLICY_PASS = {"eligibility": 0.95, "applicability": 0.85, "suitability": 0.9}
 """Probability that an action passes each synthetic engagement policy for a subject."""
 
-_CALL_CENTER_SHARE = 0.01
 _CANDIDATES = 8
-_SECOND_OFFER = {"Web": 0.3, "Mobile": 0.2}
-_AFFINITY_SIGMA = {"Web": 0.9, "Mobile": 0.8, "Email": 0.6, "Call Center": 0.4}
-_MOBILE_AGB_NOISE_FACTOR = 0.55
+_CHALLENGER_NOISE_FACTOR = 0.55
 _CONVERSION = {"Conversion-Test": 0.3, "Conversion-Control": 0.2}
 _CONVERSION_CONTROL_SHARE = 0.2
 _SUBJECTS_PER_INTERACTION = 1 / 3
@@ -157,6 +156,7 @@ class _Candidate:
     treatments: tuple[Treatment, ...]
     shares: tuple[float, ...]
     technique: str
+    challenger_technique: str | None
     value: float
     context: float
     lever: float
@@ -166,6 +166,7 @@ class _Candidate:
 class _Offer:
     candidate: _Candidate
     treatment: Treatment
+    technique: str
     probability: float
     score: float
     random_score: float
@@ -174,10 +175,12 @@ class _Offer:
 
 
 @cache
-def _catalog(world: SampleWorld) -> dict[str, tuple[tuple[_Candidate, int, int], ...]]:
+def _catalog(world: SampleWorld) -> dict[ChannelKey, tuple[tuple[_Candidate, int, int], ...]]:
     treatments = {t.id: t for t in world.spec.treatments}
     techniques = {c.name: c.technique for c in world.spec.configurations}
-    catalog: dict[str, list[tuple[_Candidate, int, int]]] = {c.name: [] for c in world.spec.channels}
+    catalog: dict[ChannelKey, list[tuple[_Candidate, int, int]]] = {
+        (c.name, c.direction): [] for c in world.spec.channels
+    }
     for action in world.spec.actions:
         start = world.window_day(action.start_day) if action.start_day > 0 else 0
         stop = world.days if _runs_to_end(action.stop_day) else world.window_day(action.stop_day or 0)
@@ -189,28 +192,39 @@ def _catalog(world: SampleWorld) -> dict[str, tuple[tuple[_Candidate, int, int],
                 options,
                 tuple(t.volume_share for t in options),
                 techniques[membership.configuration],
+                techniques.get(membership.challenger_configuration or ""),
                 action_value(action.id),
                 context_weight(action.id),
                 business_lever(action.id),
             )
-            catalog[membership.channel].append((candidate, start, stop))
+            catalog[(membership.channel, membership.direction)].append((candidate, start, stop))
     return {channel: tuple(entries) for channel, entries in catalog.items()}
 
 
-def _active(world: SampleWorld, channel: str, day: int, memo: dict) -> tuple[list[_Candidate], list[float]]:
+def _active(world: SampleWorld, channel: ChannelKey, day: int, memo: dict) -> tuple[list[_Candidate], list[float]]:
     key = (channel, day)
     if key not in memo:
         active = [c for c, start, stop in _catalog(world)[channel] if start <= day < stop]
-        memo[key] = (active, [c.membership.volume_weight for c in active])
+        weights = []
+        for candidate in active:
+            effects = world.action_effects(candidate.action.id, *channel)
+            weights.append(candidate.membership.volume_weight * (1.0 if effects is None else effects[day][0]))
+        memo[key] = (active, weights)
     return memo[key]
 
 
-def _channel_shares(world: SampleWorld) -> dict[str, float]:
-    volumes = {c.name: sum(d.volume for d in world.channel_days(c.name)) for c in world.spec.channels}
-    others = sum(v for channel, v in volumes.items() if channel != "Call Center")
-    shares = {channel: (1 - _CALL_CENTER_SHARE) * v / others for channel, v in volumes.items()}
-    shares["Call Center"] = _CALL_CENTER_SHARE
-    return shares
+def _channel_shares(world: SampleWorld) -> dict[ChannelKey, float]:
+    """Share of decisions per channel: fixed shares first, the remainder by volume."""
+    channels = world.spec.channels
+    fixed: dict[ChannelKey, float] = {
+        (c.name, c.direction): c.interaction_share for c in channels if c.interaction_share is not None
+    }
+    volumes: dict[ChannelKey, float] = {
+        (c.name, c.direction): sum(d.volume for d in world.channel_days(c.name, c.direction)) for c in channels
+    }
+    others = sum(v for channel, v in volumes.items() if channel not in fixed)
+    remainder = 1 - sum(fixed.values())
+    return {channel: fixed[channel] if channel in fixed else remainder * v / others for channel, v in volumes.items()}
 
 
 def _score_noise(auc: float, technique: str) -> float:
@@ -249,7 +263,10 @@ def outcome_labels(world: SampleWorld) -> dict[str, dict[str, list[str]]]:
     generic label resolver does not treat as an impression.
     """
     return {
-        f"{c.name}/{c.direction}": {"Impressions": [IMPRESSION_OUTCOME[c.name]], "Accepts": [POSITIVE_OUTCOME[c.name]]}
+        f"{c.name}/{c.direction}": {
+            "Impressions": [IMPRESSION_OUTCOME[c.direction]],
+            "Accepts": [POSITIVE_OUTCOME[c.direction]],
+        }
         for c in world.spec.channels
     }
 
@@ -276,7 +293,11 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
     if isinstance(n, bool) or not isinstance(n, int) or n <= 0:
         raise ValueError("n must be a positive integer.")
     rng = entity_rng(world.seed, "ih", "interactions", str(n))
-    channels = {c.name: c for c in world.spec.channels}
+    channels: dict[ChannelKey, Channel] = {(c.name, c.direction): c for c in world.spec.channels}
+    channel_days = {key: world.channel_days(*key) for key in channels}
+    baselines = {key: world.baseline(*key) for key in channels}
+    challenger_days = {key: world.challenger_day(*key) for key in channels}
+    storied = {s.action_id for s in world.spec.stories if s.action_id is not None}
     shares = _channel_shares(world)
     names, weights = list(shares), list(shares.values())
     subjects = max(1, round(n * _SUBJECTS_PER_INTERACTION))
@@ -285,7 +306,7 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
     plan = []
     for _ in range(n):
         channel = rng.choices(names, weights)[0]
-        days = world.channel_days(channel)
+        days = channel_days[channel]
         day = rng.choices(range(world.days), [d.volume for d in days])[0]
         second = rng.randrange(_FIRST_SECOND, _LAST_SECOND)
         subject = rng.randrange(subjects)
@@ -300,7 +321,7 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
     end = datetime.combine(world.dates[-1], time()) + timedelta(days=1)
 
     for index, (day, second, channel, subject) in enumerate(plan):
-        state = world.channel_days(channel)[day]
+        state = channel_days[channel][day]
         when = start + timedelta(days=day, seconds=second)
         period = f"{when:%Y-%m}"
         if period != current_period:
@@ -320,10 +341,12 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
 
         active, volume_weights = _active(world, channel, day, memo)
         drawn = {c.action.id: c for c in rng.choices(active, volume_weights, k=_CANDIDATES)}
-        mobile_challenger = channel == "Mobile" and day >= world.challenger_day
-        technique = rng.choice(("NaiveBayes", "GradientBoost")) if mobile_challenger else None
-        scale = state.ctr / (1 + state.lift) / world.baseline(channel)
-        sigma = _AFFINITY_SIGMA[channel]
+        challenger_day = challenger_days[channel]
+        challenged = challenger_day is not None and day >= challenger_day and rng.choice((False, True))
+        scale = state.ctr / (1 + state.lift) / baselines[channel]
+        spec_channel = channels[channel]
+        sigma = spec_channel.affinity_sigma
+        impression, positive = IMPRESSION_OUTCOME[spec_channel.direction], POSITIVE_OUTCOME[spec_channel.direction]
         offers = []
         for candidate in drawn.values():
             action_id = candidate.action.id
@@ -335,14 +358,18 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
             eligible, passes = passed[action_id]
             treatment = rng.choices(candidate.treatments, candidate.shares)[0]
             affinity = exp(sigma * rng.gauss(0.0, 1.0) - sigma * sigma / 2)
-            probability = min(0.95, treatment.baseline_probability * scale * affinity)
-            noise = _score_noise(state.auc, technique or candidate.technique)
-            if mobile_challenger and technique == "GradientBoost":
-                noise *= _MOBILE_AGB_NOISE_FACTOR
+            effects = world.action_effects(action_id, *channel) if action_id in storied else None
+            rate_effect = 1.0 if effects is None else effects[day][1]
+            probability = min(0.95, treatment.baseline_probability * scale * affinity * rate_effect)
+            technique = (challenged and candidate.challenger_technique) or candidate.technique
+            noise = _score_noise(state.auc, technique)
+            if challenged:
+                noise *= _CHALLENGER_NOISE_FACTOR
             offers.append(
                 _Offer(
                     candidate,
                     treatment,
+                    technique,
                     probability,
                     _noisy(probability, noise, rng),
                     rng.random(),
@@ -350,7 +377,7 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
                     passes,
                 )
             )
-        count = 1 + (rng.random() < _SECOND_OFFER.get(channel, 0.0))
+        count = 1 + (rng.random() < spec_channel.second_offer_probability)
         chosen = _rank(group, offers)[:count]
         experiment = "Conversion-Control" if rng.random() < _CONVERSION_CONTROL_SHARE else "Conversion-Test"
         mkt_type = "ModelControl" if group.startswith("ModelControl") else (None if group == "NBA" else group)
@@ -361,19 +388,19 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
             decision = {"ModelControl_1": offer.random_score, "ModelControl_2": offer.score}.get(group)
             open_probability = min(1.0, max(offer.probability, 0.08 + 4 * offer.probability))
             open_score = None
-            if channel == "Email":
+            if spec_channel.open_event:
                 open_score = _noisy(open_probability, _score_noise(state.auc, candidate.technique), rng)
             fixed = (
                 interaction_id,
                 f"{interaction_id}-{rank + 1}",
                 subject_id,
-                channel,
-                channels[channel].direction,
+                spec_channel.name,
+                spec_channel.direction,
                 candidate.action.issue,
                 candidate.action.group,
                 candidate.action.name,
                 treatment.name,
-                technique or candidate.technique,
+                offer.technique,
                 experiment,
                 f"NBAHealth_{group}",
                 mkt_type,
@@ -387,19 +414,19 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
                 open_score,
             )
             shown = when + timedelta(seconds=rank)
-            events: list[tuple[datetime, str, float | None]] = [(shown, IMPRESSION_OUTCOME[channel], None)]
+            events: list[tuple[datetime, str, float | None]] = [(shown, impression, None)]
             positive_time = None
-            if channel == "Email":
+            if spec_channel.open_event:
                 if rng.random() < open_probability:
                     opened = shown + timedelta(minutes=rng.expovariate(1 / 360))
                     events.append((opened, "Opened", None))
                     if rng.random() < offer.probability / open_probability:
                         positive_time = opened + timedelta(minutes=rng.expovariate(1 / 20))
             elif rng.random() < offer.probability:
-                delay = rng.expovariate(1 / 3) if channel == "Call Center" else rng.expovariate(1 / 0.7)
+                delay = rng.expovariate(1 / spec_channel.response_delay_minutes)
                 positive_time = shown + timedelta(minutes=delay)
             if positive_time is not None:
-                events.append((positive_time, POSITIVE_OUTCOME[channel], candidate.value))
+                events.append((positive_time, positive, candidate.value))
                 if rng.random() < _CONVERSION[experiment]:
                     converted = positive_time + timedelta(hours=rng.expovariate(1 / 30))
                     if converted < end:

@@ -70,16 +70,17 @@ def test_one_impression_per_exposure(exposures):
 
 
 def test_channel_outcomes(raw):
-    outcomes = raw.group_by("pyChannel").agg(pl.col("pyOutcome").unique())
-    for channel, seen in outcomes.iter_rows():
-        assert IMPRESSION_OUTCOME[channel] in seen
-        assert POSITIVE_OUTCOME[channel] in seen
+    outcomes = raw.group_by("pyChannel", "pyDirection").agg(pl.col("pyOutcome").unique())
+    assert outcomes.height == 4
+    for _, direction, seen in outcomes.iter_rows():
+        assert IMPRESSION_OUTCOME[direction] in seen
+        assert POSITIVE_OUTCOME[direction] in seen
 
 
 def test_ctr_tracks_world(world, exposures):
     for channel in world.spec.channels:
         rows = exposures.filter(pl.col("pyChannel") == channel.name)
-        ctr = rows["pyOutcome"].list.contains(POSITIVE_OUTCOME[channel.name]).mean()
+        ctr = rows["pyOutcome"].list.contains(POSITIVE_OUTCOME[channel.direction]).mean()
         days = world.channel_days(channel.name)
         expected = sum(d.ctr * d.volume for d in days) / sum(d.volume for d in days)
         assert ctr == pytest.approx(expected, rel=0.25), channel.name
@@ -208,7 +209,7 @@ def test_model_control_labels(raw):
 
 def test_mobile_challenger_mixes_techniques(world, raw):
     mobile = raw.filter(pl.col("pyChannel") == "Mobile").with_columns(day=pl.col("pxOutcomeTime").dt.date())
-    challenger = world.dates[world.challenger_day]
+    challenger = world.dates[world.challenger_day("Mobile")]
     before = set(mobile.filter(pl.col("day") < challenger)["pyModelTechnique"].unique())
     after = set(mobile.filter(pl.col("day") > challenger)["pyModelTechnique"].unique())
     assert before == {"NaiveBayes"}
@@ -239,7 +240,7 @@ def test_mobile_challenger_has_a_modest_auc_advantage(raw, end):
         raw = interaction_history(world, 100_000).collect()
     mobile = raw.filter(
         pl.col("pyChannel") == "Mobile",
-        pl.col("pxOutcomeTime").dt.date() >= world.dates[world.challenger_day],
+        pl.col("pxOutcomeTime").dt.date() >= world.dates[world.challenger_day("Mobile")],
     )
     performance = (
         IH(mobile.lazy()).plot.model_performance_trend(by="ModelTechnique", every="1y", return_df=True).collect()

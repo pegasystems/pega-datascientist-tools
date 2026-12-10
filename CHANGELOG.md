@@ -8,6 +8,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `demo_data(spec=...)` generates the datamart, prediction and Interaction
+  History views for a caller's own catalog. `pdstools.sample_data` exports
+  `SampleSpec` and its records. Channel behaviour is part of the `Channel`
+  record instead of tables keyed by the built-in names, a channel is
+  identified by name and direction, any channel can have a challenger, and
+  planted model defects are `ModelCase` and `SeededCases` records, so
+  `stories=()` and `cases=()` give a control world. `DemoData.models` maps
+  each `ModelID` to the action and treatment identifiers of the
+  specification. The built-in demo data is unchanged.
+- Sample data stories for a caller's catalog: `Story.volume_multiplier` plants
+  a volume outage or surge on a channel and `Story.action_id` restricts a
+  story to one action.
+- `DemoData.interaction_counts`: daily impressions and positive responses per
+  treatment at the world's full channel volumes, an aggregate counterpart of
+  the sampled Interaction History.
 - What-if: Business Levers in the Decision Analysis Tool: replace levers at
   Issue, Group, or Action level with a -50% to +50% slider centered on the
   selected offers' median recorded lever and compare

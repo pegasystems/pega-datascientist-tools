@@ -13,36 +13,26 @@ import polars as pl
 from ._calendar import DEFAULT_DAYS
 from ._random import entity_rng
 from ._world import OMNI, SampleWorld, binomial
+from .schema import ModelCase, SeededCases
 
 if TYPE_CHECKING:
     from ._spec import SampleSpec
-    from .schema import ModelContext
+    from .schema import Channel, ModelContext
 
 APPLIES_TO_CLASS = "Data-Decision-Request-Customer"
 """Class the sample's ADM models apply to."""
 
 _ID_NAMESPACE = uuid5(NAMESPACE_URL, "https://github.com/pegasystems/pega-datascientist-tools/sample-data/adm")
 _SNAPSHOT_TIME = "T220349.000 GMT"
-_OMNI_CONFIGURATION = "OmniAdaptiveModel"
 
 _LEARNING_POSITIVES = {"NaiveBayes": 150.0, "GradientBoost": 120.0}
-_PLATEAU = {
-    "Web_Click_Through_Rate_GB": 68.0,
-    "Web_Loans_Click_Through_Rate_GB": 66.0,
-    "Mobile_Click_Through_Rate": 69.0,
-    "Mobile_Click_Through_Rate_GB": 72.0,
-    "Email_Click_Through_Rate": 63.0,
-    "CallCenterAcceptRateOutbound": 57.0,
-    _OMNI_CONFIGURATION: 64.0,
-}
 _PLATEAU_SD = 4.5
 _PLATEAU_RANGE = (53.0, 82.0)
-_LOW_SIGNAL_PLATEAU = {("Web", "Risk"): 54.0, ("Email", "Service"): 54.0}
+_LOW_SIGNAL_PLATEAU = 54.0
 _LOW_SIGNAL_PLATEAU_SD = 1.5
 _ACTIVE_SHARE = {"NaiveBayes": (0.20, 0.03, 0.45), "GradientBoost": (0.40, 0.20, 0.80)}
-_PREHISTORY_DAYS = (90.0, 270.0)
-_SHORT_PREHISTORY_DAYS = (7.0, 28.0)
-_SEEDED_CASES = {"stuck": 12, "weak": 12, "overfit": 4}
+_NAMING_KINDS = ("hidden_name", "hidden_group", "empty_group")
+_QUALITY_KINDS = ("stuck", "weak", "overfit")
 _SEEDED_MIN_EXPECTED_POSITIVES = 250
 _DEFAULT_REPORT_ACTIVE = 30
 _NOVELTY_BOOST = 3.0
@@ -97,9 +87,20 @@ class AdmModel:
     """Deliberate naming defect: ``hidden_name``, ``hidden_group`` or ``empty_group``."""
 
 
-def model_id(configuration: str, action_id: str, channel: str, treatment_id: str | None) -> str:
-    """Return the seed-independent ModelID of one model context."""
-    return str(uuid5(_ID_NAMESPACE, f"{configuration}|{action_id}|{channel}|{treatment_id or ''}"))
+def model_id(
+    configuration: str,
+    action_id: str,
+    channel: str,
+    treatment_id: str | None,
+    direction: str | None = None,
+) -> str:
+    """Return the seed-independent ModelID of one model context.
+
+    The direction is part of the identity only where it is passed: for a
+    channel name that the specification has in both directions.
+    """
+    identity = f"{configuration}|{action_id}|{channel}|{treatment_id or ''}"
+    return str(uuid5(_ID_NAMESPACE, identity if direction is None else f"{identity}|{direction}"))
 
 
 def summary_model_id(configuration: str) -> str:
@@ -119,31 +120,15 @@ def adm_models(spec: SampleSpec) -> tuple[AdmModel, ...]:
     actions = {a.id: a for a in spec.actions}
     treatments = {t.id: t for t in spec.treatments}
     configurations = {c.name: c for c in spec.configurations}
-    memberships = {(a.id, m.channel): m for a in spec.actions for m in a.channels}
-
-    full_window = [
-        a for a in spec.actions if a.start_day == 0 and _runs_to_end(a.stop_day) and a.model_category is None
-    ]
-    hidden_name_action = next(a for a in full_window if any(len(m.treatment_ids) == 3 for m in a.channels))
-    hidden_name_membership = next(m for m in hidden_name_action.channels if len(m.treatment_ids) == 3)
-    hidden_name_treatments = set(
-        sorted(hidden_name_membership.treatment_ids, key=lambda t: -treatments[t].volume_share)[1:]
-    )
-    hidden_group_action = next(
-        a for a in full_window if a is not hidden_name_action and any(m.channel == "Mobile" for m in a.channels)
-    )
-    empty_group = {
-        (a.id, a.channels[0].treatment_ids[0])
-        for a in [
-            *[a for a in reversed(full_window) if a.channels[0].channel == "Web"][:2],
-            *[a for a in reversed(full_window) if a.channels[0].channel == "Email"][:1],
-        ]
-    }
+    memberships = {(a.id, m.channel, m.direction): m for a in spec.actions for m in a.channels}
+    names = [c.name for c in spec.channels]
+    both_directions = {name for name in names if names.count(name) > 1}
+    naming = [c for c in spec.cases if isinstance(c, ModelCase) and c.kind in _NAMING_KINDS]
 
     models = []
     for context in spec.model_contexts:
         action = actions[context.action_id]
-        membership = memberships[(context.action_id, context.channel)]
+        membership = memberships[(context.action_id, context.channel, context.direction)]
         configuration = configurations[context.configuration]
         if context.treatment_id is None:
             treatment = None
@@ -153,16 +138,25 @@ def adm_models(spec: SampleSpec) -> tuple[AdmModel, ...]:
             treatment = treatments[context.treatment_id]
             weight = membership.volume_weight * treatment.volume_share
             rate = treatment.baseline_probability
-        name, group, case = action.name, action.group, None
-        if action is hidden_name_action and context.treatment_id in hidden_name_treatments:
-            name, case = name + ZERO_WIDTH_SPACE, "hidden_name"
-        elif action is hidden_group_action and context.channel == "Mobile":
-            group, case = group + NO_BREAK_SPACE, "hidden_group"
-        elif (action.id, context.treatment_id) in empty_group and context.configuration != _OMNI_CONFIGURATION:
-            group, case = "", "empty_group"
+        name, group = action.name, action.group
+        case = next(
+            (c.kind for kind in _NAMING_KINDS for c in naming if c.kind == kind and c.applies_to(context)), None
+        )
+        if case == "hidden_name":
+            name += ZERO_WIDTH_SPACE
+        elif case == "hidden_group":
+            group += NO_BREAK_SPACE
+        elif case == "empty_group":
+            group = ""
         models.append(
             AdmModel(
-                model_id(context.configuration, context.action_id, context.channel, context.treatment_id),
+                model_id(
+                    context.configuration,
+                    context.action_id,
+                    context.channel,
+                    context.treatment_id,
+                    context.direction if context.channel in both_directions else None,
+                ),
                 context,
                 configuration.technique,
                 action.issue,
@@ -180,20 +174,30 @@ def adm_models(spec: SampleSpec) -> tuple[AdmModel, ...]:
 
 
 def default_report_model(spec: SampleSpec) -> AdmModel:
-    """Return the Mobile NB model used by the default Model Report.
+    """Return the model used by the default Model Report.
 
-    It is the busiest Mobile Naive Bayes model that exists for the whole
-    window, so it is mature with about thirty active predictors.
+    It is the model of the specification's ``showcase`` case: in the
+    built-in catalog the busiest Mobile Naive Bayes model that exists for
+    the whole window, so it is mature with about thirty active predictors.
+
+    Raises
+    ------
+    ValueError
+        If the specification has no ``showcase`` case.
     """
-    candidates = [
-        m
-        for m in adm_models(spec)
-        if m.context.configuration == "Mobile_Click_Through_Rate"
-        and m.context.start_day == 0
-        and _runs_to_end(m.context.stop_day)
-        and m.naming_case is None
-    ]
-    return max(candidates, key=lambda m: (m.weight, m.model_id))
+    models = _showcase_models(spec)
+    if not models:
+        raise ValueError("The specification has no showcase case to take the default report model from.")
+    return models[0]
+
+
+def _showcase_models(spec: SampleSpec) -> tuple[AdmModel, ...]:
+    return _case_models(spec, ("showcase",))
+
+
+def _case_models(spec: SampleSpec, kinds: tuple[str, ...]) -> tuple[AdmModel, ...]:
+    cases = [c for c in spec.cases if isinstance(c, ModelCase) and c.kind in kinds]
+    return tuple(m for m in adm_models(spec) if any(c.applies_to(m.context) for c in cases))
 
 
 def _runs_to_end(stop_day: int | None) -> bool:
@@ -214,11 +218,15 @@ def _pool(world: SampleWorld, model: AdmModel, day: int) -> tuple[str, float]:
     Multi-channel models learn from the same responses as the channel models,
     so they form a separate pool per channel rather than competing for traffic.
     """
-    channel = model.context.channel
-    if model.context.configuration == _OMNI_CONFIGURATION:
-        return f"{channel}|{OMNI}", 1.0
-    if channel == "Mobile" and day >= world.challenger_day:
-        return f"{channel}|{model.technique}", 0.5
+    name, direction = model.context.channel, model.context.direction
+    channel = f"{name}/{direction}"
+    if model.context.treatment_id is None:
+        return f"{channel}|{OMNI}|{model.context.configuration}", 1.0
+    challenger_day = world.challenger_day(name, direction)
+    if challenger_day is not None and day >= challenger_day:
+        challenger = world.spec.challenger(name, direction)
+        role = "challenger" if challenger is not None and challenger.name == model.context.configuration else "primary"
+        return f"{channel}|{role}", 0.5
     return channel, 1.0
 
 
@@ -228,8 +236,9 @@ def _weight(model: AdmModel, start: int, day: int) -> float:
     return model.weight * (1 + _NOVELTY_BOOST * exp(-(day - start) / _NOVELTY_DAYS))
 
 
-def _has_prehistory(model: AdmModel) -> bool:
-    return model.context.prehistory and model.context.channel != "Mobile"
+def _has_prehistory(world: SampleWorld, model: AdmModel) -> bool:
+    channel = world.channel(model.context.channel, model.context.direction)
+    return model.context.prehistory and (channel is None or channel.initial_probability is None)
 
 
 @cache
@@ -240,6 +249,17 @@ def seeded_cases(world: SampleWorld) -> dict[str, str]:
     for the whole window, so their counts make them mature.
     """
     models = adm_models(world.spec)
+    cases: dict[str, str] = {
+        m.model_id: case.kind
+        for case in world.spec.cases
+        if isinstance(case, ModelCase) and case.kind in _QUALITY_KINDS
+        for m in models
+        if case.applies_to(m.context)
+    }
+    seeded = [c for c in world.spec.cases if isinstance(c, SeededCases)]
+    if not seeded:
+        return cases
+    reserved = {*cases, *(m.model_id for m in _showcase_models(world.spec))}
     initial_totals: dict[str, float] = {}
     for model in models:
         start, stop = _window_bounds(world, model.context)
@@ -251,15 +271,14 @@ def seeded_cases(world: SampleWorld) -> dict[str, str]:
         (
             m
             for m in models
-            if _has_prehistory(m)
-            and m.context.channel in ("Web", "Email")
+            if _has_prehistory(world, m)
             and _runs_to_end(m.context.stop_day)
             and m.naming_case is None
-            and m.model_id != default_report_model(world.spec).model_id
+            and m.model_id not in reserved
             and (
-                world.channel_days(m.context.channel)[0].volume
+                world._daily_volume(m.context.channel, m.context.direction)[0]
                 / world.scale
-                * (world.days + _PREHISTORY_DAYS[0])
+                * (world.days + _channel(world, m).prehistory_days[0])
                 * m.weight
                 / initial_totals[_pool(world, m, 0)[0]]
                 * m.rate
@@ -269,14 +288,28 @@ def seeded_cases(world: SampleWorld) -> dict[str, str]:
         key=lambda m: (m.weight, m.model_id),
     )
     rng = entity_rng(world.seed, "adm", "seeded-cases")
-    quiet = eligible[: len(eligible) // 4]
-    overfit = rng.sample(quiet, _SEEDED_CASES["overfit"])
-    rest = [m for m in eligible if m not in overfit]
-    chosen = rng.sample(rest, _SEEDED_CASES["stuck"] + _SEEDED_CASES["weak"])
-    cases = {m.model_id: "overfit" for m in overfit}
-    cases.update({m.model_id: "stuck" for m in chosen[: _SEEDED_CASES["stuck"]]})
-    cases.update({m.model_id: "weak" for m in chosen[_SEEDED_CASES["stuck"] :]})
+    for counts in seeded:
+        candidates = [m for m in eligible if m.context.channel in counts.channels and m.model_id not in cases]
+        quiet = candidates[: len(candidates) // 4]
+        if counts.overfit > len(quiet) or counts.stuck + counts.weak > len(candidates) - counts.overfit:
+            raise ValueError(
+                f"The specification seeds {counts.stuck + counts.weak + counts.overfit} quality cases, "
+                f"but only {len(candidates)} mature models are eligible."
+            )
+        overfit = rng.sample(quiet, counts.overfit)
+        rest = [m for m in candidates if m not in overfit]
+        chosen = rng.sample(rest, counts.stuck + counts.weak)
+        cases.update({m.model_id: "overfit" for m in overfit})
+        cases.update({m.model_id: "stuck" for m in chosen[: counts.stuck]})
+        cases.update({m.model_id: "weak" for m in chosen[counts.stuck :]})
     return cases
+
+
+def _channel(world: SampleWorld, model: AdmModel) -> Channel:
+    channel = world.channel(model.context.channel, model.context.direction)
+    if channel is None:
+        raise ValueError(f"Model {model.model_id} has no specification channel.")
+    return channel
 
 
 def _pool_totals(world: SampleWorld, models: tuple[AdmModel, ...]) -> list[dict[str, float]]:
@@ -310,32 +343,36 @@ def model_snapshots(world: SampleWorld) -> pl.LazyFrame:
     """
     models = adm_models(world.spec)
     cases = seeded_cases(world)
-    report_model = default_report_model(world.spec).model_id
+    report_models = {m.model_id for m in _showcase_models(world.spec)}
     totals = _pool_totals(world, models)
     timestamps = [f"{when:%Y%m%d}{_SNAPSHOT_TIME}" for when in world.dates]
-    volumes = {channel: world.channel_days(channel)[0].volume for channel in world.channels if channel != OMNI}
+    volumes = {(c.name, c.direction): world._daily_volume(c.name, c.direction)[0] for c in world.spec.channels}
     rows: dict[str, list] = {name: [] for name in _SCHEMA}
     summaries: dict[tuple[str, int], list[float]] = {}
+    plateaus = {c.name: c.performance_plateau for c in world.spec.configurations}
 
     for model in models:
         context = model.context
+        channel = _channel(world, model)
         rng = entity_rng(world.seed, "adm", model.model_id)
         case = cases.get(model.model_id)
         start, stop = _window_bounds(world, context)
         if start >= world.days:
             continue
-        days = world.channel_days(context.channel)
-        feedback = world.feedback(context.channel, model.technique)
-        baseline = world.baseline(context.channel)
+        days = world.channel_days(context.channel, context.direction)
+        feedback = world.feedback(context.channel, model.technique, context.direction)
+        baseline = world.baseline(context.channel, context.direction)
+        volume = volumes[(context.channel, context.direction)]
+        effects = world.action_effects(context.action_id, context.channel, context.direction)
         low, high = _PLATEAU_RANGE
-        context_plateau = _LOW_SIGNAL_PLATEAU.get((context.channel, model.issue))
-        mean = _PLATEAU[context.configuration] if context_plateau is None else context_plateau
-        deviation = _PLATEAU_SD if context_plateau is None else _LOW_SIGNAL_PLATEAU_SD
+        low_signal = model.issue in channel.low_signal_issues
+        mean = _LOW_SIGNAL_PLATEAU if low_signal else plateaus[context.configuration]
+        deviation = _LOW_SIGNAL_PLATEAU_SD if low_signal else _PLATEAU_SD
         plateau = min(high, max(low, rng.gauss(mean, deviation)))
         median, floor_, ceiling = _ACTIVE_SHARE[model.technique]
         share = min(ceiling, max(floor_, median * exp(rng.gauss(0.0, 0.55))))
         active = round(model.total_predictors * share)
-        if model.model_id == report_model:
+        if model.model_id in report_models:
             active = _DEFAULT_REPORT_ACTIVE
         fixed_auc = {
             "stuck": 50.0,
@@ -348,21 +385,23 @@ def model_snapshots(world: SampleWorld) -> pl.LazyFrame:
         phase = rng.uniform(0, 2 * pi)
 
         positives = negatives = 0
-        if _has_prehistory(model):
+        if _has_prehistory(world, model):
             pool, pool_share = _pool(world, model, start)
-            expected = volumes[context.channel] * pool_share * model.weight / totals[start][pool]
-            span = _SHORT_PREHISTORY_DAYS if context.channel == "Call Center" else _PREHISTORY_DAYS
-            history = round(expected * rng.uniform(*span))
+            expected = volume * pool_share * model.weight / totals[start][pool]
+            history = round(expected * rng.uniform(*channel.prehistory_days))
             positives = round(history * model.rate)
             negatives = history - positives
 
         for day in range(start, world.days):
             if day < stop:
                 pool, pool_share = _pool(world, model, day)
-                trials = round(volumes[context.channel] * pool_share)
+                trials = round(days[day].volume * pool_share)
                 share_of_pool = _weight(model, start, day) / totals[day][pool]
-                responses = binomial(trials, share_of_pool, rng.gauss(0.0, 1.0))
                 rate = model.rate * days[day].ctr / baseline
+                if effects is not None:
+                    share_of_pool = min(1.0, share_of_pool * effects[day][0])
+                    rate *= effects[day][1]
+                responses = binomial(trials, share_of_pool, rng.gauss(0.0, 1.0))
                 new_positives = binomial(responses, min(1.0, rate), rng.gauss(0.0, 1.0))
                 withheld, burst = feedback[day]
                 positives += new_positives
@@ -371,7 +410,7 @@ def model_snapshots(world: SampleWorld) -> pl.LazyFrame:
             if fixed_auc is not None:
                 auc = fixed_auc
             else:
-                offset = 0.0 if context.channel == "Mobile" else 0.5 * (days[day].auc - days[0].auc)
+                offset = 0.0 if channel.initial_probability is not None else 0.5 * (days[day].auc - days[0].auc)
                 auc = 50 + (plateau - 50) * learning + learning * (0.4 * sin(2 * pi * day / 61 + phase) + offset)
             values = (
                 model.model_id,

@@ -22,19 +22,16 @@ from ._random import DEFAULT_SEED
 from ._spec import DEFAULT_SPEC, SampleSpec
 
 if TYPE_CHECKING:
-    from .schema import Story
+    from .schema import Channel, Direction, Story
 
 CANONICAL_WEEKS = DEFAULT_DAYS // 7
 OMNI = "Omni"
-"""Multi-channel pseudo channel served by ``OmniAdaptiveModel``."""
+"""Multi-channel pseudo channel served by the multi-channel configurations."""
 
-_WEEKEND_CTR = {"Web": 0.92, "Email": 0.92}
-_TARGET_LIFT = {"Web": 0.60, "Email": 0.35, "Call Center": 0.20, OMNI: 0.45}
-_STABLE_AUC = {"Web": 76.0, "Email": 68.0, "Call Center": 55.0, OMNI: 66.0}
 _OMNI_DAILY_RESPONSES = 40_000
 _OMNI_BASELINE = 0.025
-_MOBILE_START_CTR = 0.012
-_MOBILE_CHALLENGER = "Mobile_Click_Through_Rate_GB"
+_OMNI_LIFT = 0.45
+_OMNI_AUC = 66.0
 _NEGATIVE_BURST = 2.0
 
 
@@ -133,22 +130,34 @@ class SampleWorld:
             return "recovery", (day - start - duration) / recovery
         return "none", 0.0
 
-    @property
-    def challenger_day(self) -> int:
-        """Window day on which the Mobile AGB challenger starts."""
-        configuration = next(c for c in self.spec.configurations if c.name == _MOBILE_CHALLENGER)
-        return self.window_day(configuration.start_day)
+    def challenger_day(self, channel: str, direction: Direction | None = None) -> int | None:
+        """Window day on which the challenger of a channel starts; ``None`` without one."""
+        return _challenger_day(self, channel, self._direction(channel, direction))
 
     @property
     def channels(self) -> tuple[str, ...]:
-        """Channel names including the multi-channel Omni stream."""
+        """Channel names including the multi-channel Omni stream.
+
+        A name that exists in both directions is listed once per direction.
+        """
         return (*(c.name for c in self.spec.channels), OMNI)
 
-    def channel_days(self, channel: str) -> tuple[ChannelDay, ...]:
-        """Return the expected behaviour of one channel for every window day."""
-        return _channel_days(self, channel)
+    def channel_days(self, channel: str, direction: Direction | None = None) -> tuple[ChannelDay, ...]:
+        """Return the expected behaviour of one channel for every window day.
 
-    def feedback(self, channel: str, technique: str) -> tuple[tuple[bool, float], ...]:
+        Parameters
+        ----------
+        channel : str
+            Channel name, or ``"Omni"`` for the multi-channel stream.
+        direction : {"Inbound", "Outbound"} or None, default None
+            Direction of the channel; only needed when the specification has
+            the name in both directions.
+        """
+        return _channel_days(self, channel, self._direction(channel, direction))
+
+    def feedback(
+        self, channel: str, technique: str, direction: Direction | None = None
+    ) -> tuple[tuple[bool, float], ...]:
         """Return per-day delayed-feedback state of one channel and model technique.
 
         Positive-only stories hit every model of the affected channel and
@@ -161,31 +170,61 @@ class SampleWorld:
             Per window day: whether negatives are withheld, and the multiplier
             on negatives while they catch up.
         """
-        return _feedback(self, channel, technique)
+        return _feedback(self, channel, technique, self._direction(channel, direction))
 
-    def baseline(self, channel: str) -> float:
+    def action_effects(
+        self, action_id: str, channel: str, direction: Direction | None = None
+    ) -> tuple[tuple[float, float], ...] | None:
+        """Return the per-day effect of the stories on one action in one channel.
+
+        Returns
+        -------
+        tuple[tuple[float, float], ...] or None
+            Per window day the multipliers on the action's volume and on its
+            response probability; ``None`` when no story names the action.
+        """
+        return _action_effects(self, action_id, channel, self._direction(channel, direction))
+
+    def baseline(self, channel: str, direction: Direction | None = None) -> float:
         """Mature weekday success rate of a channel, including the Omni stream."""
-        return self._daily_volume(channel)[1]
+        return self._daily_volume(channel, direction)[1]
 
-    def _daily_volume(self, channel: str) -> tuple[float, float]:
+    def channel(self, channel: str, direction: Direction | None = None) -> Channel | None:
+        """Return the specification record of a channel; ``None`` for the Omni stream.
+
+        A channel is identified by its name and direction. The direction may
+        be omitted when the specification has the name in one direction only.
+        """
         if channel == OMNI:
-            return _OMNI_DAILY_RESPONSES * self.scale, _OMNI_BASELINE
-        spec_channel = next((c for c in self.spec.channels if c.name == channel), None)
-        if spec_channel is None:
+            return None
+        matches = [c for c in self.spec.channels if c.name == channel and direction in (None, c.direction)]
+        if not matches:
             raise ValueError(f"Unknown channel {channel!r}; expected one of {self.channels}.")
+        if len(matches) > 1:
+            raise ValueError(f"Channel {channel!r} exists in both directions; pass the direction.")
+        return matches[0]
+
+    def _direction(self, channel: str, direction: Direction | None) -> Direction | None:
+        spec_channel = self.channel(channel, direction)
+        return None if spec_channel is None else spec_channel.direction
+
+    def _daily_volume(self, channel: str, direction: Direction | None = None) -> tuple[float, float]:
+        spec_channel = self.channel(channel, direction)
+        if spec_channel is None:
+            return _OMNI_DAILY_RESPONSES * self.scale, _OMNI_BASELINE
         if spec_channel.daily_responses is not None:
             daily = float(spec_channel.daily_responses)
         else:
             daily = (spec_channel.window_responses or 0) / DEFAULT_DAYS
         return daily * self.scale, spec_channel.baseline_probability
 
-    def _mobile(self, day: int, baseline: float) -> tuple[float, float, float]:
-        challenger = self.challenger_day
+    def _learning(self, channel: Channel, day: int, baseline: float, initial: float) -> tuple[float, float, float]:
+        challenger = self.challenger_day(channel.name, channel.direction)
         nb_learning = 1 - exp(-day / 9)
         nb_lift = 0.05 + 0.37 * (1 - exp(-day / 28))
         nb_auc = 50 + 20 * nb_learning
-        ctr = _MOBILE_START_CTR + (baseline - _MOBILE_START_CTR) * (1 - exp(-day / 14))
-        if day < challenger:
+        ctr = initial + (baseline - initial) * (1 - exp(-day / 14))
+        if challenger is None or day < challenger:
             return ctr, nb_lift, nb_auc
         age = day - challenger
         agb_learning = 1 - exp(-age / 14)
@@ -195,24 +234,34 @@ class SampleWorld:
 
 
 @cache
-def _channel_days(world: SampleWorld, channel: str) -> tuple[ChannelDay, ...]:
-    volume, baseline = world._daily_volume(channel)
-    stories = [s for s in world.spec.stories if s.channel == channel]
+def _channel_days(world: SampleWorld, channel: str, direction: Direction | None) -> tuple[ChannelDay, ...]:
+    volume, baseline = world._daily_volume(channel, direction)
+    spec_channel = world.channel(channel, direction)
+    stories = [
+        s
+        for s in world.spec.stories
+        if s.channel == channel and s.direction in (None, direction) and s.action_id is None
+    ]
     result = []
     for day, when in enumerate(world.dates):
         weekend = when.weekday() >= 5
-        if channel == "Mobile":
-            ctr, lift, auc = world._mobile(day, baseline)
+        if spec_channel is None:
+            ctr, lift, auc = baseline, _OMNI_LIFT, _OMNI_AUC
+        elif spec_channel.initial_probability is not None:
+            ctr, lift, auc = world._learning(spec_channel, day, baseline, spec_channel.initial_probability)
         else:
-            ctr, lift, auc = baseline, _TARGET_LIFT[channel], _STABLE_AUC[channel]
-        if weekend:
-            ctr *= _WEEKEND_CTR.get(channel, 1.0)
-        positive_only, burst = False, 1.0
+            ctr, lift, auc = baseline, spec_channel.target_lift, spec_channel.stable_auc
+        if weekend and spec_channel is not None:
+            ctr *= spec_channel.weekend_rate_multiplier
+        positive_only, burst, day_volume = False, 1.0, volume
         for story in stories:
             phase, progress = world._story_phase(story, day)
             if story.positive_only:
                 positive_only |= phase == "event"
                 burst = _NEGATIVE_BURST if phase == "recovery" else burst
+                continue
+            day_volume *= _recovering(story.volume_multiplier, phase, progress)
+            if story.ctr_multiplier == 1:
                 continue
             if phase == "event":
                 ctr *= story.ctr_multiplier
@@ -222,13 +271,56 @@ def _channel_days(world: SampleWorld, channel: str) -> tuple[ChannelDay, ...]:
                 ctr *= story.ctr_multiplier + (1 - story.ctr_multiplier) * progress
                 lift = 0.05 + (lift - 0.05) * progress
                 auc -= 4 * (1 - progress)
-        result.append(ChannelDay(day, when, volume, ctr, lift, auc, positive_only, burst))
+        result.append(ChannelDay(day, when, day_volume, ctr, lift, auc, positive_only, burst))
+    return tuple(result)
+
+
+def _recovering(multiplier: float, phase: str, progress: float) -> float:
+    """Multiplier during the event, returning linearly to one over the recovery."""
+    if phase == "event":
+        return multiplier
+    if phase == "recovery":
+        return multiplier + (1 - multiplier) * progress
+    return 1.0
+
+
+@cache
+def _action_effects(
+    world: SampleWorld, action_id: str, channel: str, direction: Direction | None
+) -> tuple[tuple[float, float], ...] | None:
+    stories = [
+        s
+        for s in world.spec.stories
+        if s.action_id == action_id and s.channel == channel and s.direction in (None, direction)
+    ]
+    if not stories:
+        return None
+    result = []
+    for day in range(world.days):
+        volume = rate = 1.0
+        for story in stories:
+            phase, progress = world._story_phase(story, day)
+            volume *= _recovering(story.volume_multiplier, phase, progress)
+            rate *= _recovering(story.ctr_multiplier, phase, progress)
+        result.append((volume, rate))
     return tuple(result)
 
 
 @cache
-def _feedback(world: SampleWorld, channel: str, technique: str) -> tuple[tuple[bool, float], ...]:
-    stories = [s for s in world.spec.stories if s.positive_only and s.channel == channel and s.technique == technique]
+def _challenger_day(world: SampleWorld, channel: str, direction: Direction | None) -> int | None:
+    configuration = None if direction is None else world.spec.challenger(channel, direction)
+    return None if configuration is None else world.window_day(configuration.start_day)
+
+
+@cache
+def _feedback(
+    world: SampleWorld, channel: str, technique: str, direction: Direction | None
+) -> tuple[tuple[bool, float], ...]:
+    stories = [
+        s
+        for s in world.spec.stories
+        if s.positive_only and s.channel == channel and s.technique == technique and s.direction in (None, direction)
+    ]
     result = []
     for day in range(world.days):
         phases = [world._story_phase(story, day)[0] for story in stories]
