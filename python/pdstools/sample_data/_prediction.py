@@ -117,7 +117,8 @@ def prediction_snapshots(world: SampleWorld) -> pl.LazyFrame:
         model_id = f"{PREDICTION_CLASS}!{name.upper()}"
         rng = entity_rng(world.seed, "prediction", name)
         has_nba = channel is None or channel.nba_arm
-        for state in world.channel_days(OMNI if channel is None else channel.name):
+        days = world.channel_days(OMNI) if channel is None else world.channel_days(channel.name, channel.direction)
+        for state in days:
             total = max(0, round(rng.gauss(state.volume, 0.03 * state.volume)))
             test = binomial(total, MODEL_CONTROL_SHARE / 2, rng.gauss(0.0, 1.0))
             control = binomial(

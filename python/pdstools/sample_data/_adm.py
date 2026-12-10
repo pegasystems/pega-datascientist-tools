@@ -87,9 +87,20 @@ class AdmModel:
     """Deliberate naming defect: ``hidden_name``, ``hidden_group`` or ``empty_group``."""
 
 
-def model_id(configuration: str, action_id: str, channel: str, treatment_id: str | None) -> str:
-    """Return the seed-independent ModelID of one model context."""
-    return str(uuid5(_ID_NAMESPACE, f"{configuration}|{action_id}|{channel}|{treatment_id or ''}"))
+def model_id(
+    configuration: str,
+    action_id: str,
+    channel: str,
+    treatment_id: str | None,
+    direction: str | None = None,
+) -> str:
+    """Return the seed-independent ModelID of one model context.
+
+    The direction is part of the identity only where it is passed: for a
+    channel name that the specification has in both directions.
+    """
+    identity = f"{configuration}|{action_id}|{channel}|{treatment_id or ''}"
+    return str(uuid5(_ID_NAMESPACE, identity if direction is None else f"{identity}|{direction}"))
 
 
 def summary_model_id(configuration: str) -> str:
@@ -109,13 +120,15 @@ def adm_models(spec: SampleSpec) -> tuple[AdmModel, ...]:
     actions = {a.id: a for a in spec.actions}
     treatments = {t.id: t for t in spec.treatments}
     configurations = {c.name: c for c in spec.configurations}
-    memberships = {(a.id, m.channel): m for a in spec.actions for m in a.channels}
+    memberships = {(a.id, m.channel, m.direction): m for a in spec.actions for m in a.channels}
+    names = [c.name for c in spec.channels]
+    both_directions = {name for name in names if names.count(name) > 1}
     naming = [c for c in spec.cases if isinstance(c, ModelCase) and c.kind in _NAMING_KINDS]
 
     models = []
     for context in spec.model_contexts:
         action = actions[context.action_id]
-        membership = memberships[(context.action_id, context.channel)]
+        membership = memberships[(context.action_id, context.channel, context.direction)]
         configuration = configurations[context.configuration]
         if context.treatment_id is None:
             treatment = None
@@ -137,7 +150,13 @@ def adm_models(spec: SampleSpec) -> tuple[AdmModel, ...]:
             group = ""
         models.append(
             AdmModel(
-                model_id(context.configuration, context.action_id, context.channel, context.treatment_id),
+                model_id(
+                    context.configuration,
+                    context.action_id,
+                    context.channel,
+                    context.treatment_id,
+                    context.direction if context.channel in both_directions else None,
+                ),
                 context,
                 configuration.technique,
                 action.issue,
@@ -199,12 +218,13 @@ def _pool(world: SampleWorld, model: AdmModel, day: int) -> tuple[str, float]:
     Multi-channel models learn from the same responses as the channel models,
     so they form a separate pool per channel rather than competing for traffic.
     """
-    channel = model.context.channel
+    name, direction = model.context.channel, model.context.direction
+    channel = f"{name}/{direction}"
     if model.context.treatment_id is None:
         return f"{channel}|{OMNI}|{model.context.configuration}", 1.0
-    challenger_day = world.challenger_day(channel)
+    challenger_day = world.challenger_day(name, direction)
     if challenger_day is not None and day >= challenger_day:
-        challenger = world.spec.challenger(channel)
+        challenger = world.spec.challenger(name, direction)
         role = "challenger" if challenger is not None and challenger.name == model.context.configuration else "primary"
         return f"{channel}|{role}", 0.5
     return channel, 1.0
@@ -217,7 +237,7 @@ def _weight(model: AdmModel, start: int, day: int) -> float:
 
 
 def _has_prehistory(world: SampleWorld, model: AdmModel) -> bool:
-    channel = world.channel(model.context.channel)
+    channel = world.channel(model.context.channel, model.context.direction)
     return model.context.prehistory and (channel is None or channel.initial_probability is None)
 
 
@@ -256,7 +276,7 @@ def seeded_cases(world: SampleWorld) -> dict[str, str]:
             and m.naming_case is None
             and m.model_id not in reserved
             and (
-                world.channel_days(m.context.channel)[0].volume
+                world.channel_days(m.context.channel, m.context.direction)[0].volume
                 / world.scale
                 * (world.days + _channel(world, m).prehistory_days[0])
                 * m.weight
@@ -286,7 +306,7 @@ def seeded_cases(world: SampleWorld) -> dict[str, str]:
 
 
 def _channel(world: SampleWorld, model: AdmModel) -> Channel:
-    channel = world.channel(model.context.channel)
+    channel = world.channel(model.context.channel, model.context.direction)
     if channel is None:
         raise ValueError(f"Model {model.model_id} has no specification channel.")
     return channel
@@ -326,7 +346,7 @@ def model_snapshots(world: SampleWorld) -> pl.LazyFrame:
     report_models = {m.model_id for m in _showcase_models(world.spec)}
     totals = _pool_totals(world, models)
     timestamps = [f"{when:%Y%m%d}{_SNAPSHOT_TIME}" for when in world.dates]
-    volumes = {channel: world.channel_days(channel)[0].volume for channel in world.channels if channel != OMNI}
+    volumes = {(c.name, c.direction): world.channel_days(c.name, c.direction)[0].volume for c in world.spec.channels}
     rows: dict[str, list] = {name: [] for name in _SCHEMA}
     summaries: dict[tuple[str, int], list[float]] = {}
     plateaus = {c.name: c.performance_plateau for c in world.spec.configurations}
@@ -339,9 +359,10 @@ def model_snapshots(world: SampleWorld) -> pl.LazyFrame:
         start, stop = _window_bounds(world, context)
         if start >= world.days:
             continue
-        days = world.channel_days(context.channel)
-        feedback = world.feedback(context.channel, model.technique)
-        baseline = world.baseline(context.channel)
+        days = world.channel_days(context.channel, context.direction)
+        feedback = world.feedback(context.channel, model.technique, context.direction)
+        baseline = world.baseline(context.channel, context.direction)
+        volume = volumes[(context.channel, context.direction)]
         low, high = _PLATEAU_RANGE
         low_signal = model.issue in channel.low_signal_issues
         mean = _LOW_SIGNAL_PLATEAU if low_signal else plateaus[context.configuration]
@@ -365,7 +386,7 @@ def model_snapshots(world: SampleWorld) -> pl.LazyFrame:
         positives = negatives = 0
         if _has_prehistory(world, model):
             pool, pool_share = _pool(world, model, start)
-            expected = volumes[context.channel] * pool_share * model.weight / totals[start][pool]
+            expected = volume * pool_share * model.weight / totals[start][pool]
             history = round(expected * rng.uniform(*channel.prehistory_days))
             positives = round(history * model.rate)
             negatives = history - positives
@@ -373,7 +394,7 @@ def model_snapshots(world: SampleWorld) -> pl.LazyFrame:
         for day in range(start, world.days):
             if day < stop:
                 pool, pool_share = _pool(world, model, day)
-                trials = round(volumes[context.channel] * pool_share)
+                trials = round(volume * pool_share)
                 share_of_pool = _weight(model, start, day) / totals[day][pool]
                 responses = binomial(trials, share_of_pool, rng.gauss(0.0, 1.0))
                 rate = model.rate * days[day].ctr / baseline

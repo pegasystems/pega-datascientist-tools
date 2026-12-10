@@ -27,7 +27,9 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from ._world import SampleWorld
-    from .schema import Action, ActionChannel, Treatment
+    from .schema import Action, ActionChannel, Channel, Direction, Treatment
+
+    ChannelKey = tuple[str, Direction]
 
 IA_TARGET_FRACTION = 0.01
 """Configured target of each Impact Analyzer control group."""
@@ -173,10 +175,12 @@ class _Offer:
 
 
 @cache
-def _catalog(world: SampleWorld) -> dict[str, tuple[tuple[_Candidate, int, int], ...]]:
+def _catalog(world: SampleWorld) -> dict[ChannelKey, tuple[tuple[_Candidate, int, int], ...]]:
     treatments = {t.id: t for t in world.spec.treatments}
     techniques = {c.name: c.technique for c in world.spec.configurations}
-    catalog: dict[str, list[tuple[_Candidate, int, int]]] = {c.name: [] for c in world.spec.channels}
+    catalog: dict[ChannelKey, list[tuple[_Candidate, int, int]]] = {
+        (c.name, c.direction): [] for c in world.spec.channels
+    }
     for action in world.spec.actions:
         start = world.window_day(action.start_day) if action.start_day > 0 else 0
         stop = world.days if _runs_to_end(action.stop_day) else world.window_day(action.stop_day or 0)
@@ -193,11 +197,11 @@ def _catalog(world: SampleWorld) -> dict[str, tuple[tuple[_Candidate, int, int],
                 context_weight(action.id),
                 business_lever(action.id),
             )
-            catalog[membership.channel].append((candidate, start, stop))
+            catalog[(membership.channel, membership.direction)].append((candidate, start, stop))
     return {channel: tuple(entries) for channel, entries in catalog.items()}
 
 
-def _active(world: SampleWorld, channel: str, day: int, memo: dict) -> tuple[list[_Candidate], list[float]]:
+def _active(world: SampleWorld, channel: ChannelKey, day: int, memo: dict) -> tuple[list[_Candidate], list[float]]:
     key = (channel, day)
     if key not in memo:
         active = [c for c, start, stop in _catalog(world)[channel] if start <= day < stop]
@@ -205,10 +209,15 @@ def _active(world: SampleWorld, channel: str, day: int, memo: dict) -> tuple[lis
     return memo[key]
 
 
-def _channel_shares(world: SampleWorld) -> dict[str, float]:
+def _channel_shares(world: SampleWorld) -> dict[ChannelKey, float]:
     """Share of decisions per channel: fixed shares first, the remainder by volume."""
-    fixed = {c.name: c.interaction_share for c in world.spec.channels if c.interaction_share is not None}
-    volumes = {c.name: sum(d.volume for d in world.channel_days(c.name)) for c in world.spec.channels}
+    channels = world.spec.channels
+    fixed: dict[ChannelKey, float] = {
+        (c.name, c.direction): c.interaction_share for c in channels if c.interaction_share is not None
+    }
+    volumes: dict[ChannelKey, float] = {
+        (c.name, c.direction): sum(d.volume for d in world.channel_days(c.name, c.direction)) for c in channels
+    }
     others = sum(v for channel, v in volumes.items() if channel not in fixed)
     remainder = 1 - sum(fixed.values())
     return {channel: fixed[channel] if channel in fixed else remainder * v / others for channel, v in volumes.items()}
@@ -280,7 +289,10 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
     if isinstance(n, bool) or not isinstance(n, int) or n <= 0:
         raise ValueError("n must be a positive integer.")
     rng = entity_rng(world.seed, "ih", "interactions", str(n))
-    channels = {c.name: c for c in world.spec.channels}
+    channels: dict[ChannelKey, Channel] = {(c.name, c.direction): c for c in world.spec.channels}
+    channel_days = {key: world.channel_days(*key) for key in channels}
+    baselines = {key: world.baseline(*key) for key in channels}
+    challenger_days = {key: world.challenger_day(*key) for key in channels}
     shares = _channel_shares(world)
     names, weights = list(shares), list(shares.values())
     subjects = max(1, round(n * _SUBJECTS_PER_INTERACTION))
@@ -289,7 +301,7 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
     plan = []
     for _ in range(n):
         channel = rng.choices(names, weights)[0]
-        days = world.channel_days(channel)
+        days = channel_days[channel]
         day = rng.choices(range(world.days), [d.volume for d in days])[0]
         second = rng.randrange(_FIRST_SECOND, _LAST_SECOND)
         subject = rng.randrange(subjects)
@@ -304,7 +316,7 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
     end = datetime.combine(world.dates[-1], time()) + timedelta(days=1)
 
     for index, (day, second, channel, subject) in enumerate(plan):
-        state = world.channel_days(channel)[day]
+        state = channel_days[channel][day]
         when = start + timedelta(days=day, seconds=second)
         period = f"{when:%Y-%m}"
         if period != current_period:
@@ -324,9 +336,9 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
 
         active, volume_weights = _active(world, channel, day, memo)
         drawn = {c.action.id: c for c in rng.choices(active, volume_weights, k=_CANDIDATES)}
-        challenger_day = world.challenger_day(channel)
+        challenger_day = challenger_days[channel]
         challenged = challenger_day is not None and day >= challenger_day and rng.choice((False, True))
-        scale = state.ctr / (1 + state.lift) / world.baseline(channel)
+        scale = state.ctr / (1 + state.lift) / baselines[channel]
         spec_channel = channels[channel]
         sigma = spec_channel.affinity_sigma
         impression, positive = IMPRESSION_OUTCOME[spec_channel.direction], POSITIVE_OUTCOME[spec_channel.direction]
@@ -375,7 +387,7 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
                 interaction_id,
                 f"{interaction_id}-{rank + 1}",
                 subject_id,
-                channel,
+                spec_channel.name,
                 spec_channel.direction,
                 candidate.action.issue,
                 candidate.action.group,

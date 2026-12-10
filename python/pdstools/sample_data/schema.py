@@ -12,7 +12,11 @@ Family = Literal["customer", "account", "clickstream", "ih", "param", "external_
 
 @dataclass(frozen=True)
 class Channel:
-    """Define one channel's volume, baseline and demonstration purpose."""
+    """Define one channel's volume, baseline and demonstration purpose.
+
+    A channel is identified by its name and direction, so the same name can
+    exist once inbound and once outbound.
+    """
 
     name: str
     """Display name."""
@@ -316,3 +320,6 @@ class Story:
     """Why the story is included."""
     serves: tuple[str, ...]
     """Report sections or demonstrations exercised."""
+    direction: Direction | None = None
+    """Direction of the affected channel; ``None`` affects the channel name
+    in every direction it exists."""

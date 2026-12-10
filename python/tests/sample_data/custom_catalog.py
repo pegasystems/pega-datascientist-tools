@@ -188,3 +188,24 @@ def custom_specification(**changes) -> SampleSpec:
         "cases": (),
     }
     return SampleSpec(**{**fields, **changes})
+
+
+KIOSK_OUTBOUND = Channel("Kiosk", "Outbound", 0.035, 700, None, "Invented: the in-store channel, outbound.", SERVES)
+
+
+def dual_direction_specification(**changes) -> SampleSpec:
+    """Return the invented catalog with the Kiosk channel in both directions."""
+    channels = (*CUSTOM_CHANNELS, KIOSK_OUTBOUND)
+    routes = {channel: CUSTOM_ROUTES[channel.name] for channel in CUSTOM_CHANNELS}
+    routes[KIOSK_OUTBOUND] = "Kiosk_Outbound_Accept"
+    outbound = Configuration(
+        "Kiosk_Outbound_Accept", "NaiveBayes", _CONTEXT_KEYS, _PREDICTOR_IDS, 0, True, "standard", "Invented.", SERVES
+    )
+    actions, treatments = build_catalog(channels, routes)
+    fields = {
+        "channels": channels,
+        "configurations": (*CUSTOM_CONFIGURATIONS, outbound),
+        "actions": actions,
+        "treatments": treatments,
+    }
+    return custom_specification(**{**fields, **changes})

@@ -28,6 +28,8 @@ _stories, _calendar, _random                                             → _de
   world, which is why they tell consistent stories.
 - Each entity draws from its own SHA-256-derived stream (`_random.py`), so
   adding catalog entries does not perturb existing data.
+- A channel is its name and direction, so one name can exist inbound and
+  outbound. Lookups by name alone work while the name is unambiguous.
 - Views read how a channel or configuration behaves from its catalog record
   (`schema.Channel`, `schema.Configuration`), never from a table keyed by a
   built-in name, so a specification with other channels gets every view.

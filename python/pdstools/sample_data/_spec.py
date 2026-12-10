@@ -163,7 +163,7 @@ class SampleSpec:
     """Standing naming and quality defects planted on models."""
 
     def __post_init__(self) -> None:
-        _unique(tuple(c.name for c in self.channels), "Channel")
+        _unique(tuple(f"{c.name}/{c.direction}" for c in self.channels), "Channel")
         _unique(tuple(c.name for c in self.configurations), "Configuration")
         _unique(tuple(a.id for a in self.actions), "Action")
         _unique(tuple(t.id for t in self.treatments), "Treatment")
@@ -193,7 +193,7 @@ class SampleSpec:
         self._validate_predictors()
         self._validate_actions()
         for story in self.stories:
-            if story.channel not in {c.name for c in self.channels}:
+            if not any(c.name == story.channel and story.direction in (None, c.direction) for c in self.channels):
                 raise ValueError(f"{story.name} references an unknown channel.")
             if (
                 story.start_day < 0
@@ -215,9 +215,14 @@ class SampleSpec:
             elif not any(case.applies_to(context) for context in contexts):
                 raise ValueError(f"The {case.kind} case on {case.action_id} matches no model of the specification.")
 
-    def challenger(self, channel: str) -> Configuration | None:
+    def challenger(self, channel: str, direction: str) -> Configuration | None:
         """Return the challenger configuration of a channel, if it has one."""
-        names = {m.challenger_configuration for a in self.actions for m in a.channels if m.channel == channel}
+        names = {
+            m.challenger_configuration
+            for a in self.actions
+            for m in a.channels
+            if (m.channel, m.direction) == (channel, direction)
+        }
         name = next(iter(names - {None}), None)
         return next((c for c in self.configurations if c.name == name), None)
 
@@ -305,11 +310,11 @@ class SampleSpec:
             raise ValueError(f"{predictor.id} has an unknown distribution kind.")
 
     def _validate_actions(self) -> None:
-        channels = {c.name: c for c in self.channels}
+        channels = {(c.name, c.direction): c for c in self.channels}
         configurations = {c.name: c for c in self.configurations}
         treatments = {t.id: t for t in self.treatments}
         exclusive = {c.exclusive_to: c.name for c in self.configurations if c.exclusive_to is not None}
-        challengers: dict[str, set[str | None]] = {}
+        challengers: dict[tuple[str, str], set[str | None]] = {}
         claimed: list[str] = []
         for action in self.actions:
             stop = action.stop_day if action.stop_day is not None else DEFAULT_DAYS
@@ -317,11 +322,12 @@ class SampleSpec:
                 raise ValueError(f"{action.id} has an invalid lifetime.")
             if not isfinite(action.rate_multiplier) or action.rate_multiplier <= 0:
                 raise ValueError(f"{action.id} must have a positive finite rate multiplier.")
-            _unique(tuple(c.channel for c in action.channels), f"{action.id} channel")
+            _unique(tuple(f"{c.channel}/{c.direction}" for c in action.channels), f"{action.id} channel")
             if not action.channels:
                 raise ValueError(f"{action.id} needs at least one channel.")
             for membership in action.channels:
-                if membership.channel not in channels or membership.direction != channels[membership.channel].direction:
+                channel = channels.get((membership.channel, membership.direction))
+                if channel is None:
                     raise ValueError(f"{action.id} has an unknown channel or mismatched direction.")
                 if membership.configuration not in configurations:
                     raise ValueError(f"{action.id} routes to an unknown configuration.")
@@ -333,7 +339,9 @@ class SampleSpec:
                     raise ValueError(f"{action.id} violates the exclusive routing of a configuration.")
                 if configurations[membership.configuration].multi_channel:
                     raise ValueError(f"{action.id} routes to a multi-channel configuration.")
-                challengers.setdefault(membership.channel, set()).add(membership.challenger_configuration)
+                challengers.setdefault((membership.channel, membership.direction), set()).add(
+                    membership.challenger_configuration
+                )
                 if membership.challenger_configuration is not None and (
                     membership.challenger_configuration not in configurations
                     or membership.challenger_configuration == membership.configuration
@@ -342,7 +350,7 @@ class SampleSpec:
                     raise ValueError(f"{action.id} has an invalid challenger route.")
                 if not isfinite(membership.volume_weight) or membership.volume_weight <= 0:
                     raise ValueError(f"{action.id} must have a positive finite volume weight.")
-                expected = channels[membership.channel].baseline_probability * action.rate_multiplier
+                expected = channel.baseline_probability * action.rate_multiplier
                 if not isclose(membership.baseline_probability, expected, abs_tol=1e-12):
                     raise ValueError(f"{action.id} baseline does not match the channel and action multiplier.")
                 if not membership.treatment_ids or any(t not in treatments for t in membership.treatment_ids):
