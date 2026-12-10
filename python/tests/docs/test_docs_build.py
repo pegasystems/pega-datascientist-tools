@@ -99,3 +99,4 @@ def test_version_switcher_renders_on_nested_pages(tmp_path: Path) -> None:
     assert "versions.json" in js
     assert "../versions.json" not in js
     assert "pathname.indexOf(marker)" in js
+    assert '"/latest/"' in js

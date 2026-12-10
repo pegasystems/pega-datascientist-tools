@@ -124,7 +124,7 @@ def build_manifest(
     manifest = [
         {
             "version": version,
-            "url": f"{base_url.rstrip('/')}/{version}/",
+            "url": f"{base_url.rstrip('/')}/{'latest' if version == preferred_version else version}/",
             "preferred": version == preferred_version,
         }
         for version in ordered_versions
@@ -142,7 +142,7 @@ def write_manifest(site_root: Path, manifest: list[dict[str, object]]) -> None:
 def write_root_redirect(site_root: Path, preferred_version: str | None) -> None:
     """Write the root index.html redirect for the preferred docs version."""
 
-    target = f"{preferred_version}/" if preferred_version else "dev/"
+    target = "latest/" if preferred_version else "dev/"
     html = f"""<!doctype html>
 <html lang="en">
   <head>
@@ -188,7 +188,7 @@ def write_latest_aliases(
     base_url: str,
     preferred_version: str | None,
 ) -> None:
-    """Write stable alias redirects for the preferred docs version."""
+    """Publish a full copy of the preferred docs version at /latest/ and write legacy redirects."""
 
     latest_root = site_root / "latest"
     if latest_root.exists():
@@ -201,11 +201,12 @@ def write_latest_aliases(
     if not version_root.is_dir():
         return
 
+    shutil.copytree(version_root, latest_root)
+
     base_url = base_url.rstrip("/")
     for relative_path in iter_html_relative_paths(version_root):
-        target_url = f"{base_url}/{preferred_version}/{relative_path.as_posix()}"
-        write_html_redirect(latest_root / relative_path, target_url)
         if relative_path != Path("index.html"):
+            target_url = f"{base_url}/latest/{relative_path.as_posix()}"
             write_html_redirect(site_root / relative_path, target_url)
 
 
