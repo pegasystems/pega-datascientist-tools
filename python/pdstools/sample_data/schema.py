@@ -28,6 +28,36 @@ class Channel:
     """Reason this channel is in the demo."""
     serves: tuple[str, ...]
     """Report sections or demonstrations exercised."""
+    target_lift: float = 0.4
+    """Mature model lift over random selection."""
+    stable_auc: float = 65.0
+    """Mature channel-level model quality on Pega's 50-100 scale."""
+    weekend_rate_multiplier: float = 1.0
+    """Multiplier on the response probability on Saturdays and Sundays."""
+    initial_probability: float | None = None
+    """First-day response probability of a channel whose models start
+    without history and learn during the window; ``None`` for an
+    established channel."""
+    low_signal_issues: tuple[str, ...] = ()
+    """Issues whose models settle at a weaker performance on this channel."""
+    prehistory_days: tuple[float, float] = (90.0, 270.0)
+    """Range of days of usual volume a model saw before the window."""
+    prediction: str | None = None
+    """Prediction Studio prediction name; ``None`` derives the standard
+    ``Predict<Direction><Name>Propensity``."""
+    nba_arm: bool = True
+    """Whether the prediction reports an NBA arm next to Test and Control."""
+    interaction_share: float | None = None
+    """Fixed share of sampled Interaction History decisions; ``None`` shares
+    what the fixed channels leave by volume."""
+    second_offer_probability: float = 0.0
+    """Probability that a decision shows a second action."""
+    affinity_sigma: float = 0.6
+    """Spread of a subject's affinity for an action, on the log scale."""
+    open_event: bool = False
+    """Whether an exposure is opened before it can be accepted."""
+    response_delay_minutes: float = 0.7
+    """Mean delay between an exposure and its positive response."""
 
 
 @dataclass(frozen=True)
@@ -178,6 +208,8 @@ class Configuration:
     """Why this configuration exists."""
     serves: tuple[str, ...]
     """Report sections or demonstrations exercised."""
+    performance_plateau: float = 62.0
+    """Mean AUC at which mature models of this configuration settle."""
 
 
 @dataclass(frozen=True)

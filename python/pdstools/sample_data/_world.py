@@ -22,18 +22,16 @@ from ._random import DEFAULT_SEED
 from ._spec import DEFAULT_SPEC, SampleSpec
 
 if TYPE_CHECKING:
-    from .schema import Story
+    from .schema import Channel, Story
 
 CANONICAL_WEEKS = DEFAULT_DAYS // 7
 OMNI = "Omni"
 """Multi-channel pseudo channel served by ``OmniAdaptiveModel``."""
 
-_WEEKEND_CTR = {"Web": 0.92, "Email": 0.92}
-_TARGET_LIFT = {"Web": 0.60, "Email": 0.35, "Call Center": 0.20, OMNI: 0.45}
-_STABLE_AUC = {"Web": 76.0, "Email": 68.0, "Call Center": 55.0, OMNI: 66.0}
 _OMNI_DAILY_RESPONSES = 40_000
 _OMNI_BASELINE = 0.025
-_MOBILE_START_CTR = 0.012
+_OMNI_LIFT = 0.45
+_OMNI_AUC = 66.0
 _MOBILE_CHALLENGER = "Mobile_Click_Through_Rate_GB"
 _NEGATIVE_BURST = 2.0
 
@@ -167,24 +165,31 @@ class SampleWorld:
         """Mature weekday success rate of a channel, including the Omni stream."""
         return self._daily_volume(channel)[1]
 
-    def _daily_volume(self, channel: str) -> tuple[float, float]:
+    def channel(self, channel: str) -> Channel | None:
+        """Return the specification record of a channel; ``None`` for the Omni stream."""
         if channel == OMNI:
-            return _OMNI_DAILY_RESPONSES * self.scale, _OMNI_BASELINE
+            return None
         spec_channel = next((c for c in self.spec.channels if c.name == channel), None)
         if spec_channel is None:
             raise ValueError(f"Unknown channel {channel!r}; expected one of {self.channels}.")
+        return spec_channel
+
+    def _daily_volume(self, channel: str) -> tuple[float, float]:
+        spec_channel = self.channel(channel)
+        if spec_channel is None:
+            return _OMNI_DAILY_RESPONSES * self.scale, _OMNI_BASELINE
         if spec_channel.daily_responses is not None:
             daily = float(spec_channel.daily_responses)
         else:
             daily = (spec_channel.window_responses or 0) / DEFAULT_DAYS
         return daily * self.scale, spec_channel.baseline_probability
 
-    def _mobile(self, day: int, baseline: float) -> tuple[float, float, float]:
+    def _learning(self, day: int, baseline: float, initial: float) -> tuple[float, float, float]:
         challenger = self.challenger_day
         nb_learning = 1 - exp(-day / 9)
         nb_lift = 0.05 + 0.37 * (1 - exp(-day / 28))
         nb_auc = 50 + 20 * nb_learning
-        ctr = _MOBILE_START_CTR + (baseline - _MOBILE_START_CTR) * (1 - exp(-day / 14))
+        ctr = initial + (baseline - initial) * (1 - exp(-day / 14))
         if day < challenger:
             return ctr, nb_lift, nb_auc
         age = day - challenger
@@ -197,16 +202,19 @@ class SampleWorld:
 @cache
 def _channel_days(world: SampleWorld, channel: str) -> tuple[ChannelDay, ...]:
     volume, baseline = world._daily_volume(channel)
+    spec_channel = world.channel(channel)
     stories = [s for s in world.spec.stories if s.channel == channel]
     result = []
     for day, when in enumerate(world.dates):
         weekend = when.weekday() >= 5
-        if channel == "Mobile":
-            ctr, lift, auc = world._mobile(day, baseline)
+        if spec_channel is None:
+            ctr, lift, auc = baseline, _OMNI_LIFT, _OMNI_AUC
+        elif spec_channel.initial_probability is not None:
+            ctr, lift, auc = world._learning(day, baseline, spec_channel.initial_probability)
         else:
-            ctr, lift, auc = baseline, _TARGET_LIFT[channel], _STABLE_AUC[channel]
-        if weekend:
-            ctr *= _WEEKEND_CTR.get(channel, 1.0)
+            ctr, lift, auc = baseline, spec_channel.target_lift, spec_channel.stable_auc
+        if weekend and spec_channel is not None:
+            ctr *= spec_channel.weekend_rate_multiplier
         positive_only, burst = False, 1.0
         for story in stories:
             phase, progress = world._story_phase(story, day)

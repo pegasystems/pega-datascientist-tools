@@ -150,6 +150,7 @@ CONFIGURATIONS = (
         role="standard",
         rationale="Existing baseline design channel/technique coverage.",
         serves=("health_check", "model_report", "predictor_catalog"),
+        performance_plateau=68.0,
     ),
     Configuration(
         name="Web_Loans_Click_Through_Rate_GB",
@@ -183,6 +184,7 @@ CONFIGURATIONS = (
         role="single-group specialization",
         rationale="Strict subset for Sales / Loans / Web only",
         serves=("health_check", "model_report", "predictor_catalog"),
+        performance_plateau=66.0,
     ),
     Configuration(
         name="Mobile_Click_Through_Rate",
@@ -331,6 +333,7 @@ CONFIGURATIONS = (
         role="standard",
         rationale="Existing baseline design channel/technique coverage.",
         serves=("health_check", "model_report", "predictor_catalog"),
+        performance_plateau=69.0,
     ),
     Configuration(
         name="Mobile_Click_Through_Rate_GB",
@@ -479,6 +482,7 @@ CONFIGURATIONS = (
         role="Mobile challenger",
         rationale="Existing baseline design channel/technique coverage.",
         serves=("health_check", "model_report", "predictor_catalog"),
+        performance_plateau=72.0,
     ),
     Configuration(
         name="Email_Click_Through_Rate",
@@ -602,6 +606,7 @@ CONFIGURATIONS = (
         role="standard",
         rationale="Existing baseline design channel/technique coverage.",
         serves=("health_check", "model_report", "predictor_catalog"),
+        performance_plateau=63.0,
     ),
     Configuration(
         name="CallCenterAcceptRateOutbound",
@@ -715,6 +720,7 @@ CONFIGURATIONS = (
         role="standard",
         rationale="Existing baseline design channel/technique coverage.",
         serves=("health_check", "model_report", "predictor_catalog"),
+        performance_plateau=57.0,
     ),
     Configuration(
         name="OmniAdaptiveModel",
@@ -878,5 +884,6 @@ CONFIGURATIONS = (
         role="standard",
         rationale="Existing baseline design channel/technique coverage.",
         serves=("health_check", "model_report", "predictor_catalog"),
+        performance_plateau=64.0,
     ),
 )

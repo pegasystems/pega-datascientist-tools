@@ -3,7 +3,8 @@ import time
 import polars as pl
 import pytest
 from pdstools import Prediction
-from pdstools.sample_data._prediction import PREDICTIONS, prediction_snapshots
+from pdstools.sample_data._prediction import prediction_snapshots, predictions
+from pdstools.sample_data._spec import DEFAULT_SPEC
 from pdstools.sample_data._world import sample_world
 
 
@@ -19,12 +20,21 @@ def test_every_day_has_daily_test_and_control_rows(raw):
         .agg(pl.col("pySnapShotTime").str.slice(0, 8).n_unique())
     )
     per_model = {(m, u): n for m, u, n in counts.iter_rows()}
-    for channel, name in PREDICTIONS.items():
+    names = predictions(DEFAULT_SPEC)
+    assert [name for _, name in names] == [
+        "PredictWebPropensity",
+        "PredictMobilePropensity",
+        "PredictOutboundEmailPropensity",
+        "PredictOutboundCallCenterPropensity",
+        "PredictActionPropensity",
+    ]
+    for channel, name in names:
         model = f"DATA-DECISION-REQUEST-CUSTOMER!{name.upper()}"
         assert per_model[(model, "Daily")] == 182
         assert per_model[(model, "Test")] == 182
         assert per_model[(model, "Control")] == 182
-        assert per_model.get((model, "NBA"), 0) == (0 if channel == "Call Center" else 182)
+        call_center = getattr(channel, "name", None) == "Call Center"
+        assert per_model.get((model, "NBA"), 0) == (0 if call_center else 182)
 
 
 def test_daily_rows_carry_totals(raw):

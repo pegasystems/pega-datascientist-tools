@@ -33,6 +33,13 @@ CHANNELS = (
         None,
         "Established AGB channel with a separate, strictly restricted Loans route.",
         ("health_check", "specialized_models", "success_rate"),
+        target_lift=0.60,
+        stable_auc=76.0,
+        weekend_rate_multiplier=0.92,
+        low_signal_issues=("Risk",),
+        prediction="PredictWebPropensity",
+        second_offer_probability=0.3,
+        affinity_sigma=0.9,
     ),
     Channel(
         "Mobile",
@@ -42,6 +49,10 @@ CHANNELS = (
         None,
         "New NB models and a direct 50/50 AGB challenger from week 13.",
         ("learning", "champion_challenger", "model_report"),
+        initial_probability=0.012,
+        prediction="PredictMobilePropensity",
+        second_offer_probability=0.2,
+        affinity_sigma=0.8,
     ),
     Channel(
         "Email",
@@ -51,6 +62,11 @@ CHANNELS = (
         None,
         "Established NB channel with a temporary feed-quality dip and recovery.",
         ("predictor_binning", "prediction_lift", "performance_trend"),
+        target_lift=0.35,
+        stable_auc=68.0,
+        weekend_rate_multiplier=0.92,
+        low_signal_issues=("Service",),
+        open_event=True,
     ),
     Channel(
         "Call Center",
@@ -60,6 +76,13 @@ CHANNELS = (
         700,
         "Deliberately tiny volume demonstrates excluded channels and configurations.",
         ("excluded_channels", "excluded_configurations", "sparse_groups"),
+        target_lift=0.20,
+        stable_auc=55.0,
+        prehistory_days=(7.0, 28.0),
+        nba_arm=False,
+        interaction_share=0.01,
+        affinity_sigma=0.4,
+        response_delay_minutes=3.0,
     ),
 )
 
@@ -151,6 +174,14 @@ class SampleSpec:
                 for value in targets
             ):
                 raise ValueError(f"{channel.name} must have exactly one positive integer volume target.")
+            self._validate_channel_behaviour(channel)
+        if sum(c.interaction_share or 0.0 for c in self.channels) >= 1 and any(
+            c.interaction_share is None for c in self.channels
+        ):
+            raise ValueError("Fixed interaction shares must leave room for the other channels.")
+        for configuration in self.configurations:
+            if not 50 <= configuration.performance_plateau <= 100:
+                raise ValueError(f"{configuration.name} performance plateau must be between 50 and 100.")
         self._validate_predictors()
         self._validate_actions()
         for story in self.stories:
@@ -164,6 +195,33 @@ class SampleSpec:
             ):
                 raise ValueError(f"{story.name} has an invalid canonical lifetime.")
             _probability(story.ctr_multiplier, f"{story.name} response multiplier")
+
+    @staticmethod
+    def _validate_channel_behaviour(channel: Channel) -> None:
+        for value, label in (
+            (channel.weekend_rate_multiplier, "weekend rate multiplier"),
+            (channel.second_offer_probability, "second offer probability"),
+        ):
+            _probability(value, f"{channel.name} {label}")
+        for optional, label in (
+            (channel.initial_probability, "initial probability"),
+            (channel.interaction_share, "interaction share"),
+        ):
+            if optional is not None:
+                _probability(optional, f"{channel.name} {label}")
+        low, high = channel.prehistory_days
+        if (
+            not isfinite(channel.target_lift)
+            or channel.target_lift <= -1
+            or not 50 <= channel.stable_auc <= 100
+            or not isfinite(channel.affinity_sigma)
+            or channel.affinity_sigma < 0
+            or not isfinite(channel.response_delay_minutes)
+            or channel.response_delay_minutes <= 0
+            or not 0 <= low <= high
+            or not isfinite(high)
+        ):
+            raise ValueError(f"{channel.name} has an invalid lift, performance, affinity, delay or prehistory range.")
 
     def _validate_predictors(self) -> None:
         predictors = {p.id: p for p in self.predictors}

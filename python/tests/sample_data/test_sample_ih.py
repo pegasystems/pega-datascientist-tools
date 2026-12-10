@@ -70,16 +70,17 @@ def test_one_impression_per_exposure(exposures):
 
 
 def test_channel_outcomes(raw):
-    outcomes = raw.group_by("pyChannel").agg(pl.col("pyOutcome").unique())
-    for channel, seen in outcomes.iter_rows():
-        assert IMPRESSION_OUTCOME[channel] in seen
-        assert POSITIVE_OUTCOME[channel] in seen
+    outcomes = raw.group_by("pyChannel", "pyDirection").agg(pl.col("pyOutcome").unique())
+    assert outcomes.height == 4
+    for _, direction, seen in outcomes.iter_rows():
+        assert IMPRESSION_OUTCOME[direction] in seen
+        assert POSITIVE_OUTCOME[direction] in seen
 
 
 def test_ctr_tracks_world(world, exposures):
     for channel in world.spec.channels:
         rows = exposures.filter(pl.col("pyChannel") == channel.name)
-        ctr = rows["pyOutcome"].list.contains(POSITIVE_OUTCOME[channel.name]).mean()
+        ctr = rows["pyOutcome"].list.contains(POSITIVE_OUTCOME[channel.direction]).mean()
         days = world.channel_days(channel.name)
         expected = sum(d.ctr * d.volume for d in days) / sum(d.volume for d in days)
         assert ctr == pytest.approx(expected, rel=0.25), channel.name

@@ -16,7 +16,7 @@ from ._world import OMNI, SampleWorld, binomial
 
 if TYPE_CHECKING:
     from ._spec import SampleSpec
-    from .schema import ModelContext
+    from .schema import Channel, ModelContext
 
 APPLIES_TO_CLASS = "Data-Decision-Request-Customer"
 """Class the sample's ADM models apply to."""
@@ -26,22 +26,11 @@ _SNAPSHOT_TIME = "T220349.000 GMT"
 _OMNI_CONFIGURATION = "OmniAdaptiveModel"
 
 _LEARNING_POSITIVES = {"NaiveBayes": 150.0, "GradientBoost": 120.0}
-_PLATEAU = {
-    "Web_Click_Through_Rate_GB": 68.0,
-    "Web_Loans_Click_Through_Rate_GB": 66.0,
-    "Mobile_Click_Through_Rate": 69.0,
-    "Mobile_Click_Through_Rate_GB": 72.0,
-    "Email_Click_Through_Rate": 63.0,
-    "CallCenterAcceptRateOutbound": 57.0,
-    _OMNI_CONFIGURATION: 64.0,
-}
 _PLATEAU_SD = 4.5
 _PLATEAU_RANGE = (53.0, 82.0)
-_LOW_SIGNAL_PLATEAU = {("Web", "Risk"): 54.0, ("Email", "Service"): 54.0}
+_LOW_SIGNAL_PLATEAU = 54.0
 _LOW_SIGNAL_PLATEAU_SD = 1.5
 _ACTIVE_SHARE = {"NaiveBayes": (0.20, 0.03, 0.45), "GradientBoost": (0.40, 0.20, 0.80)}
-_PREHISTORY_DAYS = (90.0, 270.0)
-_SHORT_PREHISTORY_DAYS = (7.0, 28.0)
 _SEEDED_CASES = {"stuck": 12, "weak": 12, "overfit": 4}
 _SEEDED_MIN_EXPECTED_POSITIVES = 250
 _DEFAULT_REPORT_ACTIVE = 30
@@ -228,8 +217,9 @@ def _weight(model: AdmModel, start: int, day: int) -> float:
     return model.weight * (1 + _NOVELTY_BOOST * exp(-(day - start) / _NOVELTY_DAYS))
 
 
-def _has_prehistory(model: AdmModel) -> bool:
-    return model.context.prehistory and model.context.channel != "Mobile"
+def _has_prehistory(world: SampleWorld, model: AdmModel) -> bool:
+    channel = world.channel(model.context.channel)
+    return model.context.prehistory and (channel is None or channel.initial_probability is None)
 
 
 @cache
@@ -251,7 +241,7 @@ def seeded_cases(world: SampleWorld) -> dict[str, str]:
         (
             m
             for m in models
-            if _has_prehistory(m)
+            if _has_prehistory(world, m)
             and m.context.channel in ("Web", "Email")
             and _runs_to_end(m.context.stop_day)
             and m.naming_case is None
@@ -259,7 +249,7 @@ def seeded_cases(world: SampleWorld) -> dict[str, str]:
             and (
                 world.channel_days(m.context.channel)[0].volume
                 / world.scale
-                * (world.days + _PREHISTORY_DAYS[0])
+                * (world.days + _channel(world, m).prehistory_days[0])
                 * m.weight
                 / initial_totals[_pool(world, m, 0)[0]]
                 * m.rate
@@ -277,6 +267,13 @@ def seeded_cases(world: SampleWorld) -> dict[str, str]:
     cases.update({m.model_id: "stuck" for m in chosen[: _SEEDED_CASES["stuck"]]})
     cases.update({m.model_id: "weak" for m in chosen[_SEEDED_CASES["stuck"] :]})
     return cases
+
+
+def _channel(world: SampleWorld, model: AdmModel) -> Channel:
+    channel = world.channel(model.context.channel)
+    if channel is None:
+        raise ValueError(f"Model {model.model_id} has no specification channel.")
+    return channel
 
 
 def _pool_totals(world: SampleWorld, models: tuple[AdmModel, ...]) -> list[dict[str, float]]:
@@ -316,9 +313,11 @@ def model_snapshots(world: SampleWorld) -> pl.LazyFrame:
     volumes = {channel: world.channel_days(channel)[0].volume for channel in world.channels if channel != OMNI}
     rows: dict[str, list] = {name: [] for name in _SCHEMA}
     summaries: dict[tuple[str, int], list[float]] = {}
+    plateaus = {c.name: c.performance_plateau for c in world.spec.configurations}
 
     for model in models:
         context = model.context
+        channel = _channel(world, model)
         rng = entity_rng(world.seed, "adm", model.model_id)
         case = cases.get(model.model_id)
         start, stop = _window_bounds(world, context)
@@ -328,9 +327,9 @@ def model_snapshots(world: SampleWorld) -> pl.LazyFrame:
         feedback = world.feedback(context.channel, model.technique)
         baseline = world.baseline(context.channel)
         low, high = _PLATEAU_RANGE
-        context_plateau = _LOW_SIGNAL_PLATEAU.get((context.channel, model.issue))
-        mean = _PLATEAU[context.configuration] if context_plateau is None else context_plateau
-        deviation = _PLATEAU_SD if context_plateau is None else _LOW_SIGNAL_PLATEAU_SD
+        low_signal = model.issue in channel.low_signal_issues
+        mean = _LOW_SIGNAL_PLATEAU if low_signal else plateaus[context.configuration]
+        deviation = _LOW_SIGNAL_PLATEAU_SD if low_signal else _PLATEAU_SD
         plateau = min(high, max(low, rng.gauss(mean, deviation)))
         median, floor_, ceiling = _ACTIVE_SHARE[model.technique]
         share = min(ceiling, max(floor_, median * exp(rng.gauss(0.0, 0.55))))
@@ -348,11 +347,10 @@ def model_snapshots(world: SampleWorld) -> pl.LazyFrame:
         phase = rng.uniform(0, 2 * pi)
 
         positives = negatives = 0
-        if _has_prehistory(model):
+        if _has_prehistory(world, model):
             pool, pool_share = _pool(world, model, start)
             expected = volumes[context.channel] * pool_share * model.weight / totals[start][pool]
-            span = _SHORT_PREHISTORY_DAYS if context.channel == "Call Center" else _PREHISTORY_DAYS
-            history = round(expected * rng.uniform(*span))
+            history = round(expected * rng.uniform(*channel.prehistory_days))
             positives = round(history * model.rate)
             negatives = history - positives
 
@@ -371,7 +369,7 @@ def model_snapshots(world: SampleWorld) -> pl.LazyFrame:
             if fixed_auc is not None:
                 auc = fixed_auc
             else:
-                offset = 0.0 if context.channel == "Mobile" else 0.5 * (days[day].auc - days[0].auc)
+                offset = 0.0 if channel.initial_probability is not None else 0.5 * (days[day].auc - days[0].auc)
                 auc = 50 + (plateau - 50) * learning + learning * (0.4 * sin(2 * pi * day / 61 + phase) + offset)
             values = (
                 model.model_id,
