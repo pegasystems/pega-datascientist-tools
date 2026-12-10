@@ -450,3 +450,4 @@ class SampleSpec:
 
 
 DEFAULT_SPEC = SampleSpec()
+"""The built-in retail-banking catalog with its stories and cases."""
