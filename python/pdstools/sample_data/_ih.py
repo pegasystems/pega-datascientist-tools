@@ -205,7 +205,11 @@ def _active(world: SampleWorld, channel: ChannelKey, day: int, memo: dict) -> tu
     key = (channel, day)
     if key not in memo:
         active = [c for c, start, stop in _catalog(world)[channel] if start <= day < stop]
-        memo[key] = (active, [c.membership.volume_weight for c in active])
+        weights = []
+        for candidate in active:
+            effects = world.action_effects(candidate.action.id, *channel)
+            weights.append(candidate.membership.volume_weight * (1.0 if effects is None else effects[day][0]))
+        memo[key] = (active, weights)
     return memo[key]
 
 
@@ -293,6 +297,7 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
     channel_days = {key: world.channel_days(*key) for key in channels}
     baselines = {key: world.baseline(*key) for key in channels}
     challenger_days = {key: world.challenger_day(*key) for key in channels}
+    storied = {s.action_id for s in world.spec.stories if s.action_id is not None}
     shares = _channel_shares(world)
     names, weights = list(shares), list(shares.values())
     subjects = max(1, round(n * _SUBJECTS_PER_INTERACTION))
@@ -353,7 +358,9 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
             eligible, passes = passed[action_id]
             treatment = rng.choices(candidate.treatments, candidate.shares)[0]
             affinity = exp(sigma * rng.gauss(0.0, 1.0) - sigma * sigma / 2)
-            probability = min(0.95, treatment.baseline_probability * scale * affinity)
+            effects = world.action_effects(action_id, *channel) if action_id in storied else None
+            rate_effect = 1.0 if effects is None else effects[day][1]
+            probability = min(0.95, treatment.baseline_probability * scale * affinity * rate_effect)
             technique = (challenged and candidate.challenger_technique) or candidate.technique
             noise = _score_noise(state.auc, technique)
             if challenged:

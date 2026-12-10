@@ -298,7 +298,13 @@ class SeededCases:
 
 @dataclass(frozen=True)
 class Story:
-    """Define one timed effect on the canonical opportunity stream."""
+    """Define one timed effect on the canonical opportunity stream.
+
+    A channel story changes the response probability (with the lift and
+    performance dip of a feed-quality problem), withholds negative feedback,
+    or changes the volume. With ``action_id`` it changes the volume and the
+    response probability of that one action instead.
+    """
 
     name: str
     """Stable story identifier."""
@@ -323,3 +329,10 @@ class Story:
     direction: Direction | None = None
     """Direction of the affected channel; ``None`` affects the channel name
     in every direction it exists."""
+    volume_multiplier: float = 1.0
+    """Multiplier on the opportunity volume during the event: an outage
+    below one, a surge above. It returns to one over the recovery."""
+    action_id: str | None = None
+    """Restrict the story to one action in the channel: its volume and
+    response probability change while every other action stays as it is.
+    ``None`` affects the whole channel."""

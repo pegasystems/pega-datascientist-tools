@@ -203,6 +203,17 @@ class SampleSpec:
             ):
                 raise ValueError(f"{story.name} has an invalid canonical lifetime.")
             _probability(story.ctr_multiplier, f"{story.name} response multiplier")
+            if not isfinite(story.volume_multiplier) or story.volume_multiplier < 0:
+                raise ValueError(f"{story.name} must have a non-negative finite volume multiplier.")
+            if story.action_id is not None and (
+                story.positive_only
+                or not any(
+                    a.id == story.action_id and m.channel == story.channel and story.direction in (None, m.direction)
+                    for a in self.actions
+                    for m in a.channels
+                )
+            ):
+                raise ValueError(f"{story.name} needs an action of its channel and cannot be positive-only.")
         self._validate_cases()
 
     def _validate_cases(self) -> None:

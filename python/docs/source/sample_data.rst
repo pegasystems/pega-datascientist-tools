@@ -153,6 +153,13 @@ its own random stream, so a case changes the models it names and leaves every
 other model as it is in the control world. A predictor that is mostly missing
 is part of the catalog: set its ``missing_probability``.
 
+A ``Story`` changes a channel for a time: its response probability, its
+negative feedback or, with ``volume_multiplier``, its volume, such as an
+outage at a tenth of the usual volume. With ``action_id`` a story changes the
+volume or the response probability of one action in that channel and leaves
+every other action as it is. In the model snapshots the action is then shown
+in proportion; in the Interaction History it is a candidate less often.
+
 Day numbers of actions, configurations and stories refer to the canonical
 182-day window and are rescaled to other window lengths by whole weeks.
 

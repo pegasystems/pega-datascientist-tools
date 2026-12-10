@@ -65,6 +65,19 @@ Test paths are relative to `python/tests/`.
 | Conversion-Test converts better than Conversion-Control | Conversion Reporting notebook | `_ih._CONVERSION` | `test_sample_ih.py::test_conversions_favour_test_group` |
 | Five Impact Analyzer experiments, about 1% each, sharing the NBA test arm; assigned per customer per calendar month | Impact Analyzer comparisons | `_ih.IA_GROUPS`, `IA_TARGET_FRACTION`, `_impact` | `test_sample_impact.py::test_reconciles_exactly_with_ih`, `test_sample_ih.py::test_impact_groups_are_shared_and_stable`, `test_shifted_impact_groups_follow_actual_calendar_months` |
 
+## Story kinds for other catalogs
+
+The built-in catalog uses none of these; `test_sample_stories.py` and
+`test_sample_custom.py` guard them on an invented catalog, against a control
+world of the same seed.
+
+| Kind | Record | Effect |
+|---|---|---|
+| Volume outage or surge on a channel | `Story.volume_multiplier` | `ChannelDay.volume` changes during the event and returns over the recovery; rate, lift and performance stay. Every view follows the day's volume. |
+| Story on an action | `Story.action_id` with `volume_multiplier` or `ctr_multiplier` | `SampleWorld.action_effects`: the action's share and response probability change in that channel; other actions keep their numbers exactly. |
+| Story on a model | `ModelCase` (`stuck`, `weak`, `overfit`) in `SampleSpec.cases` | `_adm.seeded_cases` fixes the performance of the named models; counts do not change. |
+| Story on a predictor | `Predictor.missing_probability` in the catalog | The MISSING bin of every Naive Bayes model that uses the predictor. |
+
 ## Invariants
 
 - Shifting the end date by whole weeks changes only the timestamps in ADM and

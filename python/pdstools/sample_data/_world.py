@@ -172,6 +172,19 @@ class SampleWorld:
         """
         return _feedback(self, channel, technique, self._direction(channel, direction))
 
+    def action_effects(
+        self, action_id: str, channel: str, direction: Direction | None = None
+    ) -> tuple[tuple[float, float], ...] | None:
+        """Return the per-day effect of the stories on one action in one channel.
+
+        Returns
+        -------
+        tuple[tuple[float, float], ...] or None
+            Per window day the multipliers on the action's volume and on its
+            response probability; ``None`` when no story names the action.
+        """
+        return _action_effects(self, action_id, channel, self._direction(channel, direction))
+
     def baseline(self, channel: str, direction: Direction | None = None) -> float:
         """Mature weekday success rate of a channel, including the Omni stream."""
         return self._daily_volume(channel, direction)[1]
@@ -224,7 +237,11 @@ class SampleWorld:
 def _channel_days(world: SampleWorld, channel: str, direction: Direction | None) -> tuple[ChannelDay, ...]:
     volume, baseline = world._daily_volume(channel, direction)
     spec_channel = world.channel(channel, direction)
-    stories = [s for s in world.spec.stories if s.channel == channel and s.direction in (None, direction)]
+    stories = [
+        s
+        for s in world.spec.stories
+        if s.channel == channel and s.direction in (None, direction) and s.action_id is None
+    ]
     result = []
     for day, when in enumerate(world.dates):
         weekend = when.weekday() >= 5
@@ -236,12 +253,15 @@ def _channel_days(world: SampleWorld, channel: str, direction: Direction | None)
             ctr, lift, auc = baseline, spec_channel.target_lift, spec_channel.stable_auc
         if weekend and spec_channel is not None:
             ctr *= spec_channel.weekend_rate_multiplier
-        positive_only, burst = False, 1.0
+        positive_only, burst, day_volume = False, 1.0, volume
         for story in stories:
             phase, progress = world._story_phase(story, day)
             if story.positive_only:
                 positive_only |= phase == "event"
                 burst = _NEGATIVE_BURST if phase == "recovery" else burst
+                continue
+            day_volume *= _recovering(story.volume_multiplier, phase, progress)
+            if story.ctr_multiplier == 1:
                 continue
             if phase == "event":
                 ctr *= story.ctr_multiplier
@@ -251,7 +271,38 @@ def _channel_days(world: SampleWorld, channel: str, direction: Direction | None)
                 ctr *= story.ctr_multiplier + (1 - story.ctr_multiplier) * progress
                 lift = 0.05 + (lift - 0.05) * progress
                 auc -= 4 * (1 - progress)
-        result.append(ChannelDay(day, when, volume, ctr, lift, auc, positive_only, burst))
+        result.append(ChannelDay(day, when, day_volume, ctr, lift, auc, positive_only, burst))
+    return tuple(result)
+
+
+def _recovering(multiplier: float, phase: str, progress: float) -> float:
+    """Multiplier during the event, returning linearly to one over the recovery."""
+    if phase == "event":
+        return multiplier
+    if phase == "recovery":
+        return multiplier + (1 - multiplier) * progress
+    return 1.0
+
+
+@cache
+def _action_effects(
+    world: SampleWorld, action_id: str, channel: str, direction: Direction | None
+) -> tuple[tuple[float, float], ...] | None:
+    stories = [
+        s
+        for s in world.spec.stories
+        if s.action_id == action_id and s.channel == channel and s.direction in (None, direction)
+    ]
+    if not stories:
+        return None
+    result = []
+    for day in range(world.days):
+        volume = rate = 1.0
+        for story in stories:
+            phase, progress = world._story_phase(story, day)
+            volume *= _recovering(story.volume_multiplier, phase, progress)
+            rate *= _recovering(story.ctr_multiplier, phase, progress)
+        result.append((volume, rate))
     return tuple(result)
 
 

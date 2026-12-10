@@ -276,7 +276,7 @@ def seeded_cases(world: SampleWorld) -> dict[str, str]:
             and m.naming_case is None
             and m.model_id not in reserved
             and (
-                world.channel_days(m.context.channel, m.context.direction)[0].volume
+                world._daily_volume(m.context.channel, m.context.direction)[0]
                 / world.scale
                 * (world.days + _channel(world, m).prehistory_days[0])
                 * m.weight
@@ -346,7 +346,7 @@ def model_snapshots(world: SampleWorld) -> pl.LazyFrame:
     report_models = {m.model_id for m in _showcase_models(world.spec)}
     totals = _pool_totals(world, models)
     timestamps = [f"{when:%Y%m%d}{_SNAPSHOT_TIME}" for when in world.dates]
-    volumes = {(c.name, c.direction): world.channel_days(c.name, c.direction)[0].volume for c in world.spec.channels}
+    volumes = {(c.name, c.direction): world._daily_volume(c.name, c.direction)[0] for c in world.spec.channels}
     rows: dict[str, list] = {name: [] for name in _SCHEMA}
     summaries: dict[tuple[str, int], list[float]] = {}
     plateaus = {c.name: c.performance_plateau for c in world.spec.configurations}
@@ -363,6 +363,7 @@ def model_snapshots(world: SampleWorld) -> pl.LazyFrame:
         feedback = world.feedback(context.channel, model.technique, context.direction)
         baseline = world.baseline(context.channel, context.direction)
         volume = volumes[(context.channel, context.direction)]
+        effects = world.action_effects(context.action_id, context.channel, context.direction)
         low, high = _PLATEAU_RANGE
         low_signal = model.issue in channel.low_signal_issues
         mean = _LOW_SIGNAL_PLATEAU if low_signal else plateaus[context.configuration]
@@ -394,10 +395,13 @@ def model_snapshots(world: SampleWorld) -> pl.LazyFrame:
         for day in range(start, world.days):
             if day < stop:
                 pool, pool_share = _pool(world, model, day)
-                trials = round(volume * pool_share)
+                trials = round(days[day].volume * pool_share)
                 share_of_pool = _weight(model, start, day) / totals[day][pool]
-                responses = binomial(trials, share_of_pool, rng.gauss(0.0, 1.0))
                 rate = model.rate * days[day].ctr / baseline
+                if effects is not None:
+                    share_of_pool = min(1.0, share_of_pool * effects[day][0])
+                    rate *= effects[day][1]
+                responses = binomial(trials, share_of_pool, rng.gauss(0.0, 1.0))
                 new_positives = binomial(responses, min(1.0, rate), rng.gauss(0.0, 1.0))
                 withheld, burst = feedback[day]
                 positives += new_positives
