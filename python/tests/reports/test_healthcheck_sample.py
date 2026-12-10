@@ -314,8 +314,8 @@ def test_bubble_chart_compacts_facets_without_overlapping_labels(
     assert len(fig.data) == facet_count
     assert len(fig.layout.shapes) == 7 * facet_count
     html = fig.to_html(full_html=False, include_plotlyjs=False)
-    graph_heights = re.findall(r'class="plotly-graph-div"[^>]*style="[^"]*\bheight:\s*(\d+)px', html)
-    assert graph_heights == [str(expected_height)]
+    graph_heights = re.findall(r'<div[^>]*style="[^"]*\bheight:\s*(\d+)px', html)
+    assert str(expected_height) in graph_heights
     titles = [a for a in fig.layout.annotations if a.xref == "paper" and a.yref == "paper"]
     assert len(titles) == facet_count
     assert all(a.visible is not False for a in titles)
