@@ -35,7 +35,7 @@ def _get_sequences_reference(
     customerid_column: str,
 ):
     cols = [customerid_column, level, outcome_column]
-    df = ih.data.select(cols).sort([customerid_column]).collect()
+    df = ih.data.select(*cols, "OutcomeTime").sort(customerid_column, "OutcomeTime", maintain_order=True).collect()
 
     count_actions = [defaultdict(int), defaultdict(int)]
     count_sequences = [
@@ -47,7 +47,7 @@ def _get_sequences_reference(
     customer_sequences = []
     customer_outcomes = []
 
-    for _user_id, user_df in df.group_by(customerid_column):
+    for _user_id, user_df in df.group_by(customerid_column, maintain_order=True):
         user_actions = user_df[level].to_list()
         outcome_actions = user_df[outcome_column].to_list()
         outcome_actions = [1 if action == positive_outcome_label else 0 for action in outcome_actions]

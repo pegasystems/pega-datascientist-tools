@@ -20,7 +20,7 @@ class ADMModelSnapshot:
     pyPerformance = pl.Float64
     pyModelTechnique = pl.Utf8
     pySuccessRate = pl.Float64
-    pyResponseCount = pl.Float32
+    pyResponseCount = pl.Float64
     pxObjClass = pl.Categorical
     pzInsKey = pl.Utf8
     pxInsName = pl.Utf8
