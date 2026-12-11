@@ -220,6 +220,22 @@ def test_read_ds_export_prefers_local_repo_data_for_raw_github_samples(monkeypat
     assert df.collect().shape == (7297, 17)
 
 
+def test_scan_parquet_path_prefers_local_repo_data_for_raw_github_samples(monkeypatch):
+    scan_parquet = pl.scan_parquet
+
+    def _scan_local_path(path, **kwargs):
+        assert not str(path).startswith("https://")
+        return scan_parquet(path, **kwargs)
+
+    monkeypatch.setattr(pl, "scan_parquet", _scan_local_path)
+
+    df = F.scan_parquet_path(
+        "https://raw.githubusercontent.com/pegasystems/pega-datascientist-tools/master/data/explanations/aggregated_data/OVERVIEW.parquet",
+    )
+
+    assert df.collect().shape == (1077, 10)
+
+
 # ---------------------------------------------------------------------------
 # Excel support in read_data
 # ---------------------------------------------------------------------------

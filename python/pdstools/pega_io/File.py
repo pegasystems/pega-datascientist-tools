@@ -79,7 +79,7 @@ def _local_repo_data_path(path: str) -> str | None:
         return None
     relative_path = normalized_path.removeprefix(_RAW_GITHUB_DATA_PREFIX).strip("/")
     local_path = _REPO_DATA_DIR / relative_path if relative_path else _REPO_DATA_DIR
-    return str(local_path) if local_path.is_dir() else None
+    return str(local_path) if local_path.exists() else None
 
 
 def is_url(source: str | Path) -> bool:
@@ -240,9 +240,13 @@ def _scan_by_extension(
     ValueError
         If the extension is not supported.
     """
-    is_bytesio = isinstance(file, BytesIO)
     ext = (extension or "").lower()
     polars_options = dict(read_options or {})
+
+    if not isinstance(file, BytesIO) and is_url(file):
+        local_path = _local_repo_data_path(str(file))
+        if local_path is not None and Path(local_path).is_file():
+            file = local_path
 
     if ext in {".csv", ".tsv", ".txt"}:
         opts: dict = {
@@ -252,14 +256,14 @@ def _scan_by_extension(
         if ext in {".tsv", ".txt"}:
             opts["separator"] = "\t"
         opts.update(polars_options)
-        if is_bytesio:
-            cast(BytesIO, file).seek(0)
+        if isinstance(file, BytesIO):
+            file.seek(0)
             return pl.read_csv(file, **opts).lazy()
         return pl.scan_csv(file, **opts)
 
     if ext in {".json", ".ndjson", ".jsonl"}:
-        if is_bytesio:
-            cast(BytesIO, file).seek(0)
+        if isinstance(file, BytesIO):
+            file.seek(0)
             try:
                 return pl.read_ndjson(file, **polars_options).lazy()
             except (pl.exceptions.ComputeError, pl.exceptions.SchemaError, ValueError) as exc:
@@ -276,20 +280,20 @@ def _scan_by_extension(
                 return _json_pxresults_fallback(file)
 
     if ext == ".parquet":
-        if is_bytesio:
-            cast(BytesIO, file).seek(0)
+        if isinstance(file, BytesIO):
+            file.seek(0)
             return pl.read_parquet(file, **polars_options).lazy()
         return pl.scan_parquet(file, **polars_options)
 
     if ext in {".arrow", ".feather", ".ipc"}:
-        if is_bytesio:
-            cast(BytesIO, file).seek(0)
+        if isinstance(file, BytesIO):
+            file.seek(0)
             return pl.read_ipc(file, **polars_options).lazy()
         return pl.scan_ipc(file, **polars_options)
 
     if ext in {".xlsx", ".xls"}:
-        if is_bytesio:
-            cast(BytesIO, file).seek(0)
+        if isinstance(file, BytesIO):
+            file.seek(0)
         return _read_excel(file, **polars_options).lazy()
 
     raise ValueError(f"Unsupported file type: {extension}")

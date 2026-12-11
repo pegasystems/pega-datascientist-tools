@@ -394,7 +394,7 @@ class IH:
         customer_outcomes = []
 
         # Iterate over customers
-        for _user_id, user_df in df.group_by(customerid_column):
+        for _user_id, user_df in df.group_by(customerid_column, maintain_order=True):
             user_actions = user_df[level].to_list()
             outcome_actions = user_df[outcome_column].to_list()
 
