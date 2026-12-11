@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from math import exp, isfinite, pi, sqrt
 from typing import (
     TYPE_CHECKING,
     ClassVar,
@@ -30,6 +31,42 @@ COLORSCALE_TYPES = list[tuple[float, str]] | list[str]
 
 T = TypeVar("T", bound="Plots")
 P = ParamSpec("P")
+
+
+def _density_curve(values: Iterable[float]) -> tuple[list[float], list[float]]:
+    """Estimate a Gaussian-kernel density curve.
+
+    Parameters
+    ----------
+    values : Iterable[float]
+        Values used to estimate the density.
+
+    Returns
+    -------
+    tuple[list[float], list[float]]
+        Grid coordinates and their estimated density. Empty input returns two
+        empty arrays.
+    """
+    finite_values = [float(value) for value in values if isfinite(value)]
+    if not finite_values:
+        return [], []
+
+    count = len(finite_values)
+    mean = sum(finite_values) / count
+    standard_deviation = sqrt(sum((value - mean) ** 2 for value in finite_values) / (count - 1)) if count > 1 else 0.0
+    bandwidth = 1.06 * standard_deviation * count ** (-0.2)
+    if not isfinite(bandwidth) or bandwidth <= 0:
+        bandwidth = max(abs(mean) * 0.001, 0.001)
+
+    lower = min(finite_values) - 3 * bandwidth
+    upper = max(finite_values) + 3 * bandwidth
+    x = [lower + (upper - lower) * index / 199 for index in range(200)]
+    denominator = count * bandwidth * sqrt(2 * pi)
+    y = [
+        sum(exp(-0.5 * ((coordinate - value) / bandwidth) ** 2) for value in finite_values) / denominator
+        for coordinate in x
+    ]
+    return x, y
 
 
 class Plots(LazyNamespace):
@@ -113,7 +150,6 @@ class Plots(LazyNamespace):
         Figure
             Propensity density and box plots.
         """
-        import plotly.figure_factory as ff
         import plotly.graph_objects as go
         from plotly.subplots import make_subplots
 
@@ -128,23 +164,15 @@ class Plots(LazyNamespace):
             data = self.vf.df.filter(pl.col("Stage") == stage)
             cols = ["ModelPropensity"]
             sample = lazy_sample(data, sample_size).select(cols).drop_nulls().collect()
-            temp = ff.create_distplot(
-                [sample["ModelPropensity"].to_list()],
-                ["ModelPropensity"],
-                show_rug=False,
-                show_hist=False,
-            )
-            tempdf = pl.DataFrame(
-                {"x": temp["data"][0]["x"], "y": temp["data"][0]["y"]},
-            )
+            x, y = _density_curve(sample["ModelPropensity"].to_list())
             plot_data = downsample_distribution(
                 sample,
                 value_column="ModelPropensity",
                 max_points_per_group=max_points_per_group,
             )
             fig = go.Scatter(
-                x=tempdf["x"],
-                y=tempdf["y"],
+                x=x,
+                y=y,
                 name=stage,
                 showlegend=False,
                 line_color="rgba(0,0,0)",
@@ -193,7 +221,6 @@ class Plots(LazyNamespace):
         Figure
             Propensity density and histogram plots.
         """
-        import plotly.figure_factory as ff
         import plotly.graph_objects as go
         from plotly.subplots import make_subplots
 
@@ -209,15 +236,7 @@ class Plots(LazyNamespace):
 
         for ptype in propensities:
             plotdf = data[ptype].drop_nulls().to_list()
-            temp = ff.create_distplot(
-                [plotdf],
-                ["value"],
-                show_rug=False,
-                show_hist=False,
-            )
-            tempdf = pl.DataFrame(
-                {"x": temp["data"][0]["x"], "y": temp["data"][0]["y"]},
-            )
+            x, y = _density_curve(plotdf)
             plot_data = downsample_distribution(
                 data.select(ptype),
                 value_column=ptype,
@@ -225,8 +244,8 @@ class Plots(LazyNamespace):
             )
             figs.add_trace(
                 go.Scatter(
-                    x=tempdf["x"],
-                    y=tempdf["y"],
+                    x=x,
+                    y=y,
                     name=ptype,
                     showlegend=False,
                     line_color=colors[i],
