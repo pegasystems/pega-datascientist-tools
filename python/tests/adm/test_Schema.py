@@ -12,7 +12,7 @@ def test_adm_model_snapshot_schema():
     assert schema.pyModelID == pl.Utf8
     assert schema.pyPerformance == pl.Float64
     assert schema.pySuccessRate == pl.Float64
-    assert schema.pyResponseCount == pl.Float32
+    assert schema.pyResponseCount == pl.Float64
     assert schema.pyActivePredictors == pl.UInt16
     assert schema.pyTotalPredictors == pl.UInt16
 
@@ -94,7 +94,7 @@ def test_create_dataframe_with_schema():
     assert df.schema["pyModelID"] == pl.Utf8
     assert df.schema["pyPerformance"] == pl.Float64
     assert df.schema["pySuccessRate"] == pl.Float64
-    assert df.schema["pyResponseCount"] == pl.Int64  # Note: This will be Int64 by default, not Float32
+    assert df.schema["pyResponseCount"] == pl.Int64  # Note: This will be Int64 by default, not Float64
     assert df.schema["pyActivePredictors"] == pl.Int64  # Note: This will be Int64 by default, not UInt16
     assert df.schema["pyTotalPredictors"] == pl.Int64  # Note: This will be Int64 by default, not UInt16
 
@@ -105,7 +105,7 @@ def test_create_dataframe_with_schema():
     assert df_with_schema.schema["pyModelID"] == pl.Utf8
     assert df_with_schema.schema["pyPerformance"] == pl.Float64
     assert df_with_schema.schema["pySuccessRate"] == pl.Float64
-    assert df_with_schema.schema["pyResponseCount"] == pl.Float32
+    assert df_with_schema.schema["pyResponseCount"] == pl.Float64
     assert df_with_schema.schema["pyActivePredictors"] == pl.UInt16
     assert df_with_schema.schema["pyTotalPredictors"] == pl.UInt16
     assert df_with_schema.schema["pyChannel"] == pl.Categorical
