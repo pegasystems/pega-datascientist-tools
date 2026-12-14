@@ -466,13 +466,13 @@ for system variability.</p>
 <div class="table-wrapper autosummary longtable docutils container">
 <table class="autosummary longtable docutils align-default">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.progress_utils.estimate_extraction_time" title="pdstools.utils.progress_utils.estimate_extraction_time"><code class="xref py py-obj docutils literal notranslate"><span class="pre">estimate_extraction_time</span></code></a>(→ tuple[float, float])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.progress_utils.estimate_extraction_time" title="pdstools.utils.progress_utils.estimate_extraction_time"><code class="xref py py-obj docutils literal notranslate"><span class="pre">estimate_extraction_time</span></code></a>(file_size_bytes) → tuple[float, float]</p></td>
 <td><p>Estimate extraction time for a zip file based on size.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.utils.progress_utils.format_time_estimate" title="pdstools.utils.progress_utils.format_time_estimate"><code class="xref py py-obj docutils literal notranslate"><span class="pre">format_time_estimate</span></code></a>(→ str)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.utils.progress_utils.format_time_estimate" title="pdstools.utils.progress_utils.format_time_estimate"><code class="xref py py-obj docutils literal notranslate"><span class="pre">format_time_estimate</span></code></a>(min_sec, max_sec) → str</p></td>
 <td><p>Format time range as user-friendly string.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.progress_utils.estimate_sampling_time" title="pdstools.utils.progress_utils.estimate_sampling_time"><code class="xref py py-obj docutils literal notranslate"><span class="pre">estimate_sampling_time</span></code></a>(→ tuple[float, float])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.progress_utils.estimate_sampling_time" title="pdstools.utils.progress_utils.estimate_sampling_time"><code class="xref py py-obj docutils literal notranslate"><span class="pre">estimate_sampling_time</span></code></a>(total_rows, sample_size) → tuple[float, float]</p></td>
 <td><p>Estimate time for sampling operations based on dataset size.</p></td>
 </tr>
 </tbody>
@@ -655,6 +655,6 @@ shorter operations.</p>
     <script src="../../../../_static/clipboard.min.js?v=a7894cd8"></script>
     <script src="../../../../_static/copybutton.js?v=f281be69"></script>
     <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
-    <script src="../../../../_static/version-switcher.js?v=108131f4"></script>
+    <script src="../../../../_static/version-switcher.js?v=d3f7e45a"></script>
     </body>
 </html>

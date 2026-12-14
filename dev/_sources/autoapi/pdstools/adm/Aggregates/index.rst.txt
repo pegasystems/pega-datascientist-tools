@@ -311,7 +311,7 @@ Module Contents
 
 
 
-   .. py:method:: naming_review(*, columns: tuple[str, Ellipsis] = NAMING_COLUMNS, query: pdstools.utils.types.QUERY | None = None) -> polars.LazyFrame
+   .. py:method:: naming_review(*, columns: tuple[str, ...] = NAMING_COLUMNS, query: pdstools.utils.types.QUERY | None = None) -> polars.LazyFrame
 
       Completeness and cleanliness of the model identifier columns.
 
@@ -332,7 +332,7 @@ Module Contents
 
 
 
-   .. py:method:: hidden_character_names(*, columns: tuple[str, Ellipsis] = NAMING_COLUMNS, query: pdstools.utils.types.QUERY | None = None) -> polars.LazyFrame
+   .. py:method:: hidden_character_names(*, columns: tuple[str, ...] = NAMING_COLUMNS, query: pdstools.utils.types.QUERY | None = None) -> polars.LazyFrame
 
       Model identifiers that contain invisible or control characters.
 

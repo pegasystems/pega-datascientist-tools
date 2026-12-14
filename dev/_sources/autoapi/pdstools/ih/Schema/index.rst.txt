@@ -98,7 +98,7 @@ Module Contents
 
 
 .. py:data:: REQUIRED_IH_COLUMNS
-   :type:  tuple[str, Ellipsis]
+   :type:  tuple[str, ...]
    :value: ('InteractionID', 'Outcome', 'OutcomeTime')
 
 

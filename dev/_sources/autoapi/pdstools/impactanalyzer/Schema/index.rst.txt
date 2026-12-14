@@ -83,7 +83,7 @@ Module Contents
 
 
 .. py:data:: REQUIRED_IA_COLUMNS
-   :type:  tuple[str, Ellipsis]
+   :type:  tuple[str, ...]
    :value: ('SnapshotTime', 'ControlGroup', 'Impressions', 'Accepts', 'ValuePerImpression', 'Channel')
 
 

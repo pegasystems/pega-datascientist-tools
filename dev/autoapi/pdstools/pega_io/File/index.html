@@ -468,28 +468,28 @@
 <div class="table-wrapper autosummary longtable docutils container">
 <table class="autosummary longtable docutils align-default">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.pega_io.File.is_url" title="pdstools.pega_io.File.is_url"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_url</span></code></a>(→ bool)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.pega_io.File.is_url" title="pdstools.pega_io.File.is_url"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_url</span></code></a>(source) → bool</p></td>
 <td><p>Return True when <code class="docutils literal notranslate"><span class="pre">source</span></code> is an <code class="docutils literal notranslate"><span class="pre">http(s)://</span></code> URL rather than a local path.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.pega_io.File.scan_parquet_path" title="pdstools.pega_io.File.scan_parquet_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">scan_parquet_path</span></code></a>(→ polars.LazyFrame)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.pega_io.File.scan_parquet_path" title="pdstools.pega_io.File.scan_parquet_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">scan_parquet_path</span></code></a>(source) → polars.LazyFrame</p></td>
 <td><p>Scan one or more parquet files from a user-supplied path, glob, or list.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.pega_io.File.read_data" title="pdstools.pega_io.File.read_data"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_data</span></code></a>(→ polars.LazyFrame)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.pega_io.File.read_data" title="pdstools.pega_io.File.read_data"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_data</span></code></a>(path, *[, read_options]) → polars.LazyFrame</p></td>
 <td><p>Read data from various file formats and sources.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.pega_io.File.read_ds_export" title="pdstools.pega_io.File.read_ds_export"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_ds_export</span></code></a>(→ polars.LazyFrame | None)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.pega_io.File.read_ds_export" title="pdstools.pega_io.File.read_ds_export"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_ds_export</span></code></a>(filename[, path, infer_schema_length, ...]) → polars.LazyFrame | None</p></td>
 <td><p>Read Pega dataset exports with additional capabilities.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.pega_io.File.read_zipped_file" title="pdstools.pega_io.File.read_zipped_file"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_zipped_file</span></code></a>(→ tuple[io.BytesIO, str])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.pega_io.File.read_zipped_file" title="pdstools.pega_io.File.read_zipped_file"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_zipped_file</span></code></a>(file) → tuple[io.BytesIO, str]</p></td>
 <td><p>Read a Pega zipped NDJSON dataset export.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.pega_io.File.read_multi_zip" title="pdstools.pega_io.File.read_multi_zip"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_multi_zip</span></code></a>(→ polars.LazyFrame)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.pega_io.File.read_multi_zip" title="pdstools.pega_io.File.read_multi_zip"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_multi_zip</span></code></a>(files, *[, add_original_file_name, verbose]) → polars.LazyFrame</p></td>
 <td><p>Read multiple gzip-compressed NDJSON files and concatenate them.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.pega_io.File.get_latest_file" title="pdstools.pega_io.File.get_latest_file"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_latest_file</span></code></a>(→ str | None)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.pega_io.File.get_latest_file" title="pdstools.pega_io.File.get_latest_file"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_latest_file</span></code></a>(path, target) → str | None</p></td>
 <td><p>Find the most recent Pega snapshot file matching a target type.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.pega_io.File.find_files" title="pdstools.pega_io.File.find_files"><code class="xref py py-obj docutils literal notranslate"><span class="pre">find_files</span></code></a>(→ list[str])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.pega_io.File.find_files" title="pdstools.pega_io.File.find_files"><code class="xref py py-obj docutils literal notranslate"><span class="pre">find_files</span></code></a>(files_dir, target) → list[str]</p></td>
 <td><p>Filter a list of filenames down to those matching a Pega snapshot target.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.pega_io.File.cache_to_file" title="pdstools.pega_io.File.cache_to_file"><code class="xref py py-obj docutils literal notranslate"><span class="pre">cache_to_file</span></code></a>(…)</p></td>
@@ -943,6 +943,6 @@ cache, then update it.</p>
     <script src="../../../../_static/clipboard.min.js?v=a7894cd8"></script>
     <script src="../../../../_static/copybutton.js?v=f281be69"></script>
     <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
-    <script src="../../../../_static/version-switcher.js?v=108131f4"></script>
+    <script src="../../../../_static/version-switcher.js?v=d3f7e45a"></script>
     </body>
 </html>

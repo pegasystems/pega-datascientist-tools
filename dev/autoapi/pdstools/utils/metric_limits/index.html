@@ -518,40 +518,40 @@ values in tables.</p>
 <div class="table-wrapper autosummary longtable docutils container">
 <table class="autosummary longtable docutils align-default">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.metric_limits.is_standard_NBAD_configuration" title="pdstools.utils.metric_limits.is_standard_NBAD_configuration"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_standard_NBAD_configuration</span></code></a>(→ polars.Expr)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.metric_limits.is_standard_NBAD_configuration" title="pdstools.utils.metric_limits.is_standard_NBAD_configuration"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_standard_NBAD_configuration</span></code></a>([field]) → polars.Expr</p></td>
 <td><p>Polars expression to check if a configuration is a known NBAD config.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.utils.metric_limits.standard_NBAD_configurations_rag" title="pdstools.utils.metric_limits.standard_NBAD_configurations_rag"><code class="xref py py-obj docutils literal notranslate"><span class="pre">standard_NBAD_configurations_rag</span></code></a>(→ RAGValue | None)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.utils.metric_limits.standard_NBAD_configurations_rag" title="pdstools.utils.metric_limits.standard_NBAD_configurations_rag"><code class="xref py py-obj docutils literal notranslate"><span class="pre">standard_NBAD_configurations_rag</span></code></a>(value) → RAGValue | None</p></td>
 <td><p>RAG status for NBAD configuration names.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.metric_limits.get_standard_NBAD_channels" title="pdstools.utils.metric_limits.get_standard_NBAD_channels"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_standard_NBAD_channels</span></code></a>(→ list[str])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.metric_limits.get_standard_NBAD_channels" title="pdstools.utils.metric_limits.get_standard_NBAD_channels"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_standard_NBAD_channels</span></code></a>() → list[str]</p></td>
 <td><p>Get the list of standard NBAD channel names.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.utils.metric_limits.standard_NBAD_channels_rag" title="pdstools.utils.metric_limits.standard_NBAD_channels_rag"><code class="xref py py-obj docutils literal notranslate"><span class="pre">standard_NBAD_channels_rag</span></code></a>(→ RAGValue | None)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.utils.metric_limits.standard_NBAD_channels_rag" title="pdstools.utils.metric_limits.standard_NBAD_channels_rag"><code class="xref py py-obj docutils literal notranslate"><span class="pre">standard_NBAD_channels_rag</span></code></a>(value) → RAGValue | None</p></td>
 <td><p>RAG status for NBAD channel names.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.metric_limits.standard_NBAD_directions_rag" title="pdstools.utils.metric_limits.standard_NBAD_directions_rag"><code class="xref py py-obj docutils literal notranslate"><span class="pre">standard_NBAD_directions_rag</span></code></a>(→ RAGValue | None)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.metric_limits.standard_NBAD_directions_rag" title="pdstools.utils.metric_limits.standard_NBAD_directions_rag"><code class="xref py py-obj docutils literal notranslate"><span class="pre">standard_NBAD_directions_rag</span></code></a>(value) → RAGValue | None</p></td>
 <td><p>RAG status for NBAD direction names. GREEN for Inbound/Outbound, AMBER otherwise.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.utils.metric_limits.get_predictions_channel_mapping" title="pdstools.utils.metric_limits.get_predictions_channel_mapping"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_predictions_channel_mapping</span></code></a>(→ polars.DataFrame)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.utils.metric_limits.get_predictions_channel_mapping" title="pdstools.utils.metric_limits.get_predictions_channel_mapping"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_predictions_channel_mapping</span></code></a>([custom_predictions]) → polars.DataFrame</p></td>
 <td><p>Get prediction to channel/direction mapping as a DataFrame.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.metric_limits.is_standard_NBAD_prediction" title="pdstools.utils.metric_limits.is_standard_NBAD_prediction"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_standard_NBAD_prediction</span></code></a>(→ polars.Expr)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.metric_limits.is_standard_NBAD_prediction" title="pdstools.utils.metric_limits.is_standard_NBAD_prediction"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_standard_NBAD_prediction</span></code></a>([field]) → polars.Expr</p></td>
 <td><p>Polars expression to check if a prediction is a known NBAD prediction.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.utils.metric_limits.standard_NBAD_predictions_rag" title="pdstools.utils.metric_limits.standard_NBAD_predictions_rag"><code class="xref py py-obj docutils literal notranslate"><span class="pre">standard_NBAD_predictions_rag</span></code></a>(→ RAGValue | None)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.utils.metric_limits.standard_NBAD_predictions_rag" title="pdstools.utils.metric_limits.standard_NBAD_predictions_rag"><code class="xref py py-obj docutils literal notranslate"><span class="pre">standard_NBAD_predictions_rag</span></code></a>(value) → RAGValue | None</p></td>
 <td><p>RAG status for NBAD prediction names.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.metric_limits.exclusive_0_1_range_rag" title="pdstools.utils.metric_limits.exclusive_0_1_range_rag"><code class="xref py py-obj docutils literal notranslate"><span class="pre">exclusive_0_1_range_rag</span></code></a>(→ RAGValue | None)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.metric_limits.exclusive_0_1_range_rag" title="pdstools.utils.metric_limits.exclusive_0_1_range_rag"><code class="xref py py-obj docutils literal notranslate"><span class="pre">exclusive_0_1_range_rag</span></code></a>(value) → RAGValue | None</p></td>
 <td><p>RAG for percentage values. GREEN if 0 &lt; value &lt; 1, RED otherwise.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.utils.metric_limits.positive_values" title="pdstools.utils.metric_limits.positive_values"><code class="xref py py-obj docutils literal notranslate"><span class="pre">positive_values</span></code></a>(→ RAGValue | None)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.utils.metric_limits.positive_values" title="pdstools.utils.metric_limits.positive_values"><code class="xref py py-obj docutils literal notranslate"><span class="pre">positive_values</span></code></a>(value) → RAGValue | None</p></td>
 <td><p>Positive values.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.metric_limits.strict_positive_values" title="pdstools.utils.metric_limits.strict_positive_values"><code class="xref py py-obj docutils literal notranslate"><span class="pre">strict_positive_values</span></code></a>(→ RAGValue | None)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.metric_limits.strict_positive_values" title="pdstools.utils.metric_limits.strict_positive_values"><code class="xref py py-obj docutils literal notranslate"><span class="pre">strict_positive_values</span></code></a>(value) → RAGValue | None</p></td>
 <td><p>Strict positive values.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.utils.metric_limits.add_rag_columns" title="pdstools.utils.metric_limits.add_rag_columns"><code class="xref py py-obj docutils literal notranslate"><span class="pre">add_rag_columns</span></code></a>(→ polars.DataFrame)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.utils.metric_limits.add_rag_columns" title="pdstools.utils.metric_limits.add_rag_columns"><code class="xref py py-obj docutils literal notranslate"><span class="pre">add_rag_columns</span></code></a>(df[, column_to_metric, ...]) → polars.DataFrame</p></td>
 <td><p>Add RAG status columns to a DataFrame.</p></td>
 </tr>
 </tbody>
@@ -1185,6 +1185,6 @@ backends (great_tables, itables, etc.).</p>
     <script src="../../../../_static/clipboard.min.js?v=a7894cd8"></script>
     <script src="../../../../_static/copybutton.js?v=f281be69"></script>
     <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
-    <script src="../../../../_static/version-switcher.js?v=108131f4"></script>
+    <script src="../../../../_static/version-switcher.js?v=d3f7e45a"></script>
     </body>
 </html>

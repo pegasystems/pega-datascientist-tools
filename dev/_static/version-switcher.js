@@ -2,10 +2,26 @@
 (function () {
   "use strict";
 
-  function getManifestUrl(currentVersion) {
-    if (!currentVersion) return "versions.json";
+  function getActiveSlug(currentVersion) {
+    const { pathname } = window.location;
+    const latestIndex = pathname.indexOf("/latest/");
+    const versionIndex = currentVersion
+      ? pathname.indexOf(`/${currentVersion}/`)
+      : -1;
 
-    const marker = `/${currentVersion}/`;
+    if (latestIndex !== -1 && (versionIndex === -1 || latestIndex <= versionIndex)) {
+      return "latest";
+    }
+    if (versionIndex !== -1) {
+      return currentVersion;
+    }
+    return "";
+  }
+
+  function getManifestUrl(activeSlug) {
+    if (!activeSlug) return "versions.json";
+
+    const marker = `/${activeSlug}/`;
     const { origin, pathname } = window.location;
     const index = pathname.indexOf(marker);
 
@@ -25,7 +41,8 @@
     if (!select) return;
 
     const currentVersion = container.dataset.currentVersion || "";
-    const manifestUrl = getManifestUrl(currentVersion);
+    const activeSlug = getActiveSlug(currentVersion);
+    const manifestUrl = getManifestUrl(activeSlug);
 
     fetch(manifestUrl, { cache: "no-cache" })
       .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
@@ -37,9 +54,12 @@
           const option = document.createElement("option");
           option.value = entry.url;
           option.textContent = entry.preferred
-            ? `${entry.version} (stable)`
+            ? `${entry.version} (latest)`
             : entry.version;
-          option.selected = entry.version === currentVersion;
+          option.selected =
+            activeSlug === "latest"
+              ? Boolean(entry.preferred)
+              : entry.version === currentVersion;
           select.appendChild(option);
         }
 

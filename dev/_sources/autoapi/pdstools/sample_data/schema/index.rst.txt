@@ -87,7 +87,7 @@ Module Contents
 
 
    .. py:attribute:: serves
-      :type:  tuple[str, Ellipsis]
+      :type:  tuple[str, ...]
 
       Report sections or demonstrations exercised.
 
@@ -134,7 +134,7 @@ Module Contents
 
 
    .. py:attribute:: treatment_ids
-      :type:  tuple[str, Ellipsis]
+      :type:  tuple[str, ...]
 
       Explicit treatments for this action/channel.
 
@@ -193,7 +193,7 @@ Module Contents
 
 
    .. py:attribute:: channels
-      :type:  tuple[ActionChannel, Ellipsis]
+      :type:  tuple[ActionChannel, ...]
 
       Explicit channel memberships.
 
@@ -205,7 +205,7 @@ Module Contents
 
 
    .. py:attribute:: serves
-      :type:  tuple[str, Ellipsis]
+      :type:  tuple[str, ...]
 
       Demonstrations exercised by this action.
 
@@ -281,13 +281,13 @@ Module Contents
 
 
    .. py:attribute:: weights
-      :type:  tuple[float, Ellipsis]
+      :type:  tuple[float, ...]
 
       Bin or category probabilities.
 
 
    .. py:attribute:: edges
-      :type:  tuple[float, Ellipsis]
+      :type:  tuple[float, ...]
       :value: ()
 
 
@@ -295,7 +295,7 @@ Module Contents
 
 
    .. py:attribute:: values
-      :type:  tuple[str | bool, Ellipsis]
+      :type:  tuple[str | bool, ...]
       :value: ()
 
 
@@ -391,7 +391,7 @@ Module Contents
 
 
    .. py:attribute:: serves
-      :type:  tuple[str, Ellipsis]
+      :type:  tuple[str, ...]
 
       Demonstrations exercised.
 
@@ -414,13 +414,13 @@ Module Contents
 
 
    .. py:attribute:: context_keys
-      :type:  tuple[str, Ellipsis]
+      :type:  tuple[str, ...]
 
       Context dimensions of a model.
 
 
    .. py:attribute:: predictor_ids
-      :type:  tuple[str, Ellipsis]
+      :type:  tuple[str, ...]
 
       Complete configured feature set.
 
@@ -450,7 +450,7 @@ Module Contents
 
 
    .. py:attribute:: serves
-      :type:  tuple[str, Ellipsis]
+      :type:  tuple[str, ...]
 
       Report sections or demonstrations exercised.
 
@@ -568,7 +568,7 @@ Module Contents
 
 
    .. py:attribute:: serves
-      :type:  tuple[str, Ellipsis]
+      :type:  tuple[str, ...]
 
       Report sections or demonstrations exercised.
 

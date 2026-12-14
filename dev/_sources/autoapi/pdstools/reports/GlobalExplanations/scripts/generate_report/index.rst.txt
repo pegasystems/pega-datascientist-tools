@@ -43,7 +43,6 @@ Attributes
    pdstools.reports.GlobalExplanations.scripts.generate_report.ALL_CONTEXT_HEADER_TEMPLATE
    pdstools.reports.GlobalExplanations.scripts.generate_report.ALL_CONTEXT_CONTENT_TEMPLATE
    pdstools.reports.GlobalExplanations.scripts.generate_report.SINGLE_CONTEXT_TEMPLATE
-   pdstools.reports.GlobalExplanations.scripts.generate_report.generator
 
 
 Classes
@@ -243,6 +242,4 @@ Module Contents
       Main method to generate the report files.
 
 
-
-.. py:data:: generator
 

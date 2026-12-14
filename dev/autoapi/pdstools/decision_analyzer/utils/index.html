@@ -501,43 +501,43 @@
 <tr class="row-even"><td><p><a class="reference internal" href="#pdstools.decision_analyzer.utils.get_first_level_stats" title="pdstools.decision_analyzer.utils.get_first_level_stats"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_first_level_stats</span></code></a>(interaction_data[, filters])</p></td>
 <td><p>Returns first-level stats of a dataframe for the filter summary.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.decision_analyzer.utils.resolve_aliases" title="pdstools.decision_analyzer.utils.resolve_aliases"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_aliases</span></code></a>(→ polars.LazyFrame)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.decision_analyzer.utils.resolve_aliases" title="pdstools.decision_analyzer.utils.resolve_aliases"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_aliases</span></code></a>(df, *table_definitions) → polars.LazyFrame</p></td>
 <td><p>Rename alias columns to their canonical raw key names before validation.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#pdstools.decision_analyzer.utils.determine_extract_type" title="pdstools.decision_analyzer.utils.determine_extract_type"><code class="xref py py-obj docutils literal notranslate"><span class="pre">determine_extract_type</span></code></a>(raw_data)</p></td>
 <td><p>Detect whether the data is a Decision Analyzer (v2) or Explainability Extract (v1).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.decision_analyzer.utils.rename_and_cast_types" title="pdstools.decision_analyzer.utils.rename_and_cast_types"><code class="xref py py-obj docutils literal notranslate"><span class="pre">rename_and_cast_types</span></code></a>(→ polars.LazyFrame)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.decision_analyzer.utils.rename_and_cast_types" title="pdstools.decision_analyzer.utils.rename_and_cast_types"><code class="xref py py-obj docutils literal notranslate"><span class="pre">rename_and_cast_types</span></code></a>(df, table_definition) → polars.LazyFrame</p></td>
 <td><p>Rename columns and cast data types based on table definition.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#pdstools.decision_analyzer.utils.get_table_definition" title="pdstools.decision_analyzer.utils.get_table_definition"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_table_definition</span></code></a>(table)</p></td>
 <td><p>Get table definition.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.decision_analyzer.utils.create_hierarchical_selectors" title="pdstools.decision_analyzer.utils.create_hierarchical_selectors"><code class="xref py py-obj docutils literal notranslate"><span class="pre">create_hierarchical_selectors</span></code></a>(→ dict[str, dict[str, ...)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.decision_analyzer.utils.create_hierarchical_selectors" title="pdstools.decision_analyzer.utils.create_hierarchical_selectors"><code class="xref py py-obj docutils literal notranslate"><span class="pre">create_hierarchical_selectors</span></code></a>(data[, selected_issue, ...]) → dict[str, dict[str, list[str] | int]]</p></td>
 <td><p>Create hierarchical filter options and calculate indices for selectbox widgets.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.decision_analyzer.utils.get_scope_config" title="pdstools.decision_analyzer.utils.get_scope_config"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_scope_config</span></code></a>(→ dict[str, ...)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.decision_analyzer.utils.get_scope_config" title="pdstools.decision_analyzer.utils.get_scope_config"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_scope_config</span></code></a>(selected_issue, selected_group, ...) → dict[str, str | polars.Expr | list[str]]</p></td>
 <td><p>Generate scope configuration for lever application and plotting based on user selections.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.decision_analyzer.utils.sample_interactions" title="pdstools.decision_analyzer.utils.sample_interactions"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sample_interactions</span></code></a>(→ polars.LazyFrame)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.decision_analyzer.utils.sample_interactions" title="pdstools.decision_analyzer.utils.sample_interactions"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sample_interactions</span></code></a>(df[, n, fraction, id_column, ...]) → polars.LazyFrame</p></td>
 <td><p>Sample interactions from a LazyFrame before ingestion.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.decision_analyzer.utils.prepare_and_save" title="pdstools.decision_analyzer.utils.prepare_and_save"><code class="xref py py-obj docutils literal notranslate"><span class="pre">prepare_and_save</span></code></a>(→ tuple[polars.LazyFrame, ...)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.decision_analyzer.utils.prepare_and_save" title="pdstools.decision_analyzer.utils.prepare_and_save"><code class="xref py py-obj docutils literal notranslate"><span class="pre">prepare_and_save</span></code></a>(df[, n, fraction, output_dir, ...]) → tuple[polars.LazyFrame, pathlib.Path | None]</p></td>
 <td><p>Prepare data for analysis by sampling or caching, and persist as parquet.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.decision_analyzer.utils.parse_sample_flag" title="pdstools.decision_analyzer.utils.parse_sample_flag"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_sample_flag</span></code></a>(→ dict[str, int | float])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.decision_analyzer.utils.parse_sample_flag" title="pdstools.decision_analyzer.utils.parse_sample_flag"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_sample_flag</span></code></a>(value) → dict[str, int | float]</p></td>
 <td><p>Parse the <code class="docutils literal notranslate"><span class="pre">--sample</span></code> CLI flag value into keyword arguments.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.decision_analyzer.utils.resolve_filter_column" title="pdstools.decision_analyzer.utils.resolve_filter_column"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_filter_column</span></code></a>(→ str)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.decision_analyzer.utils.resolve_filter_column" title="pdstools.decision_analyzer.utils.resolve_filter_column"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_filter_column</span></code></a>(name, available_columns) → str</p></td>
 <td><p>Resolve a user-friendly column name to the actual column in the data.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.decision_analyzer.utils.parse_filter_specs" title="pdstools.decision_analyzer.utils.parse_filter_specs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_filter_specs</span></code></a>(→ polars.Expr)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.decision_analyzer.utils.parse_filter_specs" title="pdstools.decision_analyzer.utils.parse_filter_specs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_filter_specs</span></code></a>(filter_specs, available_columns) → polars.Expr</p></td>
 <td><p>Parse <code class="docutils literal notranslate"><span class="pre">--filter</span></code> specs into a combined Polars filter expression.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.decision_analyzer.utils.format_count_for_filename" title="pdstools.decision_analyzer.utils.format_count_for_filename"><code class="xref py py-obj docutils literal notranslate"><span class="pre">format_count_for_filename</span></code></a>(→ str)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.decision_analyzer.utils.format_count_for_filename" title="pdstools.decision_analyzer.utils.format_count_for_filename"><code class="xref py py-obj docutils literal notranslate"><span class="pre">format_count_for_filename</span></code></a>(count) → str</p></td>
 <td><p>Format an interaction count for use in filenames.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.decision_analyzer.utils.should_cache_source" title="pdstools.decision_analyzer.utils.should_cache_source"><code class="xref py py-obj docutils literal notranslate"><span class="pre">should_cache_source</span></code></a>(→ bool)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.decision_analyzer.utils.should_cache_source" title="pdstools.decision_analyzer.utils.should_cache_source"><code class="xref py py-obj docutils literal notranslate"><span class="pre">should_cache_source</span></code></a>(source_path) → bool</p></td>
 <td><p>Return True if source should be cached as parquet.</p></td>
 </tr>
 </tbody>
@@ -1232,6 +1232,6 @@ but unnecessary for single parquet files which are already optimized.</p>
     <script src="../../../../_static/clipboard.min.js?v=a7894cd8"></script>
     <script src="../../../../_static/copybutton.js?v=f281be69"></script>
     <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
-    <script src="../../../../_static/version-switcher.js?v=108131f4"></script>
+    <script src="../../../../_static/version-switcher.js?v=d3f7e45a"></script>
     </body>
 </html>

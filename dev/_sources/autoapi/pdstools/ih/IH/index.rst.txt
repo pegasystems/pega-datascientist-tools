@@ -197,7 +197,7 @@ Module Contents
 
 
 
-   .. py:method:: get_sequences(positive_outcome_label: str, level: str, outcome_column: str, customerid_column: str) -> tuple[list[tuple[str, Ellipsis]], list[tuple[int, Ellipsis]], list[collections.defaultdict], list[collections.defaultdict]]
+   .. py:method:: get_sequences(positive_outcome_label: str, level: str, outcome_column: str, customerid_column: str) -> tuple[list[tuple[str, ...]], list[tuple[int, ...]], list[collections.defaultdict], list[collections.defaultdict]]
 
       Extract customer action sequences for PMI analysis.
 
@@ -235,7 +235,7 @@ Module Contents
 
 
 
-   .. py:method:: calculate_pmi(count_actions: list[collections.defaultdict], count_sequences: list[collections.defaultdict]) -> dict[tuple[str, Ellipsis], float | dict[str, float | dict[tuple[str, Ellipsis], float]]]
+   .. py:method:: calculate_pmi(count_actions: list[collections.defaultdict], count_sequences: list[collections.defaultdict]) -> dict[tuple[str, ...], float | dict[str, float | dict[tuple[str, ...], float]]]
       :staticmethod:
 
 
@@ -275,7 +275,7 @@ Module Contents
 
 
 
-   .. py:method:: pmi_overview(ngrams_pmi: dict[tuple[str, Ellipsis], float | dict], count_sequences: list[collections.defaultdict], customer_sequences: list[tuple[str, Ellipsis]], customer_outcomes: list[tuple[int, Ellipsis]]) -> polars.DataFrame
+   .. py:method:: pmi_overview(ngrams_pmi: dict[tuple[str, ...], float | dict], count_sequences: list[collections.defaultdict], customer_sequences: list[tuple[str, ...]], customer_outcomes: list[tuple[int, ...]]) -> polars.DataFrame
       :staticmethod:
 
 

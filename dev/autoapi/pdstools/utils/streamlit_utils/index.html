@@ -456,10 +456,10 @@
 <div class="table-wrapper autosummary longtable docutils container">
 <table class="autosummary longtable docutils align-default">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.streamlit_utils.is_launcher_mode" title="pdstools.utils.streamlit_utils.is_launcher_mode"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_launcher_mode</span></code></a>(→ bool)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.streamlit_utils.is_launcher_mode" title="pdstools.utils.streamlit_utils.is_launcher_mode"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_launcher_mode</span></code></a>() → bool</p></td>
 <td><p>True when the app is running inside the cross-app launcher.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.utils.streamlit_utils.set_active_app" title="pdstools.utils.streamlit_utils.set_active_app"><code class="xref py py-obj docutils literal notranslate"><span class="pre">set_active_app</span></code></a>(→ None)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.utils.streamlit_utils.set_active_app" title="pdstools.utils.streamlit_utils.set_active_app"><code class="xref py py-obj docutils literal notranslate"><span class="pre">set_active_app</span></code></a>(app_key) → None</p></td>
 <td><p>Mark the named app as currently active in the launcher sidebar.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.streamlit_utils.standard_page_config" title="pdstools.utils.streamlit_utils.standard_page_config"><code class="xref py py-obj docutils literal notranslate"><span class="pre">standard_page_config</span></code></a>(page_title[, layout])</p></td>
@@ -474,22 +474,22 @@
 <tr class="row-even"><td><p><a class="reference internal" href="#pdstools.utils.streamlit_utils.ensure_session_data" title="pdstools.utils.streamlit_utils.ensure_session_data"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ensure_session_data</span></code></a>(key[, message])</p></td>
 <td><p>Guard that stops page execution when <em>key</em> is missing from session state.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.streamlit_utils.get_data_path" title="pdstools.utils.streamlit_utils.get_data_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_data_path</span></code></a>(→ str | None)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.streamlit_utils.get_data_path" title="pdstools.utils.streamlit_utils.get_data_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_data_path</span></code></a>() → str | None</p></td>
 <td><p>Return the data path set via <code class="docutils literal notranslate"><span class="pre">--data-path</span></code> CLI flag.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.utils.streamlit_utils.get_sample_limit" title="pdstools.utils.streamlit_utils.get_sample_limit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_sample_limit</span></code></a>(→ str | None)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.utils.streamlit_utils.get_sample_limit" title="pdstools.utils.streamlit_utils.get_sample_limit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_sample_limit</span></code></a>() → str | None</p></td>
 <td><p>Return the raw sample limit string set via <code class="docutils literal notranslate"><span class="pre">--sample</span></code> CLI flag.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.streamlit_utils.get_filter_specs" title="pdstools.utils.streamlit_utils.get_filter_specs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_filter_specs</span></code></a>(→ list[str] | None)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.streamlit_utils.get_filter_specs" title="pdstools.utils.streamlit_utils.get_filter_specs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_filter_specs</span></code></a>() → list[str] | None</p></td>
 <td><p>Return the filter specs set via <code class="docutils literal notranslate"><span class="pre">--filter</span></code> CLI flags.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.utils.streamlit_utils.get_temp_dir" title="pdstools.utils.streamlit_utils.get_temp_dir"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_temp_dir</span></code></a>(→ str | None)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.utils.streamlit_utils.get_temp_dir" title="pdstools.utils.streamlit_utils.get_temp_dir"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_temp_dir</span></code></a>() → str | None</p></td>
 <td><p>Return the temp directory set via <code class="docutils literal notranslate"><span class="pre">--temp-dir</span></code> CLI flag.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.streamlit_utils.get_full_embed" title="pdstools.utils.streamlit_utils.get_full_embed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_full_embed</span></code></a>(→ bool | None)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.streamlit_utils.get_full_embed" title="pdstools.utils.streamlit_utils.get_full_embed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_full_embed</span></code></a>() → bool | None</p></td>
 <td><p>Return the full-embed setting set via <code class="docutils literal notranslate"><span class="pre">--full-embed</span></code> / <code class="docutils literal notranslate"><span class="pre">--no-full-embed</span></code> CLI flag.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.utils.streamlit_utils.parse_sample_spec" title="pdstools.utils.streamlit_utils.parse_sample_spec"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_sample_spec</span></code></a>(→ dict[str, int | float])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.utils.streamlit_utils.parse_sample_spec" title="pdstools.utils.streamlit_utils.parse_sample_spec"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_sample_spec</span></code></a>(value) → dict[str, int | float]</p></td>
 <td><p>Parse a <code class="docutils literal notranslate"><span class="pre">--sample</span></code> flag value into keyword arguments.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.streamlit_utils.get_current_index" title="pdstools.utils.streamlit_utils.get_current_index"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_current_index</span></code></a>(options, key[, default])</p></td>
@@ -510,7 +510,7 @@
 <tr class="row-even"><td><p><a class="reference internal" href="#pdstools.utils.streamlit_utils.model_selection_df" title="pdstools.utils.streamlit_utils.model_selection_df"><code class="xref py py-obj docutils literal notranslate"><span class="pre">model_selection_df</span></code></a>(df, context_keys)</p></td>
 <td><p>Model selection df.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.streamlit_utils.filter_dataframe" title="pdstools.utils.streamlit_utils.filter_dataframe"><code class="xref py py-obj docutils literal notranslate"><span class="pre">filter_dataframe</span></code></a>(→ list[polars.Expr])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.utils.streamlit_utils.filter_dataframe" title="pdstools.utils.streamlit_utils.filter_dataframe"><code class="xref py py-obj docutils literal notranslate"><span class="pre">filter_dataframe</span></code></a>(df[, schema, queries]) → list[polars.Expr]</p></td>
 <td><p>Adds a UI on top of a dataframe to let viewers filter columns</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#pdstools.utils.streamlit_utils.model_and_row_counts" title="pdstools.utils.streamlit_utils.model_and_row_counts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">model_and_row_counts</span></code></a>(df)</p></td>
@@ -937,6 +937,6 @@ platform details, and an expandable dependency listing.</p>
     <script src="../../../../_static/clipboard.min.js?v=a7894cd8"></script>
     <script src="../../../../_static/copybutton.js?v=f281be69"></script>
     <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
-    <script src="../../../../_static/version-switcher.js?v=108131f4"></script>
+    <script src="../../../../_static/version-switcher.js?v=d3f7e45a"></script>
     </body>
 </html>
