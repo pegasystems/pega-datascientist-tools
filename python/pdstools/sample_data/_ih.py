@@ -24,7 +24,7 @@ from ._random import entity_rng, entity_seed
 
 if TYPE_CHECKING:
     import random
-    from collections.abc import Sequence
+    from collections.abc import Iterator, Sequence
 
     from ._world import SampleWorld
     from .schema import Action, ActionChannel, Channel, Direction, Treatment
@@ -172,6 +172,49 @@ class _Offer:
     random_score: float
     eligible: bool
     passes: bool
+    applicable: bool
+    suitable: bool
+    challenged: bool
+
+
+@dataclass
+class _Exposure:
+    """One offer shown to the subject, with the outcomes that followed."""
+
+    offer: _Offer
+    open_score: float | None
+    events: list[tuple[datetime, str, float | None]]
+
+
+@dataclass
+class Decision:
+    """One simulated decision: every candidate considered and the offers shown.
+
+    The Interaction History view writes the exposures; other views of the
+    same decisions (the decision funnel, the model explanations) read the
+    candidates and their scores, so they agree row by row.
+    """
+
+    index: int
+    """Position in the chronological plan; the interaction identifier derives from it."""
+    interaction_id: str
+    """Identifier shared by every view of this decision."""
+    subject_id: str
+    """Subject the decision was made for."""
+    when: datetime
+    """Decision time."""
+    day: int
+    """Zero-based window day."""
+    channel: Channel
+    """Channel of the decision."""
+    group: str
+    """Impact Analyzer control group of the subject this month."""
+    experiment: str
+    """Conversion experiment arm."""
+    offers: list[_Offer]
+    """Every candidate action considered, in the order drawn."""
+    exposures: list[_Exposure]
+    """The offers shown, best first."""
 
 
 @cache
@@ -201,7 +244,9 @@ def _catalog(world: SampleWorld) -> dict[ChannelKey, tuple[tuple[_Candidate, int
     return {channel: tuple(entries) for channel, entries in catalog.items()}
 
 
-def _active(world: SampleWorld, channel: ChannelKey, day: int, memo: dict) -> tuple[list[_Candidate], list[float]]:
+def active_candidates(
+    world: SampleWorld, channel: ChannelKey, day: int, memo: dict
+) -> tuple[list[_Candidate], list[float]]:
     key = (channel, day)
     if key not in memo:
         active = [c for c, start, stop in _catalog(world)[channel] if start <= day < stop]
@@ -241,19 +286,7 @@ def _rank(group: str, offers: Sequence[_Offer]) -> list[_Offer]:
     pool = [o for o in offers if o.eligible] if group == "EngagementPolicy" else passing
     pool = pool or [o for o in offers if o.eligible] or list(offers)
 
-    def priority(o: _Offer) -> float:
-        c = o.candidate
-        if group == "ModelControl_1":
-            return o.random_score
-        if group in ("ModelControl_2", "PropensityPriority"):
-            return o.score
-        if group == "LeverPriority":
-            return o.score * c.value * c.context
-        return o.score * c.value * c.context * c.lever
-
-    if group == "NBAPrioritization":
-        return sorted(pool, key=lambda o: o.random_score, reverse=True)
-    return sorted(pool, key=priority, reverse=True)
+    return sorted(pool, key=lambda o: priority(group, o), reverse=True)
 
 
 def outcome_labels(world: SampleWorld) -> dict[str, dict[str, list[str]]]:
@@ -271,11 +304,28 @@ def outcome_labels(world: SampleWorld) -> dict[str, dict[str, list[str]]]:
     }
 
 
-def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
-    """Sample raw Interaction History rows in the ``pxStrategyResult`` export shape.
+def _positive_integer(n: int) -> None:
+    if isinstance(n, bool) or not isinstance(n, int) or n <= 0:
+        raise ValueError("n must be a positive integer.")
+
+
+def priority(group: str, offer: _Offer) -> float:
+    """Arbitration priority of an offer under an Impact Analyzer control group."""
+    c = offer.candidate
+    if group in ("ModelControl_1", "NBAPrioritization"):
+        return offer.random_score
+    if group in ("ModelControl_2", "PropensityPriority"):
+        return offer.score
+    if group == "LeverPriority":
+        return offer.score * c.value * c.context
+    return offer.score * c.value * c.context * c.lever
+
+
+def simulate_decisions(world: SampleWorld, n: int) -> Iterator[Decision]:
+    """Simulate the decisions every interaction-level view is written from.
 
     Experiment assignments and policy draws follow the actual calendar month
-    of each exposure. Changing the window's end date can therefore change
+    of each decision. Changing the window's end date can therefore change
     the sampled decisions, not just their timestamps.
 
     Parameters
@@ -283,15 +333,14 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
     world : SampleWorld
         Shared latent state.
     n : int
-        Number of distinct interactions.
+        Number of distinct decisions.
 
-    Returns
-    -------
-    pl.LazyFrame
-        One row per outcome, sorted by interaction, outcome time and exposure.
+    Yields
+    ------
+    Decision
+        Decisions in chronological order.
     """
-    if isinstance(n, bool) or not isinstance(n, int) or n <= 0:
-        raise ValueError("n must be a positive integer.")
+    _positive_integer(n)
     rng = entity_rng(world.seed, "ih", "interactions", str(n))
     channels: dict[ChannelKey, Channel] = {(c.name, c.direction): c for c in world.spec.channels}
     channel_days = {key: world.channel_days(*key) for key in channels}
@@ -313,10 +362,9 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
         plan.append((day, second, channel, subject))
     plan.sort()
 
-    rows: dict[str, list] = {name: [] for name in _SCHEMA}
     memo: dict = {}
     groups: dict[tuple[int, str], str] = {}
-    policies: dict[tuple[int, str], tuple[random.Random, dict[str, tuple[bool, bool]]]] = {}
+    policies: dict[tuple[int, str], tuple[random.Random, dict[str, tuple[bool, bool, bool]]]] = {}
     current_period = None
     end = datetime.combine(world.dates[-1], time()) + timedelta(days=1)
 
@@ -330,7 +378,6 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
             policies.clear()
             current_period = period
         subject_id = f"CUST-{subject:07d}"
-        interaction_id = f"{10**17 + index}"
         group = groups.get((subject, period))
         if group is None:
             group = groups[(subject, period)] = ia_group(world.seed, subject_id, period)
@@ -339,23 +386,23 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
             policies[key] = (entity_rng(world.seed, "ih", "policy", subject_id, period), {})
         policy_rng, passed = policies[key]
 
-        active, volume_weights = _active(world, channel, day, memo)
+        active, volume_weights = active_candidates(world, channel, day, memo)
         drawn = {c.action.id: c for c in rng.choices(active, volume_weights, k=_CANDIDATES)}
         challenger_day = challenger_days[channel]
         challenged = challenger_day is not None and day >= challenger_day and rng.choice((False, True))
         scale = state.ctr / (1 + state.lift) / baselines[channel]
         spec_channel = channels[channel]
         sigma = spec_channel.affinity_sigma
-        impression, positive = IMPRESSION_OUTCOME[spec_channel.direction], POSITIVE_OUTCOME[spec_channel.direction]
+        positive = POSITIVE_OUTCOME[spec_channel.direction]
         offers = []
         for candidate in drawn.values():
             action_id = candidate.action.id
             if action_id not in passed:
                 eligible = policy_rng.random() < POLICY_PASS["eligibility"]
-                rest = policy_rng.random() < POLICY_PASS["applicability"]
-                rest &= policy_rng.random() < POLICY_PASS["suitability"]
-                passed[action_id] = (eligible, eligible and rest)
-            eligible, passes = passed[action_id]
+                applicable = policy_rng.random() < POLICY_PASS["applicability"]
+                suitable = policy_rng.random() < POLICY_PASS["suitability"]
+                passed[action_id] = (eligible, applicable, suitable)
+            eligible, applicable, suitable = passed[action_id]
             treatment = rng.choices(candidate.treatments, candidate.shares)[0]
             affinity = exp(sigma * rng.gauss(0.0, 1.0) - sigma * sigma / 2)
             effects = world.action_effects(action_id, *channel) if action_id in storied else None
@@ -374,47 +421,27 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
                     _noisy(probability, noise, rng),
                     rng.random(),
                     eligible,
-                    passes,
+                    eligible and applicable and suitable,
+                    applicable,
+                    suitable,
+                    bool(challenged and candidate.challenger_technique),
                 )
             )
         count = 1 + (rng.random() < spec_channel.second_offer_probability)
         chosen = _rank(group, offers)[:count]
         experiment = "Conversion-Control" if rng.random() < _CONVERSION_CONTROL_SHARE else "Conversion-Test"
-        mkt_type = "ModelControl" if group.startswith("ModelControl") else (None if group == "NBA" else group)
-        model_control = {"ModelControl_1": "Control", "ModelControl_2": "Test"}.get(group, "NBA")
 
+        exposures = []
         for rank, offer in enumerate(chosen):
-            candidate, treatment = offer.candidate, offer.treatment
-            decision = {"ModelControl_1": offer.random_score, "ModelControl_2": offer.score}.get(group)
+            candidate = offer.candidate
             open_probability = min(1.0, max(offer.probability, 0.08 + 4 * offer.probability))
             open_score = None
             if spec_channel.open_event:
                 open_score = _noisy(open_probability, _score_noise(state.auc, candidate.technique), rng)
-            fixed = (
-                interaction_id,
-                f"{interaction_id}-{rank + 1}",
-                subject_id,
-                spec_channel.name,
-                spec_channel.direction,
-                candidate.action.issue,
-                candidate.action.group,
-                candidate.action.name,
-                treatment.name,
-                offer.technique,
-                experiment,
-                f"NBAHealth_{group}",
-                mkt_type,
-                model_control,
-            )
-            scores = (
-                offer.score,
-                offer.score,
-                offer.random_score if group == "ModelControl_1" else None,
-                decision,
-                open_score,
-            )
             shown = when + timedelta(seconds=rank)
-            events: list[tuple[datetime, str, float | None]] = [(shown, impression, None)]
+            events: list[tuple[datetime, str, float | None]] = [
+                (shown, IMPRESSION_OUTCOME[spec_channel.direction], None)
+            ]
             positive_time = None
             if spec_channel.open_event:
                 if rng.random() < open_probability:
@@ -431,7 +458,64 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
                     converted = positive_time + timedelta(hours=rng.expovariate(1 / 30))
                     if converted < end:
                         events.append((converted, "Conversion", None))
-            for event_time, outcome, value in events:
+            exposures.append(_Exposure(offer, open_score, events))
+        yield Decision(
+            index, f"{10**17 + index}", subject_id, when, day, spec_channel, group, experiment, offers, exposures
+        )
+
+
+def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
+    """Sample raw Interaction History rows in the ``pxStrategyResult`` export shape.
+
+    Experiment assignments and policy draws follow the actual calendar month
+    of each exposure. Changing the window's end date can therefore change
+    the sampled decisions, not just their timestamps.
+
+    Parameters
+    ----------
+    world : SampleWorld
+        Shared latent state.
+    n : int
+        Number of distinct interactions.
+
+    Returns
+    -------
+    pl.LazyFrame
+        One row per outcome, sorted by interaction, outcome time and exposure.
+    """
+    _positive_integer(n)
+    rows: dict[str, list] = {name: [] for name in _SCHEMA}
+    for decision in simulate_decisions(world, n):
+        group = decision.group
+        mkt_type = "ModelControl" if group.startswith("ModelControl") else (None if group == "NBA" else group)
+        model_control = {"ModelControl_1": "Control", "ModelControl_2": "Test"}.get(group, "NBA")
+        for rank, exposure in enumerate(decision.exposures):
+            offer = exposure.offer
+            candidate = offer.candidate
+            fixed = (
+                decision.interaction_id,
+                f"{decision.interaction_id}-{rank + 1}",
+                decision.subject_id,
+                decision.channel.name,
+                decision.channel.direction,
+                candidate.action.issue,
+                candidate.action.group,
+                candidate.action.name,
+                offer.treatment.name,
+                offer.technique,
+                decision.experiment,
+                f"NBAHealth_{group}",
+                mkt_type,
+                model_control,
+            )
+            scores = (
+                offer.score,
+                offer.score,
+                offer.random_score if group == "ModelControl_1" else None,
+                {"ModelControl_1": offer.random_score, "ModelControl_2": offer.score}.get(group),
+                exposure.open_score,
+            )
+            for event_time, outcome, value in exposure.events:
                 for column, item in zip(_SCHEMA, (*fixed, event_time, outcome, *scores, value), strict=True):
                     rows[column].append(item)
 
