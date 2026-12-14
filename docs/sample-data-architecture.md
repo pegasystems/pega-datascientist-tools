@@ -21,7 +21,8 @@ specification are historical inputs and are not kept in the repository.
 spec (immutable catalog)  →  world (noise-free truth per channel-day)  →  views
 _spec, _actions, _treatments,   _world                                   _prediction, _adm, _binning,
 _predictors, _configurations,                                            _ih, _impact, _counts,
-_stories, _calendar, _random                                             _decisions, _explanations
+_stories, _calendar, _random                                             _decisions, _explanations,
+                                                                         _distribution
                                                                          → _demo.demo_data()
 ```
 
@@ -107,7 +108,10 @@ world of the same seed.
   (`test_sample_explanations.py`). The aggregates follow the rules of the
   product: values of a symbolic input by frequency, deciles of a numeric
   input with equal starts merged, missing values apart.
-- Not generated yet: the score distribution view of Prediction Studio.
+- The score distribution (`_distribution`) counts, per prediction and day, the
+  responses of the prediction snapshots: the labels of an output add up to the
+  snapshot total, and the `Control` group is the Control arm
+  (`test_sample_distribution.py`). Weeks and months are sums of their days.
 - Model IDs are stable UUIDs. The default Model Report hardcodes the
   generator's `default_report_model` ID in `ModelReport.qmd`, the docs example
   generator and the shell example; a test keeps them in sync.

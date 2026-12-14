@@ -146,6 +146,21 @@ class DemoData:
         return DecisionAnalyzer(decision_funnel(self.world, self.interactions, self.decisions))
 
     @cached_property
+    def score_distribution(self) -> pl.LazyFrame:
+        """Score distributions of the predictions, in the ``Data-DM-Distribution`` shape.
+
+        Per prediction of :attr:`prediction` and per day, week and month:
+        the responses per tenth of the propensity, and the responses of the
+        model control group. The daily totals are those of the prediction
+        snapshots, and the control group is their Control arm.
+        """
+        from ._distribution import score_distributions
+
+        if self.world is None:
+            raise ValueError("Only generated demo data has a score distribution view.")
+        return score_distributions(self.world)
+
+    @cached_property
     def explanations(self) -> Explanations:
         """Explanations of the first Gradient Boost configuration that scores offers.
 
@@ -239,9 +254,9 @@ class DemoData:
         return pl.DataFrame(rows, schema=_MODEL_COLUMNS, orient="row")
 
     def write_parquet(self, path: str | os.PathLike = ".", *, explained: int = DEFAULT_EXPLAINED) -> dict[str, Path]:
-        """Write the decision funnel and the explanations as Parquet files.
+        """Write the decision funnel, the explanations and the score distribution as Parquet files.
 
-        These two views have no Pega dataset export; :meth:`write_ds_export`
+        These views have no Pega dataset export here; :meth:`write_ds_export`
         writes the other views. The files can be read back with
         :meth:`pdstools.decision_analyzer.DecisionAnalyzer.from_decision_analyzer` and, per
         configuration folder, :meth:`pdstools.explanations.Explanations.from_aggregates`.
@@ -256,7 +271,7 @@ class DemoData:
         Returns
         -------
         dict[str, Path]
-            Written file per view: ``decision_analyzer`` and, for every
+            Written file per view: ``decision_analyzer``, ``score_distribution`` and, for every
             Gradient Boost configuration that scores offers,
             ``explanations/<configuration>/contributions``, ``.../overall``
             and ``.../contextual``.
@@ -265,6 +280,7 @@ class DemoData:
             raise ValueError("Only generated demo data can be written as Parquet files.")
 
         from ._decisions import decision_funnel
+        from ._distribution import score_distributions
         from ._explanations import explanation_aggregates, explanation_rows, gradient_boost_configurations
 
         folder = Path(path)
@@ -273,6 +289,8 @@ class DemoData:
         decision_funnel(self.world, self.interactions, self.decisions).collect().write_parquet(
             files["decision_analyzer"]
         )
+        files["score_distribution"] = folder / "score_distribution.parquet"
+        score_distributions(self.world).collect().write_parquet(files["score_distribution"])
         for configuration in gradient_boost_configurations(self.world.spec):
             target = folder / "explanations" / configuration
             target.mkdir(parents=True, exist_ok=True)

@@ -104,8 +104,16 @@ binning of that model. As in the product, the contributions of an offer do
 not add up to its propensity: they add up to the distance of the score from
 the model's usual score on the log-odds scale, averaged over the trees.
 
+``demo.score_distribution`` has the score distributions of the predictions in
+the shape of the ``Data-DM-Distribution`` table of Prediction Studio: per
+prediction and per day, week and month, the responses per tenth of the
+propensity and the responses of the model control group. The daily totals
+are those of ``demo.prediction``, and a story that lowers the rate or the
+model quality of a channel moves the propensities with it.
+
 ``demo.write_parquet(path)`` writes the decision funnel as
-``decision_analyzer.parquet`` and, per Gradient Boost configuration, the
+``decision_analyzer.parquet``, the score distribution as
+``score_distribution.parquet`` and, per Gradient Boost configuration, the
 contributions and both aggregate tables under
 ``explanations/<configuration>/``. They read back with
 :meth:`pdstools.decision_analyzer.DecisionAnalyzer.from_decision_analyzer` and
