@@ -1,10 +1,13 @@
 """Seeded synthetic CDH demo data: one world, many views.
 
-:func:`demo_data` returns the datamart, prediction and Interaction History
-views of one synthetic world. The ``from_mock_data`` methods on
-:class:`~pdstools.ADMDatamart`, :class:`~pdstools.Prediction`,
-:class:`~pdstools.IH` and :class:`~pdstools.ImpactAnalyzer` return a
-single view of the same world.
+:func:`demo_data` returns the datamart, prediction, Interaction History,
+Decision Analyzer and explanations views of one synthetic world. The
+``from_mock_data`` methods on :class:`~pdstools.ADMDatamart`,
+:class:`~pdstools.Prediction`, :class:`~pdstools.IH`,
+:class:`~pdstools.ImpactAnalyzer`,
+:class:`~pdstools.decision_analyzer.DecisionAnalyzer` and
+:class:`~pdstools.explanations.Explanations` return a single view of the
+same world.
 
 By default the world is the built-in retail-banking catalog. Pass a
 :class:`SampleSpec` built from the records exported here to

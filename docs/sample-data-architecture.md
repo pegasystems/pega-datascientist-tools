@@ -20,12 +20,19 @@ specification are historical inputs and are not kept in the repository.
 ```
 spec (immutable catalog)  →  world (noise-free truth per channel-day)  →  views
 _spec, _actions, _treatments,   _world                                   _prediction, _adm, _binning,
-_predictors, _configurations,                                            _ih, _impact, _counts
-_stories, _calendar, _random                                             → _demo.demo_data()
+_predictors, _configurations,                                            _ih, _impact, _counts,
+_stories, _calendar, _random                                             _decisions, _explanations
+                                                                         → _demo.demo_data()
 ```
 
 - Views never depend on each other; they each sample noise around the same
   world, which is why they tell consistent stories.
+- The interaction-level views share one simulation of decisions
+  (`_ih.simulate_decisions`): the Interaction History writes the offers
+  shown, the decision funnel (`_decisions`) every action considered, and the
+  explanations (`_explanations`) the offers a Gradient Boost configuration
+  scored. What a view adds comes from its own stream per decision, subject or
+  model, so a new view never moves the simulation or another view.
 - Each entity draws from its own SHA-256-derived stream (`_random.py`), so
   adding catalog entries does not perturb existing data.
 - A channel is its name and direction, so one name can exist inbound and
@@ -89,6 +96,18 @@ world of the same seed.
   under a second for the built-in world.
 - Predictor bin totals reconcile with model snapshots, and stored Performance is
   the AUC of the emitted bins.
+- The `OUTPUT` rows of the decision funnel are exactly the Interaction History
+  exposures of the same interactions, and ranking a decision by priority puts
+  an offer shown first (`test_sample_decisions.py`). Stage names, groups and
+  orders are those of the Next-Best-Action strategy framework; scores are
+  empty before the stage that sets them.
+- Explained offers are Interaction History exposures with the same propensity;
+  only predictors that are active in the binning of the model contribute, with
+  a mean size that follows `_binning.feature_importances`
+  (`test_sample_explanations.py`). The aggregates follow the rules of the
+  product: values of a symbolic input by frequency, deciles of a numeric
+  input with equal starts merged, missing values apart.
+- Not generated yet: the score distribution view of Prediction Studio.
 - Model IDs are stable UUIDs. The default Model Report hardcodes the
   generator's `default_report_model` ID in `ModelReport.qmd`, the docs example
   generator and the shell example; a test keeps them in sync.

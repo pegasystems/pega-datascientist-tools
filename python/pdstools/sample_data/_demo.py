@@ -243,7 +243,7 @@ class DemoData:
 
         These two views have no Pega dataset export; :meth:`write_ds_export`
         writes the other views. The files can be read back with
-        :meth:`pdstools.DecisionAnalyzer.from_decision_analyzer` and, per
+        :meth:`pdstools.decision_analyzer.DecisionAnalyzer.from_decision_analyzer` and, per
         configuration folder, :meth:`pdstools.explanations.Explanations.from_aggregates`.
 
         Parameters

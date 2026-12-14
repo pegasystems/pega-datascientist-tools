@@ -324,7 +324,7 @@ class DecisionAnalyzer:
         Examples
         --------
         >>> da = DecisionAnalyzer.from_mock_data(n=20000, decisions=2000)
-        >>> da.plot.decision_funnel()
+        >>> da.plot.decision_funnel(scope="Issue")
         """
         from ..sample_data._decisions import decision_funnel
         from ..sample_data._world import sample_world

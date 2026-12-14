@@ -17,6 +17,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `stories=()` and `cases=()` give a control world. `DemoData.models` maps
   each `ModelID` to the action and treatment identifiers of the
   specification. The built-in demo data is unchanged.
+- Sample data has a Decision Analyzer view and an explanations view of the
+  same world, for the built-in catalog and a caller's `SampleSpec`:
+  `DecisionAnalyzer.from_mock_data`, `Explanations.from_mock_data`,
+  `DemoData.decision_analyzer`, `DemoData.explanations`,
+  `DemoData.explanations_of` and `DemoData.explanation_rows`. The decision
+  funnel (Explainability Extract v2 shape) has the offers of the Interaction
+  History as its output rows; the explanations are of offers a Gradient Boost
+  configuration scored and follow the feature importance of the predictor
+  binning. `DemoData.write_parquet` writes both, and `SampleSpec` names the
+  application and the subject class. The existing views are unchanged.
 - Sample data stories for a caller's catalog: `Story.volume_multiplier` plants
   a volume outage or surge on a channel and `Story.action_id` restricts a
   story to one action.
