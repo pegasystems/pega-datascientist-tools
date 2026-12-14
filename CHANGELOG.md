@@ -27,6 +27,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   configuration scored and follow the feature importance of the predictor
   binning. `DemoData.write_parquet` writes both, and `SampleSpec` names the
   application and the subject class. The existing views are unchanged.
+- `ValueFinder.from_mock_data` and `DemoData.value_finder`: a Value Finder
+  view of the sample world, for the customers of the Interaction History.
 - `DemoData.score_distribution`: score distributions of the sample
   predictions in the `Data-DM-Distribution` shape of Prediction Studio,
   reconciled with the prediction snapshots; `DemoData.write_parquet` writes

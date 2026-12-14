@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from ..explanations.Explanations import Explanations
     from ..ih.IH import IH
     from ..prediction.Prediction import Prediction
+    from ..valuefinder.ValueFinder import ValueFinder
 
 DEFAULT_INTERACTIONS = 100_000
 
@@ -144,6 +145,21 @@ class DemoData:
         if self.world is None:
             raise ValueError("Only generated demo data has a Decision Analyzer view.")
         return DecisionAnalyzer(decision_funnel(self.world, self.interactions, self.decisions))
+
+    @cached_property
+    def value_finder(self) -> ValueFinder:
+        """The best action each customer of :attr:`ih` keeps at every engagement stage.
+
+        Each customer is taken at its last decision in the window; the
+        ``Arbitration`` row is the offer the Interaction History has for
+        that interaction.
+        """
+        from ..valuefinder.ValueFinder import ValueFinder
+        from ._valuefinder import value_finder
+
+        if self.world is None:
+            raise ValueError("Only generated demo data has a Value Finder view.")
+        return ValueFinder(value_finder(self.world, self.interactions))
 
     @cached_property
     def score_distribution(self) -> pl.LazyFrame:
