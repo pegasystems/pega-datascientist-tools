@@ -8,6 +8,7 @@ from functools import cache, cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
+from ._decisions import DEFAULT_DECISIONS
 from ._spec import DEFAULT_SPEC, SampleSpec
 from ._world import DEFAULT_DAYS, DEFAULT_SEED, EndDate, SampleWorld, sample_world
 
@@ -17,6 +18,7 @@ if TYPE_CHECKING:
     import polars as pl
 
     from ..adm.ADMDatamart import ADMDatamart
+    from ..decision_analyzer.DecisionAnalyzer import DecisionAnalyzer
     from ..ih.IH import IH
     from ..prediction.Prediction import Prediction
 
@@ -65,11 +67,14 @@ class DemoData:
         interactions: int = DEFAULT_INTERACTIONS,
         *,
         source: Literal["generated", "snapshot"] = "generated",
+        decisions: int = DEFAULT_DECISIONS,
     ):
         self.world = world
         """The immutable world all generated views derive from; ``None`` for snapshots."""
         self.interactions = interactions
         """Number of decisions sampled for the Interaction History view."""
+        self.decisions = decisions
+        """Number of those decisions written to the Decision Analyzer view."""
         self.source = source
         """Whether the views are generated or loaded from the versioned snapshot."""
 
@@ -121,6 +126,22 @@ class DemoData:
         ih = IH(interaction_history(self.world, self.interactions))
         ih.outcome_labels_used = outcome_labels(self.world)
         return ih
+
+    @cached_property
+    def decision_analyzer(self) -> DecisionAnalyzer:
+        """Decision funnel of a part of the Interaction History decisions.
+
+        Explainability Extract v2 data for :attr:`decisions` of the decisions
+        in :attr:`ih`, evenly spread over the window: the same interaction
+        identifiers, and as ``OUTPUT`` rows exactly the exposures those
+        decisions have in the Interaction History.
+        """
+        from ..decision_analyzer.DecisionAnalyzer import DecisionAnalyzer
+        from ._decisions import decision_funnel
+
+        if self.world is None:
+            raise ValueError("Only generated demo data has a Decision Analyzer view.")
+        return DecisionAnalyzer(decision_funnel(self.world, self.interactions, self.decisions))
 
     @cached_property
     def interaction_counts(self) -> pl.LazyFrame:
@@ -258,8 +279,8 @@ def _ndjson(frame: pl.LazyFrame) -> bytes:
 
 
 @cache
-def _cached_demo(world: SampleWorld, interactions: int) -> DemoData:
-    return DemoData(world, interactions)
+def _cached_demo(world: SampleWorld, interactions: int, decisions: int) -> DemoData:
+    return DemoData(world, interactions, decisions=decisions)
 
 
 @cache
@@ -276,8 +297,9 @@ def demo_data(
     interactions: int = DEFAULT_INTERACTIONS,
     source: Literal["generated", "snapshot"] = "generated",
     spec: SampleSpec = DEFAULT_SPEC,
+    decisions: int = DEFAULT_DECISIONS,
 ) -> DemoData:
-    """Synthetic CDH demo data: datamart, prediction and Interaction History.
+    """Synthetic CDH demo data: datamart, prediction, Interaction History and decisions.
 
     By default, all views come from one seeded synthetic world generated on
     demand, so models, predictions and interactions tell the same story.
@@ -312,12 +334,15 @@ def demo_data(
         The default is the built-in retail-banking catalog. Build your own
         from the records in :mod:`pdstools.sample_data`; ``stories=()`` and
         ``cases=()`` give a control world in which nothing is planted.
+    decisions : int, default 5000
+        Number of the sampled decisions written to the Decision Analyzer
+        view, evenly spread over the window.
 
     Returns
     -------
     DemoData
-        Bundle with ``datamart``, ``prediction`` and ``ih`` views, built
-        lazily on first access.
+        Bundle with ``datamart``, ``prediction``, ``ih`` and
+        ``decision_analyzer`` views, built lazily on first access.
 
     Examples
     --------
@@ -346,6 +371,7 @@ def demo_data(
             or scale != 1.0
             or interactions != DEFAULT_INTERACTIONS
             or spec != DEFAULT_SPEC
+            or decisions != DEFAULT_DECISIONS
         ):
             raise ValueError(
                 "The stored demo snapshot has fixed settings: 182 days, seed 42, "
@@ -355,5 +381,5 @@ def demo_data(
 
     world = sample_world(seed=seed, days=days, end=end, scale=scale, spec=spec)
     if seed is None:
-        return DemoData(world, int(interactions))
-    return _cached_demo(world, int(interactions))
+        return DemoData(world, int(interactions), decisions=int(decisions))
+    return _cached_demo(world, int(interactions), int(decisions))

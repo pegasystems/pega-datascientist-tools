@@ -218,7 +218,7 @@ class Decision:
 
 
 @cache
-def _catalog(world: SampleWorld) -> dict[ChannelKey, tuple[tuple[_Candidate, int, int], ...]]:
+def channel_catalog(world: SampleWorld) -> dict[ChannelKey, tuple[tuple[_Candidate, int, int], ...]]:
     treatments = {t.id: t for t in world.spec.treatments}
     techniques = {c.name: c.technique for c in world.spec.configurations}
     catalog: dict[ChannelKey, list[tuple[_Candidate, int, int]]] = {
@@ -249,7 +249,7 @@ def active_candidates(
 ) -> tuple[list[_Candidate], list[float]]:
     key = (channel, day)
     if key not in memo:
-        active = [c for c, start, stop in _catalog(world)[channel] if start <= day < stop]
+        active = [c for c, start, stop in channel_catalog(world)[channel] if start <= day < stop]
         weights = []
         for candidate in active:
             effects = world.action_effects(candidate.action.id, *channel)
@@ -281,10 +281,15 @@ def _noisy(value: float, noise: float, rng: random.Random) -> float:
     return min(0.999, value * exp(noise * rng.gauss(0.0, 1.0) - noise * noise / 2))
 
 
-def _rank(group: str, offers: Sequence[_Offer]) -> list[_Offer]:
+def arbitration_pool(group: str, offers: Sequence[_Offer]) -> list[_Offer]:
+    """Offers that take part in arbitration under an Impact Analyzer control group."""
     passing = [o for o in offers if o.passes]
     pool = [o for o in offers if o.eligible] if group == "EngagementPolicy" else passing
-    pool = pool or [o for o in offers if o.eligible] or list(offers)
+    return pool or [o for o in offers if o.eligible] or list(offers)
+
+
+def _rank(group: str, offers: Sequence[_Offer]) -> list[_Offer]:
+    pool = arbitration_pool(group, offers)
 
     return sorted(pool, key=lambda o: priority(group, o), reverse=True)
 

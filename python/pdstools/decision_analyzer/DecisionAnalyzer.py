@@ -7,7 +7,7 @@ from functools import cached_property
 
 # python/pdstools/decision_analyzer/DecisionAnalyzer.py
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, cast
+from typing import TYPE_CHECKING, ClassVar, Literal, cast
 
 import polars as pl
 import polars.selectors as cs
@@ -37,6 +37,7 @@ from .utils import (
 )
 
 if TYPE_CHECKING:
+    import datetime
     import os
     from collections.abc import Callable
 
@@ -270,6 +271,66 @@ class DecisionAnalyzer:
             additional_columns=additional_columns,
             num_samples=num_samples,
         )
+
+    @classmethod
+    def from_mock_data(
+        cls,
+        days: int = 182,
+        n: int = 100000,
+        *,
+        decisions: int = 5000,
+        seed: int | None = 42,
+        end: datetime.date | Literal["canonical"] | None = None,
+        scale: float = 1.0,
+        level: str = "Stage Group",
+        sample_size: int = DEFAULT_SAMPLE_SIZE,
+    ) -> "DecisionAnalyzer":
+        """Create a DecisionAnalyzer from the shared synthetic sample world.
+
+        Decision Analyzer / EEV2 (v2) data for decisions of the same world as
+        :meth:`pdstools.ih.IH.from_mock_data`,
+        :meth:`pdstools.adm.ADMDatamart.from_mock_data` and
+        :meth:`pdstools.prediction.Prediction.from_mock_data`. The decisions
+        are a part of those the Interaction History samples for the same
+        arguments: the interaction identifiers match, and the ``Output``
+        rows of a decision are its exposures in the Interaction History.
+        Every action of the channel has a row at the stage where it left
+        the funnel, with the stage names of the Next-Best-Action strategy
+        framework.
+
+        Parameters
+        ----------
+        days : int, default 182
+            Number of days in the window.
+        n : int, default 100000
+            Number of decisions simulated, as for the Interaction History.
+        decisions : int, default 5000
+            Number of those decisions to keep, evenly spread over the window.
+        seed : int or None, default 42
+            Seed for reproducible data; ``None`` draws a random seed.
+        end : date, "canonical" or None, default None
+            Last day of the window, resolved to the Sunday on or before it.
+            ``None`` uses the most recent completed Sunday, ``"canonical"``
+            pins Sunday 2000-07-02.
+        scale : float, default 1.0
+            Multiplier on world response volumes.
+        level, sample_size
+            See :meth:`__init__` for details.
+
+        Returns
+        -------
+        DecisionAnalyzer
+
+        Examples
+        --------
+        >>> da = DecisionAnalyzer.from_mock_data(n=20000, decisions=2000)
+        >>> da.plot.decision_funnel()
+        """
+        from ..sample_data._decisions import decision_funnel
+        from ..sample_data._world import sample_world
+
+        world = sample_world(seed=seed, days=days, end=end, scale=scale)
+        return cls(decision_funnel(world, int(n), int(decisions)), level=level, sample_size=sample_size)
 
     # Preferred fields for data filtering, in display order.
     # Subsetting to actual available columns happens in __init__.
