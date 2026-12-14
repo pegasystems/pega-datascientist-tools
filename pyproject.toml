@@ -122,7 +122,7 @@ tests = [
 [project.urls]
 "Homepage" = "https://github.com/pegasystems/pega-datascientist-tools"
 "Bug Tracker" = "https://github.com/pegasystems/pega-datascientist-tools/issues"
-"Docs" = "https://pegasystems.github.io/pega-datascientist-tools/"
+"Docs" = "https://pegasystems.github.io/pega-datascientist-tools/latest/"
 
 [project.scripts]
 pdstools = 'pdstools.cli:main'

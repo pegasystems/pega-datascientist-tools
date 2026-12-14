@@ -547,6 +547,6 @@ def show_about_page():
 
     st.markdown(
         "For more information see the "
-        "[documentation](https://pegasystems.github.io/pega-datascientist-tools/) "
+        "[documentation](https://pegasystems.github.io/pega-datascientist-tools/latest/) "
         "or [report an issue](https://github.com/pegasystems/pega-datascientist-tools/issues).",
     )
