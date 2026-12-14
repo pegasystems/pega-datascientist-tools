@@ -17,6 +17,7 @@ Attributes
    pdstools.sample_data.schema.Direction
    pdstools.sample_data.schema.Technique
    pdstools.sample_data.schema.Family
+   pdstools.sample_data.schema.CaseKind
 
 
 Classes
@@ -33,6 +34,8 @@ Classes
    pdstools.sample_data.schema.PredictorGroup
    pdstools.sample_data.schema.Configuration
    pdstools.sample_data.schema.ModelContext
+   pdstools.sample_data.schema.ModelCase
+   pdstools.sample_data.schema.SeededCases
    pdstools.sample_data.schema.Story
 
 
@@ -48,6 +51,9 @@ Module Contents
 .. py:class:: Channel
 
    Define one channel's volume, baseline and demonstration purpose.
+
+   A channel is identified by its name and direction, so the same name can
+   exist once inbound and once outbound.
 
 
    .. py:attribute:: name
@@ -92,6 +98,114 @@ Module Contents
       Report sections or demonstrations exercised.
 
 
+   .. py:attribute:: target_lift
+      :type:  float
+      :value: 0.4
+
+
+      Mature model lift over random selection.
+
+
+   .. py:attribute:: stable_auc
+      :type:  float
+      :value: 65.0
+
+
+      Mature channel-level model quality on Pega's 50-100 scale.
+
+
+   .. py:attribute:: weekend_rate_multiplier
+      :type:  float
+      :value: 1.0
+
+
+      Multiplier on the response probability on Saturdays and Sundays.
+
+
+   .. py:attribute:: initial_probability
+      :type:  float | None
+      :value: None
+
+
+      First-day response probability of a channel whose models start
+      without history and learn during the window; ``None`` for an
+      established channel.
+
+
+   .. py:attribute:: low_signal_issues
+      :type:  tuple[str, ...]
+      :value: ()
+
+
+      Issues whose models settle at a weaker performance on this channel.
+
+
+   .. py:attribute:: prehistory_days
+      :type:  tuple[float, float]
+      :value: (90.0, 270.0)
+
+
+      Range of days of usual volume a model saw before the window.
+
+
+   .. py:attribute:: prediction
+      :type:  str | None
+      :value: None
+
+
+      Prediction Studio prediction name; ``None`` derives the standard
+      ``Predict<Direction><Name>Propensity``.
+
+
+   .. py:attribute:: nba_arm
+      :type:  bool
+      :value: True
+
+
+      Whether the prediction reports an NBA arm next to Test and Control.
+
+
+   .. py:attribute:: interaction_share
+      :type:  float | None
+      :value: None
+
+
+      Fixed share of sampled Interaction History decisions; ``None`` shares
+      what the fixed channels leave by volume.
+
+
+   .. py:attribute:: second_offer_probability
+      :type:  float
+      :value: 0.0
+
+
+      Probability that a decision shows a second action.
+
+
+   .. py:attribute:: affinity_sigma
+      :type:  float
+      :value: 0.6
+
+
+      Spread of a subject's affinity for an action, on the log scale.
+
+
+   .. py:attribute:: open_event
+      :type:  bool
+      :value: False
+
+
+      Whether an exposure is opened before it can be accepted.
+
+
+   .. py:attribute:: response_delay_minutes
+      :type:  float
+      :value: 0.7
+
+
+      Mean delay between an exposure and its positive response.
+
+
 .. py:class:: ActionChannel
 
    Bind an action to a channel and exactly one primary configuration.
@@ -118,7 +232,7 @@ Module Contents
    .. py:attribute:: challenger_configuration
       :type:  str | None
 
-      Optional Mobile challenger.
+      Optional challenger, shared by every action of the channel.
 
 
    .. py:attribute:: baseline_probability
@@ -455,6 +569,32 @@ Module Contents
       Report sections or demonstrations exercised.
 
 
+   .. py:attribute:: performance_plateau
+      :type:  float
+      :value: 62.0
+
+
+      Mean AUC at which mature models of this configuration settle.
+
+
+   .. py:attribute:: multi_channel
+      :type:  bool
+      :value: False
+
+
+      Whether this configuration has one model per action and channel,
+      without a treatment, next to the channel's own configuration.
+
+
+   .. py:attribute:: exclusive_to
+      :type:  tuple[str, Direction, str, str] | None
+      :value: None
+
+
+      Channel, direction, issue and group whose actions must route to
+      this configuration and no other; ``None`` for a general configuration.
+
+
 .. py:class:: ModelContext
 
    Identify an action-level model before export-only perturbations.
@@ -508,9 +648,102 @@ Module Contents
       Whether this particular context has pre-window feedback.
 
 
+.. py:data:: CaseKind
+
+.. py:class:: ModelCase
+
+   Plant a standing defect on the models of one action in one channel.
+
+   ``stuck``, ``weak`` and ``overfit`` fix the model performance at chance,
+   just above chance or implausibly high. ``hidden_name``, ``hidden_group``
+   and ``empty_group`` are export-only naming defects. ``showcase`` marks
+   the healthy model used by the default Model Report.
+
+
+   .. py:attribute:: kind
+      :type:  CaseKind
+
+      Defect to plant.
+
+
+   .. py:attribute:: action_id
+      :type:  str
+
+      Action whose models are affected.
+
+
+   .. py:attribute:: channel
+      :type:  str
+
+      Channel name.
+
+
+   .. py:attribute:: direction
+      :type:  Direction
+
+      Interaction direction.
+
+
+   .. py:attribute:: treatment_ids
+      :type:  tuple[str, ...] | None
+      :value: None
+
+
+      Treatments whose models are affected; ``None`` means every model of
+      the action in the channel, including multi-channel models.
+
+
+   .. py:attribute:: configuration
+      :type:  str | None
+      :value: None
+
+
+      Restrict the case to one configuration; ``None`` means all.
+
+
+   .. py:method:: applies_to(context: ModelContext) -> bool
+
+      Return whether a model context is one this case plants its defect on.
+
+
+
+.. py:class:: SeededCases
+
+   Draw mature models per seed for the model quality defects.
+
+
+   .. py:attribute:: stuck
+      :type:  int
+
+      Number of models without active predictors at chance performance.
+
+
+   .. py:attribute:: weak
+      :type:  int
+
+      Number of models just above chance.
+
+
+   .. py:attribute:: overfit
+      :type:  int
+
+      Number of low-volume models with an implausibly high performance.
+
+
+   .. py:attribute:: channels
+      :type:  tuple[str, ...]
+
+      Names of the channels whose mature models are eligible.
+
+
 .. py:class:: Story
 
    Define one timed effect on the canonical opportunity stream.
+
+   A channel story changes the response probability (with the lift and
+   performance dip of a feed-quality problem), withholds negative feedback,
+   or changes the volume. With ``action_id`` it changes the volume and the
+   response probability of that one action instead.
 
 
    .. py:attribute:: name
@@ -571,5 +804,37 @@ Module Contents
       :type:  tuple[str, ...]
 
       Report sections or demonstrations exercised.
+
+
+   .. py:attribute:: direction
+      :type:  Direction | None
+      :value: None
+
+
+      Direction of the affected channel; ``None`` affects the channel name
+      in every direction it exists.
+
+
+   .. py:attribute:: volume_multiplier
+      :type:  float
+      :value: 1.0
+
+
+      an outage
+      below one, a surge above. It returns to one over the recovery.
+
+      :type: Multiplier on the opportunity volume during the event
+
+
+   .. py:attribute:: action_id
+      :type:  str | None
+      :value: None
+
+
+      its volume and
+      response probability change while every other action stays as it is.
+      ``None`` affects the whole channel.
+
+      :type: Restrict the story to one action in the channel
 
 

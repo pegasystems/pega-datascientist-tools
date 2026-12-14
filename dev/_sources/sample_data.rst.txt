@@ -22,8 +22,9 @@ same world.
 
 ``demo.write_ds_export(path)`` writes the model, predictor and prediction views
 as Pega dataset export zips, for example to try the command line or the
-Streamlit upload flows with real files. The reproducibility foundations,
-catalogs and world object are internal.
+Streamlit upload flows with real files. The specification of the catalog is
+public (see `Your own catalog`_); the reproducibility foundations and the
+world object are internal.
 
 To include the matching prediction view in a report generated from the bundle,
 pass it explicitly:
@@ -69,6 +70,98 @@ The historical ``cdh_sample()`` function remains available at both
 ``pdstools.cdh_sample`` and ``pdstools.datasets.cdh_sample`` for compatibility.
 It loads the original ADM archives and is not used by current reports,
 notebooks, or apps.
+
+Your own catalog
+----------------
+
+``demo_data(spec=...)`` generates the same views for another catalog: your
+own channels, actions, treatments, model configurations and predictors. A
+:class:`pdstools.sample_data.SampleSpec` is built from the immutable records
+exported by :mod:`pdstools.sample_data`. Identifiers are yours and pass
+through: ``DemoData.models`` lists every model with its ``ModelID`` in the
+datamart view next to the action and treatment identifiers of the
+specification.
+
+.. code-block:: python
+
+    from pdstools import demo_data
+    from pdstools.sample_data import (
+        Action,
+        ActionChannel,
+        Channel,
+        Configuration,
+        Distribution,
+        Predictor,
+        PredictorGroup,
+        SampleSpec,
+        Treatment,
+    )
+
+    tags = ("example",)
+    kiosk = Channel("Kiosk", "Inbound", 0.05, 4_000, None, "In-store screen.", tags)
+    tenure = Predictor(
+        "Subscriber.TenureMonths", "customer", "numeric", True, None, False,
+        Distribution("binned_numeric", (0.5, 0.3, 0.2), (0, 12, 36, 120)),
+        0.02, "relationship", "tenure", 0.3,
+    )
+    models = Configuration(
+        "Kiosk_Accept", "NaiveBayes", ("Issue", "Group", "Name", "Treatment"),
+        (tenure.id,), 0, True, "standard", "Kiosk models.", tags,
+    )
+    rate = kiosk.baseline_probability * 1.2
+    treatment = Treatment(
+        "T-1", "A-1", "FamilyPlan_Kiosk", "Kiosk", "Inbound", "Kiosk_Accept", 1.0, 1.0, rate
+    )
+    action = Action(
+        "A-1", "Grow", "Plans", "FamilyPlan", 0, None, 1.2, None,
+        (ActionChannel("Kiosk", "Inbound", "Kiosk_Accept", None, rate, 1.0, ("T-1",)),),
+        "Example action.", tags,
+    )
+    spec = SampleSpec(
+        channels=(kiosk,),
+        configurations=(models,),
+        actions=(action,),
+        treatments=(treatment,),
+        predictors=(tenure,),
+        predictor_groups=(PredictorGroup("customer", "Subscriber fields.", tags),),
+        stories=(),
+        cases=(),
+    )
+    demo = demo_data(spec=spec)
+    demo.models
+    demo.datamart.model_data
+
+Every field of the specification defaults to the built-in catalog, so pass all
+of them with your own. Construction validates the references between the
+records; a membership's baseline is the channel baseline times the action's
+rate multiplier, and a treatment's baseline is that times its own multiplier.
+
+How a channel behaves is part of its record, with neutral defaults: mature
+lift and performance, a weekend dip, a learning start for a channel whose
+models begin without history, the prediction name and whether it has an NBA
+arm, and the Interaction History settings. A channel is identified by its
+name and direction, so the same name can exist inbound and outbound. Any
+channel can carry a challenger configuration, and a configuration flagged
+``multi_channel`` gets one model per action and channel without a treatment.
+
+What is planted is data. ``stories`` holds the timed effects on a channel and
+``cases`` the standing defects on models. With ``stories=()`` and ``cases=()``
+nothing is planted: a control world. A ``ModelCase`` plants a ``stuck``,
+``weak`` or ``overfit`` model on the action, channel and treatments it names,
+and ``SeededCases`` draws a number of mature models per seed. Each entity has
+its own random stream, so a case changes the models it names and leaves every
+other model as it is in the control world. A predictor that is mostly missing
+is part of the catalog: set its ``missing_probability``.
+
+A ``Story`` changes a channel for a time: its response probability, its
+negative feedback or, with ``volume_multiplier``, its volume, such as an
+outage at a tenth of the usual volume. With ``action_id`` a story changes the
+volume or the response probability of one action in that channel and leaves
+every other action as it is. In the model snapshots the action is then shown
+in proportion; in the Interaction History it is a candidate less often.
+
+Day numbers of actions, configurations and stories refer to the canonical
+182-day window and are rescaled to other window lengths by whole weeks.
 
 Maintained specification
 ------------------------
@@ -188,6 +281,21 @@ random instead of a model propensity in the model-control arm. The Impact Analyz
 aggregates these exposures per day, control group, channel and action, so it
 reconciles exactly with the Interaction History. Arms on small channels or
 short windows can be empty or without accepts; they are never filled in.
+
+Aggregate interaction counts
+----------------------------
+
+``demo.interaction_counts`` is the aggregate counterpart of the Interaction
+History view: one row per treatment and day with ``Impressions`` and
+``Positives``, keyed by ``ActionID`` and ``TreatmentID`` next to the channel,
+direction and action hierarchy. It is drawn from the world at the full channel
+volumes rather than from the sampled decisions, without simulating a subject,
+so a treatment's daily series is dense enough to see a story in it. A
+treatment gets its share of the channel volume of the day among the active
+treatments and responds at its own probability; timed stories on the channel
+or the action apply. It agrees with the model snapshots in expectation and has
+its own noise. The built-in world has about 80000 rows and takes under a
+second.
 
 Randomness contract
 -------------------

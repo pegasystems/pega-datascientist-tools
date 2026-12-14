@@ -469,8 +469,9 @@ and <code class="xref py py-meth docutils literal notranslate"><span class="pre"
 same world.</p>
 <p><code class="docutils literal notranslate"><span class="pre">demo.write_ds_export(path)</span></code> writes the model, predictor and prediction views
 as Pega dataset export zips, for example to try the command line or the
-Streamlit upload flows with real files. The reproducibility foundations,
-catalogs and world object are internal.</p>
+Streamlit upload flows with real files. The specification of the catalog is
+public (see <a class="reference internal" href="#your-own-catalog">Your own catalog</a>); the reproducibility foundations and the
+world object are internal.</p>
 <p>To include the matching prediction view in a report generated from the bundle,
 pass it explicitly:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">demo</span><span class="o">.</span><span class="n">datamart</span><span class="o">.</span><span class="n">generate</span><span class="o">.</span><span class="n">health_check</span><span class="p">(</span><span class="n">prediction</span><span class="o">=</span><span class="n">demo</span><span class="o">.</span><span class="n">prediction</span><span class="p">)</span>
@@ -506,6 +507,91 @@ is derived from the matching Interaction History rather than stored separately.<
 <code class="docutils literal notranslate"><span class="pre">pdstools.cdh_sample</span></code> and <code class="docutils literal notranslate"><span class="pre">pdstools.datasets.cdh_sample</span></code> for compatibility.
 It loads the original ADM archives and is not used by current reports,
 notebooks, or apps.</p>
+</section>
+<section id="your-own-catalog">
+<h2>Your own catalog<a class="headerlink" href="#your-own-catalog" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">demo_data(spec=...)</span></code> generates the same views for another catalog: your
+own channels, actions, treatments, model configurations and predictors. A
+<code class="xref py py-class docutils literal notranslate"><span class="pre">pdstools.sample_data.SampleSpec</span></code> is built from the immutable records
+exported by <a class="reference internal" href="autoapi/pdstools/sample_data/index.html#module-pdstools.sample_data" title="pdstools.sample_data"><code class="xref py py-mod docutils literal notranslate"><span class="pre">pdstools.sample_data</span></code></a>. Identifiers are yours and pass
+through: <code class="docutils literal notranslate"><span class="pre">DemoData.models</span></code> lists every model with its <code class="docutils literal notranslate"><span class="pre">ModelID</span></code> in the
+datamart view next to the action and treatment identifiers of the
+specification.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">pdstools</span><span class="w"> </span><span class="kn">import</span> <span class="n">demo_data</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pdstools.sample_data</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">Action</span><span class="p">,</span>
+    <span class="n">ActionChannel</span><span class="p">,</span>
+    <span class="n">Channel</span><span class="p">,</span>
+    <span class="n">Configuration</span><span class="p">,</span>
+    <span class="n">Distribution</span><span class="p">,</span>
+    <span class="n">Predictor</span><span class="p">,</span>
+    <span class="n">PredictorGroup</span><span class="p">,</span>
+    <span class="n">SampleSpec</span><span class="p">,</span>
+    <span class="n">Treatment</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="n">tags</span> <span class="o">=</span> <span class="p">(</span><span class="s2">&quot;example&quot;</span><span class="p">,)</span>
+<span class="n">kiosk</span> <span class="o">=</span> <span class="n">Channel</span><span class="p">(</span><span class="s2">&quot;Kiosk&quot;</span><span class="p">,</span> <span class="s2">&quot;Inbound&quot;</span><span class="p">,</span> <span class="mf">0.05</span><span class="p">,</span> <span class="mi">4_000</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="s2">&quot;In-store screen.&quot;</span><span class="p">,</span> <span class="n">tags</span><span class="p">)</span>
+<span class="n">tenure</span> <span class="o">=</span> <span class="n">Predictor</span><span class="p">(</span>
+    <span class="s2">&quot;Subscriber.TenureMonths&quot;</span><span class="p">,</span> <span class="s2">&quot;customer&quot;</span><span class="p">,</span> <span class="s2">&quot;numeric&quot;</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">Distribution</span><span class="p">(</span><span class="s2">&quot;binned_numeric&quot;</span><span class="p">,</span> <span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">,</span> <span class="mf">0.2</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">12</span><span class="p">,</span> <span class="mi">36</span><span class="p">,</span> <span class="mi">120</span><span class="p">)),</span>
+    <span class="mf">0.02</span><span class="p">,</span> <span class="s2">&quot;relationship&quot;</span><span class="p">,</span> <span class="s2">&quot;tenure&quot;</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">models</span> <span class="o">=</span> <span class="n">Configuration</span><span class="p">(</span>
+    <span class="s2">&quot;Kiosk_Accept&quot;</span><span class="p">,</span> <span class="s2">&quot;NaiveBayes&quot;</span><span class="p">,</span> <span class="p">(</span><span class="s2">&quot;Issue&quot;</span><span class="p">,</span> <span class="s2">&quot;Group&quot;</span><span class="p">,</span> <span class="s2">&quot;Name&quot;</span><span class="p">,</span> <span class="s2">&quot;Treatment&quot;</span><span class="p">),</span>
+    <span class="p">(</span><span class="n">tenure</span><span class="o">.</span><span class="n">id</span><span class="p">,),</span> <span class="mi">0</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">&quot;standard&quot;</span><span class="p">,</span> <span class="s2">&quot;Kiosk models.&quot;</span><span class="p">,</span> <span class="n">tags</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">rate</span> <span class="o">=</span> <span class="n">kiosk</span><span class="o">.</span><span class="n">baseline_probability</span> <span class="o">*</span> <span class="mf">1.2</span>
+<span class="n">treatment</span> <span class="o">=</span> <span class="n">Treatment</span><span class="p">(</span>
+    <span class="s2">&quot;T-1&quot;</span><span class="p">,</span> <span class="s2">&quot;A-1&quot;</span><span class="p">,</span> <span class="s2">&quot;FamilyPlan_Kiosk&quot;</span><span class="p">,</span> <span class="s2">&quot;Kiosk&quot;</span><span class="p">,</span> <span class="s2">&quot;Inbound&quot;</span><span class="p">,</span> <span class="s2">&quot;Kiosk_Accept&quot;</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="n">rate</span>
+<span class="p">)</span>
+<span class="n">action</span> <span class="o">=</span> <span class="n">Action</span><span class="p">(</span>
+    <span class="s2">&quot;A-1&quot;</span><span class="p">,</span> <span class="s2">&quot;Grow&quot;</span><span class="p">,</span> <span class="s2">&quot;Plans&quot;</span><span class="p">,</span> <span class="s2">&quot;FamilyPlan&quot;</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="mf">1.2</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">(</span><span class="n">ActionChannel</span><span class="p">(</span><span class="s2">&quot;Kiosk&quot;</span><span class="p">,</span> <span class="s2">&quot;Inbound&quot;</span><span class="p">,</span> <span class="s2">&quot;Kiosk_Accept&quot;</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="n">rate</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="p">(</span><span class="s2">&quot;T-1&quot;</span><span class="p">,)),),</span>
+    <span class="s2">&quot;Example action.&quot;</span><span class="p">,</span> <span class="n">tags</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">spec</span> <span class="o">=</span> <span class="n">SampleSpec</span><span class="p">(</span>
+    <span class="n">channels</span><span class="o">=</span><span class="p">(</span><span class="n">kiosk</span><span class="p">,),</span>
+    <span class="n">configurations</span><span class="o">=</span><span class="p">(</span><span class="n">models</span><span class="p">,),</span>
+    <span class="n">actions</span><span class="o">=</span><span class="p">(</span><span class="n">action</span><span class="p">,),</span>
+    <span class="n">treatments</span><span class="o">=</span><span class="p">(</span><span class="n">treatment</span><span class="p">,),</span>
+    <span class="n">predictors</span><span class="o">=</span><span class="p">(</span><span class="n">tenure</span><span class="p">,),</span>
+    <span class="n">predictor_groups</span><span class="o">=</span><span class="p">(</span><span class="n">PredictorGroup</span><span class="p">(</span><span class="s2">&quot;customer&quot;</span><span class="p">,</span> <span class="s2">&quot;Subscriber fields.&quot;</span><span class="p">,</span> <span class="n">tags</span><span class="p">),),</span>
+    <span class="n">stories</span><span class="o">=</span><span class="p">(),</span>
+    <span class="n">cases</span><span class="o">=</span><span class="p">(),</span>
+<span class="p">)</span>
+<span class="n">demo</span> <span class="o">=</span> <span class="n">demo_data</span><span class="p">(</span><span class="n">spec</span><span class="o">=</span><span class="n">spec</span><span class="p">)</span>
+<span class="n">demo</span><span class="o">.</span><span class="n">models</span>
+<span class="n">demo</span><span class="o">.</span><span class="n">datamart</span><span class="o">.</span><span class="n">model_data</span>
+</pre></div>
+</div>
+<p>Every field of the specification defaults to the built-in catalog, so pass all
+of them with your own. Construction validates the references between the
+records; a membership’s baseline is the channel baseline times the action’s
+rate multiplier, and a treatment’s baseline is that times its own multiplier.</p>
+<p>How a channel behaves is part of its record, with neutral defaults: mature
+lift and performance, a weekend dip, a learning start for a channel whose
+models begin without history, the prediction name and whether it has an NBA
+arm, and the Interaction History settings. A channel is identified by its
+name and direction, so the same name can exist inbound and outbound. Any
+channel can carry a challenger configuration, and a configuration flagged
+<code class="docutils literal notranslate"><span class="pre">multi_channel</span></code> gets one model per action and channel without a treatment.</p>
+<p>What is planted is data. <code class="docutils literal notranslate"><span class="pre">stories</span></code> holds the timed effects on a channel and
+<code class="docutils literal notranslate"><span class="pre">cases</span></code> the standing defects on models. With <code class="docutils literal notranslate"><span class="pre">stories=()</span></code> and <code class="docutils literal notranslate"><span class="pre">cases=()</span></code>
+nothing is planted: a control world. A <code class="docutils literal notranslate"><span class="pre">ModelCase</span></code> plants a <code class="docutils literal notranslate"><span class="pre">stuck</span></code>,
+<code class="docutils literal notranslate"><span class="pre">weak</span></code> or <code class="docutils literal notranslate"><span class="pre">overfit</span></code> model on the action, channel and treatments it names,
+and <code class="docutils literal notranslate"><span class="pre">SeededCases</span></code> draws a number of mature models per seed. Each entity has
+its own random stream, so a case changes the models it names and leaves every
+other model as it is in the control world. A predictor that is mostly missing
+is part of the catalog: set its <code class="docutils literal notranslate"><span class="pre">missing_probability</span></code>.</p>
+<p>A <code class="docutils literal notranslate"><span class="pre">Story</span></code> changes a channel for a time: its response probability, its
+negative feedback or, with <code class="docutils literal notranslate"><span class="pre">volume_multiplier</span></code>, its volume, such as an
+outage at a tenth of the usual volume. With <code class="docutils literal notranslate"><span class="pre">action_id</span></code> a story changes the
+volume or the response probability of one action in that channel and leaves
+every other action as it is. In the model snapshots the action is then shown
+in proportion; in the Interaction History it is a candidate less often.</p>
+<p>Day numbers of actions, configurations and stories refer to the canonical
+182-day window and are rescaled to other window lengths by whole weeks.</p>
 </section>
 <section id="maintained-specification">
 <h2>Maintained specification<a class="headerlink" href="#maintained-specification" title="Link to this heading">¶</a></h2>
@@ -613,6 +699,20 @@ aggregates these exposures per day, control group, channel and action, so it
 reconciles exactly with the Interaction History. Arms on small channels or
 short windows can be empty or without accepts; they are never filled in.</p>
 </section>
+<section id="aggregate-interaction-counts">
+<h2>Aggregate interaction counts<a class="headerlink" href="#aggregate-interaction-counts" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">demo.interaction_counts</span></code> is the aggregate counterpart of the Interaction
+History view: one row per treatment and day with <code class="docutils literal notranslate"><span class="pre">Impressions</span></code> and
+<code class="docutils literal notranslate"><span class="pre">Positives</span></code>, keyed by <code class="docutils literal notranslate"><span class="pre">ActionID</span></code> and <code class="docutils literal notranslate"><span class="pre">TreatmentID</span></code> next to the channel,
+direction and action hierarchy. It is drawn from the world at the full channel
+volumes rather than from the sampled decisions, without simulating a subject,
+so a treatment’s daily series is dense enough to see a story in it. A
+treatment gets its share of the channel volume of the day among the active
+treatments and responds at its own probability; timed stories on the channel
+or the action apply. It agrees with the model snapshots in expectation and has
+its own noise. The built-in world has about 80000 rows and takes under a
+second.</p>
+</section>
 <section id="randomness-contract">
 <h2>Randomness contract<a class="headerlink" href="#randomness-contract" title="Link to this heading">¶</a></h2>
 <p>Each entity has a local random stream derived from the root seed and its ordered
@@ -689,11 +789,13 @@ unchanged.</p>
             <ul>
 <li><a class="reference internal" href="#">Shared synthetic sample data</a><ul>
 <li><a class="reference internal" href="#source-selection">Source selection</a></li>
+<li><a class="reference internal" href="#your-own-catalog">Your own catalog</a></li>
 <li><a class="reference internal" href="#maintained-specification">Maintained specification</a></li>
 <li><a class="reference internal" href="#calendar-contract">Calendar contract</a></li>
 <li><a class="reference internal" href="#shared-world">Shared world</a></li>
 <li><a class="reference internal" href="#adm-views">ADM views</a></li>
 <li><a class="reference internal" href="#interaction-history-and-impact-analyzer-views">Interaction History and Impact Analyzer views</a></li>
+<li><a class="reference internal" href="#aggregate-interaction-counts">Aggregate interaction counts</a></li>
 <li><a class="reference internal" href="#randomness-contract">Randomness contract</a></li>
 </ul>
 </li>

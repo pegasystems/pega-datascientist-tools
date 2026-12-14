@@ -466,6 +466,9 @@
 <tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.sample_data.schema.Family" title="pdstools.sample_data.schema.Family"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Family</span></code></a></p></td>
 <td><p></p></td>
 </tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.sample_data.schema.CaseKind" title="pdstools.sample_data.schema.CaseKind"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CaseKind</span></code></a></p></td>
+<td><p></p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -502,6 +505,12 @@
 <tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.sample_data.schema.ModelContext" title="pdstools.sample_data.schema.ModelContext"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ModelContext</span></code></a></p></td>
 <td><p>Identify an action-level model before export-only perturbations.</p></td>
 </tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pdstools.sample_data.schema.ModelCase" title="pdstools.sample_data.schema.ModelCase"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ModelCase</span></code></a></p></td>
+<td><p>Plant a standing defect on the models of one action in one channel.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.sample_data.schema.SeededCases" title="pdstools.sample_data.schema.SeededCases"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SeededCases</span></code></a></p></td>
+<td><p>Draw mature models per seed for the model quality defects.</p></td>
+</tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#pdstools.sample_data.schema.Story" title="pdstools.sample_data.schema.Story"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Story</span></code></a></p></td>
 <td><p>Define one timed effect on the canonical opportunity stream.</p></td>
 </tr>
@@ -530,6 +539,8 @@
 <dt class="sig sig-object py" id="pdstools.sample_data.schema.Channel">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">Channel</span></span><a class="headerlink" href="#pdstools.sample_data.schema.Channel" title="Link to this definition">¶</a></dt>
 <dd><p>Define one channel’s volume, baseline and demonstration purpose.</p>
+<p>A channel is identified by its name and direction, so the same name can
+exist once inbound and once outbound.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="pdstools.sample_data.schema.Channel.name">
 <span class="sig-name descname"><span class="pre">name</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><a class="headerlink" href="#pdstools.sample_data.schema.Channel.name" title="Link to this definition">¶</a></dt>
@@ -572,6 +583,88 @@
 <dd><p>Report sections or demonstrations exercised.</p>
 </dd></dl>
 
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.Channel.target_lift">
+<span class="sig-name descname"><span class="pre">target_lift</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.4</span></span><a class="headerlink" href="#pdstools.sample_data.schema.Channel.target_lift" title="Link to this definition">¶</a></dt>
+<dd><p>Mature model lift over random selection.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.Channel.stable_auc">
+<span class="sig-name descname"><span class="pre">stable_auc</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">65.0</span></span><a class="headerlink" href="#pdstools.sample_data.schema.Channel.stable_auc" title="Link to this definition">¶</a></dt>
+<dd><p>Mature channel-level model quality on Pega’s 50-100 scale.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.Channel.weekend_rate_multiplier">
+<span class="sig-name descname"><span class="pre">weekend_rate_multiplier</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1.0</span></span><a class="headerlink" href="#pdstools.sample_data.schema.Channel.weekend_rate_multiplier" title="Link to this definition">¶</a></dt>
+<dd><p>Multiplier on the response probability on Saturdays and Sundays.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.Channel.initial_probability">
+<span class="sig-name descname"><span class="pre">initial_probability</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#pdstools.sample_data.schema.Channel.initial_probability" title="Link to this definition">¶</a></dt>
+<dd><p>First-day response probability of a channel whose models start
+without history and learn during the window; <code class="docutils literal notranslate"><span class="pre">None</span></code> for an
+established channel.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.Channel.low_signal_issues">
+<span class="sig-name descname"><span class="pre">low_signal_issues</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">()</span></span><a class="headerlink" href="#pdstools.sample_data.schema.Channel.low_signal_issues" title="Link to this definition">¶</a></dt>
+<dd><p>Issues whose models settle at a weaker performance on this channel.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.Channel.prehistory_days">
+<span class="sig-name descname"><span class="pre">prehistory_days</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">(90.0,</span> <span class="pre">270.0)</span></span><a class="headerlink" href="#pdstools.sample_data.schema.Channel.prehistory_days" title="Link to this definition">¶</a></dt>
+<dd><p>Range of days of usual volume a model saw before the window.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.Channel.prediction">
+<span class="sig-name descname"><span class="pre">prediction</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#pdstools.sample_data.schema.Channel.prediction" title="Link to this definition">¶</a></dt>
+<dd><p>Prediction Studio prediction name; <code class="docutils literal notranslate"><span class="pre">None</span></code> derives the standard
+<code class="docutils literal notranslate"><span class="pre">Predict&lt;Direction&gt;&lt;Name&gt;Propensity</span></code>.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.Channel.nba_arm">
+<span class="sig-name descname"><span class="pre">nba_arm</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">True</span></span><a class="headerlink" href="#pdstools.sample_data.schema.Channel.nba_arm" title="Link to this definition">¶</a></dt>
+<dd><p>Whether the prediction reports an NBA arm next to Test and Control.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.Channel.interaction_share">
+<span class="sig-name descname"><span class="pre">interaction_share</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#pdstools.sample_data.schema.Channel.interaction_share" title="Link to this definition">¶</a></dt>
+<dd><p>Fixed share of sampled Interaction History decisions; <code class="docutils literal notranslate"><span class="pre">None</span></code> shares
+what the fixed channels leave by volume.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.Channel.second_offer_probability">
+<span class="sig-name descname"><span class="pre">second_offer_probability</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.0</span></span><a class="headerlink" href="#pdstools.sample_data.schema.Channel.second_offer_probability" title="Link to this definition">¶</a></dt>
+<dd><p>Probability that a decision shows a second action.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.Channel.affinity_sigma">
+<span class="sig-name descname"><span class="pre">affinity_sigma</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.6</span></span><a class="headerlink" href="#pdstools.sample_data.schema.Channel.affinity_sigma" title="Link to this definition">¶</a></dt>
+<dd><p>Spread of a subject’s affinity for an action, on the log scale.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.Channel.open_event">
+<span class="sig-name descname"><span class="pre">open_event</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></span><a class="headerlink" href="#pdstools.sample_data.schema.Channel.open_event" title="Link to this definition">¶</a></dt>
+<dd><p>Whether an exposure is opened before it can be accepted.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.Channel.response_delay_minutes">
+<span class="sig-name descname"><span class="pre">response_delay_minutes</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.7</span></span><a class="headerlink" href="#pdstools.sample_data.schema.Channel.response_delay_minutes" title="Link to this definition">¶</a></dt>
+<dd><p>Mean delay between an exposure and its positive response.</p>
+</dd></dl>
+
 </dd></dl>
 
 <dl class="py class">
@@ -599,7 +692,7 @@
 <dl class="py attribute">
 <dt class="sig sig-object py" id="pdstools.sample_data.schema.ActionChannel.challenger_configuration">
 <span class="sig-name descname"><span class="pre">challenger_configuration</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#pdstools.sample_data.schema.ActionChannel.challenger_configuration" title="Link to this definition">¶</a></dt>
-<dd><p>Optional Mobile challenger.</p>
+<dd><p>Optional challenger, shared by every action of the channel.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -938,6 +1031,26 @@
 <dd><p>Report sections or demonstrations exercised.</p>
 </dd></dl>
 
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.Configuration.performance_plateau">
+<span class="sig-name descname"><span class="pre">performance_plateau</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">62.0</span></span><a class="headerlink" href="#pdstools.sample_data.schema.Configuration.performance_plateau" title="Link to this definition">¶</a></dt>
+<dd><p>Mean AUC at which mature models of this configuration settle.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.Configuration.multi_channel">
+<span class="sig-name descname"><span class="pre">multi_channel</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></span><a class="headerlink" href="#pdstools.sample_data.schema.Configuration.multi_channel" title="Link to this definition">¶</a></dt>
+<dd><p>Whether this configuration has one model per action and channel,
+without a treatment, next to the channel’s own configuration.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.Configuration.exclusive_to">
+<span class="sig-name descname"><span class="pre">exclusive_to</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#pdstools.sample_data.schema.Direction" title="pdstools.sample_data.schema.Direction"><span class="pre">Direction</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#pdstools.sample_data.schema.Configuration.exclusive_to" title="Link to this definition">¶</a></dt>
+<dd><p>Channel, direction, issue and group whose actions must route to
+this configuration and no other; <code class="docutils literal notranslate"><span class="pre">None</span></code> for a general configuration.</p>
+</dd></dl>
+
 </dd></dl>
 
 <dl class="py class">
@@ -994,10 +1107,110 @@
 
 </dd></dl>
 
+<dl class="py data">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.CaseKind">
+<span class="sig-name descname"><span class="pre">CaseKind</span></span><a class="headerlink" href="#pdstools.sample_data.schema.CaseKind" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.ModelCase">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">ModelCase</span></span><a class="headerlink" href="#pdstools.sample_data.schema.ModelCase" title="Link to this definition">¶</a></dt>
+<dd><p>Plant a standing defect on the models of one action in one channel.</p>
+<p><code class="docutils literal notranslate"><span class="pre">stuck</span></code>, <code class="docutils literal notranslate"><span class="pre">weak</span></code> and <code class="docutils literal notranslate"><span class="pre">overfit</span></code> fix the model performance at chance,
+just above chance or implausibly high. <code class="docutils literal notranslate"><span class="pre">hidden_name</span></code>, <code class="docutils literal notranslate"><span class="pre">hidden_group</span></code>
+and <code class="docutils literal notranslate"><span class="pre">empty_group</span></code> are export-only naming defects. <code class="docutils literal notranslate"><span class="pre">showcase</span></code> marks
+the healthy model used by the default Model Report.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.ModelCase.kind">
+<span class="sig-name descname"><span class="pre">kind</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#pdstools.sample_data.schema.CaseKind" title="pdstools.sample_data.schema.CaseKind"><span class="pre">CaseKind</span></a></span><a class="headerlink" href="#pdstools.sample_data.schema.ModelCase.kind" title="Link to this definition">¶</a></dt>
+<dd><p>Defect to plant.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.ModelCase.action_id">
+<span class="sig-name descname"><span class="pre">action_id</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><a class="headerlink" href="#pdstools.sample_data.schema.ModelCase.action_id" title="Link to this definition">¶</a></dt>
+<dd><p>Action whose models are affected.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.ModelCase.channel">
+<span class="sig-name descname"><span class="pre">channel</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><a class="headerlink" href="#pdstools.sample_data.schema.ModelCase.channel" title="Link to this definition">¶</a></dt>
+<dd><p>Channel name.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.ModelCase.direction">
+<span class="sig-name descname"><span class="pre">direction</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#pdstools.sample_data.schema.Direction" title="pdstools.sample_data.schema.Direction"><span class="pre">Direction</span></a></span><a class="headerlink" href="#pdstools.sample_data.schema.ModelCase.direction" title="Link to this definition">¶</a></dt>
+<dd><p>Interaction direction.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.ModelCase.treatment_ids">
+<span class="sig-name descname"><span class="pre">treatment_ids</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#pdstools.sample_data.schema.ModelCase.treatment_ids" title="Link to this definition">¶</a></dt>
+<dd><p>Treatments whose models are affected; <code class="docutils literal notranslate"><span class="pre">None</span></code> means every model of
+the action in the channel, including multi-channel models.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.ModelCase.configuration">
+<span class="sig-name descname"><span class="pre">configuration</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#pdstools.sample_data.schema.ModelCase.configuration" title="Link to this definition">¶</a></dt>
+<dd><p>Restrict the case to one configuration; <code class="docutils literal notranslate"><span class="pre">None</span></code> means all.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.ModelCase.applies_to">
+<span class="sig-name descname"><span class="pre">applies_to</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">context</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#pdstools.sample_data.schema.ModelContext" title="pdstools.sample_data.schema.ModelContext"><span class="pre">ModelContext</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="headerlink" href="#pdstools.sample_data.schema.ModelCase.applies_to" title="Link to this definition">¶</a></dt>
+<dd><p>Return whether a model context is one this case plants its defect on.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>context</strong> (<a class="reference internal" href="#pdstools.sample_data.schema.ModelContext" title="pdstools.sample_data.schema.ModelContext"><em>ModelContext</em></a>)</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)">bool</a></p>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.SeededCases">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">SeededCases</span></span><a class="headerlink" href="#pdstools.sample_data.schema.SeededCases" title="Link to this definition">¶</a></dt>
+<dd><p>Draw mature models per seed for the model quality defects.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.SeededCases.stuck">
+<span class="sig-name descname"><span class="pre">stuck</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><a class="headerlink" href="#pdstools.sample_data.schema.SeededCases.stuck" title="Link to this definition">¶</a></dt>
+<dd><p>Number of models without active predictors at chance performance.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.SeededCases.weak">
+<span class="sig-name descname"><span class="pre">weak</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><a class="headerlink" href="#pdstools.sample_data.schema.SeededCases.weak" title="Link to this definition">¶</a></dt>
+<dd><p>Number of models just above chance.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.SeededCases.overfit">
+<span class="sig-name descname"><span class="pre">overfit</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><a class="headerlink" href="#pdstools.sample_data.schema.SeededCases.overfit" title="Link to this definition">¶</a></dt>
+<dd><p>Number of low-volume models with an implausibly high performance.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.SeededCases.channels">
+<span class="sig-name descname"><span class="pre">channels</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#pdstools.sample_data.schema.SeededCases.channels" title="Link to this definition">¶</a></dt>
+<dd><p>Names of the channels whose mature models are eligible.</p>
+</dd></dl>
+
+</dd></dl>
+
 <dl class="py class">
 <dt class="sig sig-object py" id="pdstools.sample_data.schema.Story">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">Story</span></span><a class="headerlink" href="#pdstools.sample_data.schema.Story" title="Link to this definition">¶</a></dt>
 <dd><p>Define one timed effect on the canonical opportunity stream.</p>
+<p>A channel story changes the response probability (with the lift and
+performance dip of a feed-quality problem), withholds negative feedback,
+or changes the volume. With <code class="docutils literal notranslate"><span class="pre">action_id</span></code> it changes the volume and the
+response probability of that one action instead.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="pdstools.sample_data.schema.Story.name">
 <span class="sig-name descname"><span class="pre">name</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><a class="headerlink" href="#pdstools.sample_data.schema.Story.name" title="Link to this definition">¶</a></dt>
@@ -1056,6 +1269,38 @@
 <dt class="sig sig-object py" id="pdstools.sample_data.schema.Story.serves">
 <span class="sig-name descname"><span class="pre">serves</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#pdstools.sample_data.schema.Story.serves" title="Link to this definition">¶</a></dt>
 <dd><p>Report sections or demonstrations exercised.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.Story.direction">
+<span class="sig-name descname"><span class="pre">direction</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#pdstools.sample_data.schema.Direction" title="pdstools.sample_data.schema.Direction"><span class="pre">Direction</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#pdstools.sample_data.schema.Story.direction" title="Link to this definition">¶</a></dt>
+<dd><p>Direction of the affected channel; <code class="docutils literal notranslate"><span class="pre">None</span></code> affects the channel name
+in every direction it exists.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.Story.volume_multiplier">
+<span class="sig-name descname"><span class="pre">volume_multiplier</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1.0</span></span><a class="headerlink" href="#pdstools.sample_data.schema.Story.volume_multiplier" title="Link to this definition">¶</a></dt>
+<dd><p>an outage
+below one, a surge above. It returns to one over the recovery.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Multiplier on the opportunity volume during the event</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.Story.action_id">
+<span class="sig-name descname"><span class="pre">action_id</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#pdstools.sample_data.schema.Story.action_id" title="Link to this definition">¶</a></dt>
+<dd><p>its volume and
+response probability change while every other action stays as it is.
+<code class="docutils literal notranslate"><span class="pre">None</span></code> affects the whole channel.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Restrict the story to one action in the channel</p>
+</dd>
+</dl>
 </dd></dl>
 
 </dd></dl>
@@ -1140,6 +1385,19 @@
 <li><a class="reference internal" href="#pdstools.sample_data.schema.Channel.window_responses"><code class="docutils literal notranslate"><span class="pre">window_responses</span></code></a></li>
 <li><a class="reference internal" href="#pdstools.sample_data.schema.Channel.rationale"><code class="docutils literal notranslate"><span class="pre">rationale</span></code></a></li>
 <li><a class="reference internal" href="#pdstools.sample_data.schema.Channel.serves"><code class="docutils literal notranslate"><span class="pre">serves</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.Channel.target_lift"><code class="docutils literal notranslate"><span class="pre">target_lift</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.Channel.stable_auc"><code class="docutils literal notranslate"><span class="pre">stable_auc</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.Channel.weekend_rate_multiplier"><code class="docutils literal notranslate"><span class="pre">weekend_rate_multiplier</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.Channel.initial_probability"><code class="docutils literal notranslate"><span class="pre">initial_probability</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.Channel.low_signal_issues"><code class="docutils literal notranslate"><span class="pre">low_signal_issues</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.Channel.prehistory_days"><code class="docutils literal notranslate"><span class="pre">prehistory_days</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.Channel.prediction"><code class="docutils literal notranslate"><span class="pre">prediction</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.Channel.nba_arm"><code class="docutils literal notranslate"><span class="pre">nba_arm</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.Channel.interaction_share"><code class="docutils literal notranslate"><span class="pre">interaction_share</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.Channel.second_offer_probability"><code class="docutils literal notranslate"><span class="pre">second_offer_probability</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.Channel.affinity_sigma"><code class="docutils literal notranslate"><span class="pre">affinity_sigma</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.Channel.open_event"><code class="docutils literal notranslate"><span class="pre">open_event</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.Channel.response_delay_minutes"><code class="docutils literal notranslate"><span class="pre">response_delay_minutes</span></code></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#pdstools.sample_data.schema.ActionChannel"><code class="docutils literal notranslate"><span class="pre">ActionChannel</span></code></a><ul>
@@ -1215,6 +1473,9 @@
 <li><a class="reference internal" href="#pdstools.sample_data.schema.Configuration.role"><code class="docutils literal notranslate"><span class="pre">role</span></code></a></li>
 <li><a class="reference internal" href="#pdstools.sample_data.schema.Configuration.rationale"><code class="docutils literal notranslate"><span class="pre">rationale</span></code></a></li>
 <li><a class="reference internal" href="#pdstools.sample_data.schema.Configuration.serves"><code class="docutils literal notranslate"><span class="pre">serves</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.Configuration.performance_plateau"><code class="docutils literal notranslate"><span class="pre">performance_plateau</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.Configuration.multi_channel"><code class="docutils literal notranslate"><span class="pre">multi_channel</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.Configuration.exclusive_to"><code class="docutils literal notranslate"><span class="pre">exclusive_to</span></code></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#pdstools.sample_data.schema.ModelContext"><code class="docutils literal notranslate"><span class="pre">ModelContext</span></code></a><ul>
@@ -1228,6 +1489,24 @@
 <li><a class="reference internal" href="#pdstools.sample_data.schema.ModelContext.prehistory"><code class="docutils literal notranslate"><span class="pre">prehistory</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.CaseKind"><code class="docutils literal notranslate"><span class="pre">CaseKind</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.ModelCase"><code class="docutils literal notranslate"><span class="pre">ModelCase</span></code></a><ul>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.ModelCase.kind"><code class="docutils literal notranslate"><span class="pre">kind</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.ModelCase.action_id"><code class="docutils literal notranslate"><span class="pre">action_id</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.ModelCase.channel"><code class="docutils literal notranslate"><span class="pre">channel</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.ModelCase.direction"><code class="docutils literal notranslate"><span class="pre">direction</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.ModelCase.treatment_ids"><code class="docutils literal notranslate"><span class="pre">treatment_ids</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.ModelCase.configuration"><code class="docutils literal notranslate"><span class="pre">configuration</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.ModelCase.applies_to"><code class="docutils literal notranslate"><span class="pre">applies_to()</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.SeededCases"><code class="docutils literal notranslate"><span class="pre">SeededCases</span></code></a><ul>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.SeededCases.stuck"><code class="docutils literal notranslate"><span class="pre">stuck</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.SeededCases.weak"><code class="docutils literal notranslate"><span class="pre">weak</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.SeededCases.overfit"><code class="docutils literal notranslate"><span class="pre">overfit</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.SeededCases.channels"><code class="docutils literal notranslate"><span class="pre">channels</span></code></a></li>
+</ul>
+</li>
 <li><a class="reference internal" href="#pdstools.sample_data.schema.Story"><code class="docutils literal notranslate"><span class="pre">Story</span></code></a><ul>
 <li><a class="reference internal" href="#pdstools.sample_data.schema.Story.name"><code class="docutils literal notranslate"><span class="pre">name</span></code></a></li>
 <li><a class="reference internal" href="#pdstools.sample_data.schema.Story.channel"><code class="docutils literal notranslate"><span class="pre">channel</span></code></a></li>
@@ -1239,6 +1518,9 @@
 <li><a class="reference internal" href="#pdstools.sample_data.schema.Story.positive_only"><code class="docutils literal notranslate"><span class="pre">positive_only</span></code></a></li>
 <li><a class="reference internal" href="#pdstools.sample_data.schema.Story.rationale"><code class="docutils literal notranslate"><span class="pre">rationale</span></code></a></li>
 <li><a class="reference internal" href="#pdstools.sample_data.schema.Story.serves"><code class="docutils literal notranslate"><span class="pre">serves</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.Story.direction"><code class="docutils literal notranslate"><span class="pre">direction</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.Story.volume_multiplier"><code class="docutils literal notranslate"><span class="pre">volume_multiplier</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.Story.action_id"><code class="docutils literal notranslate"><span class="pre">action_id</span></code></a></li>
 </ul>
 </li>
 </ul>
