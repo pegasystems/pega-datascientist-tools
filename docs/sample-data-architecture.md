@@ -22,7 +22,7 @@ spec (immutable catalog)  →  world (noise-free truth per channel-day)  →  vi
 _spec, _actions, _treatments,   _world                                   _prediction, _adm, _binning,
 _predictors, _configurations,                                            _ih, _impact, _counts,
 _stories, _calendar, _random                                             _decisions, _explanations,
-                                                                         _distribution, _valuefinder
+                                                                         _distribution, _valuefinder, _actuals
                                                                          → _demo.demo_data()
 ```
 
@@ -108,6 +108,9 @@ world of the same seed.
   (`test_sample_explanations.py`). The aggregates follow the rules of the
   product: values of a symbolic input by frequency, deciles of a numeric
   input with equal starts merged, missing values apart.
+- The outcome counts (`_actuals`) are `_counts.interaction_counts` per outcome:
+  the impression and positive rows carry exactly its counts
+  (`test_sample_actuals.py`).
 - The Value Finder view (`_valuefinder`) has one row per customer of the
   Interaction History and stage reached; its `Arbitration` row is the first
   offer of the customer's last interaction (`test_sample_valuefinder.py`).
