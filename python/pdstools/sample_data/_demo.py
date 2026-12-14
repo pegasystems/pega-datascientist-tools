@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from ._decisions import DEFAULT_DECISIONS
+from ._explanations import DEFAULT_EXPLAINED
 from ._spec import DEFAULT_SPEC, SampleSpec
 from ._world import DEFAULT_DAYS, DEFAULT_SEED, EndDate, SampleWorld, sample_world
 
@@ -19,6 +20,7 @@ if TYPE_CHECKING:
 
     from ..adm.ADMDatamart import ADMDatamart
     from ..decision_analyzer.DecisionAnalyzer import DecisionAnalyzer
+    from ..explanations.Explanations import Explanations
     from ..ih.IH import IH
     from ..prediction.Prediction import Prediction
 
@@ -144,6 +146,48 @@ class DemoData:
         return DecisionAnalyzer(decision_funnel(self.world, self.interactions, self.decisions))
 
     @cached_property
+    def explanations(self) -> Explanations:
+        """Explanations of the first Gradient Boost configuration that scores offers.
+
+        See :meth:`explanations_of` for another configuration or sample size.
+        """
+        return self.explanations_of()
+
+    def explanations_of(self, configuration: str | None = None, explained: int = DEFAULT_EXPLAINED) -> Explanations:
+        """Explanations of offers that one Gradient Boost configuration scored.
+
+        The offers are a part of those in :attr:`ih`; the contexts are models
+        of the configuration in :attr:`datamart`, and a predictor contributes
+        in proportion to its feature importance in the predictor binning of
+        the same model.
+
+        Parameters
+        ----------
+        configuration : str, optional
+            Gradient Boost configuration to explain. Defaults to the first
+            one of the specification that scores offers.
+        explained : int, default 2000
+            Number of scored offers to explain, evenly spread over the window.
+        """
+        from ._explanations import explanations
+
+        if self.world is None:
+            raise ValueError("Only generated demo data has an explanations view.")
+        return explanations(self.world, self.interactions, configuration, explained)
+
+    def explanation_rows(self, configuration: str | None = None, explained: int = DEFAULT_EXPLAINED) -> pl.LazyFrame:
+        """Predictor contributions (SHAP values) behind :meth:`explanations_of`.
+
+        One row per explained offer and model input, before aggregation:
+        the value seen, its contribution and the propensity of the offer.
+        """
+        from ._explanations import explanation_rows
+
+        if self.world is None:
+            raise ValueError("Only generated demo data has an explanations view.")
+        return explanation_rows(self.world, self.interactions, configuration, explained)
+
+    @cached_property
     def interaction_counts(self) -> pl.LazyFrame:
         """Daily impressions and positive responses per treatment.
 
@@ -193,6 +237,55 @@ class DemoData:
             for m in adm_models(self.world.spec)
         ]
         return pl.DataFrame(rows, schema=_MODEL_COLUMNS, orient="row")
+
+    def write_parquet(self, path: str | os.PathLike = ".", *, explained: int = DEFAULT_EXPLAINED) -> dict[str, Path]:
+        """Write the decision funnel and the explanations as Parquet files.
+
+        These two views have no Pega dataset export; :meth:`write_ds_export`
+        writes the other views. The files can be read back with
+        :meth:`pdstools.DecisionAnalyzer.from_decision_analyzer` and, per
+        configuration folder, :meth:`pdstools.explanations.Explanations.from_aggregates`.
+
+        Parameters
+        ----------
+        path : str or os.PathLike, default "."
+            Existing or new directory to write into.
+        explained : int, keyword-only, default 2000
+            Number of scored offers to explain per Gradient Boost configuration.
+
+        Returns
+        -------
+        dict[str, Path]
+            Written file per view: ``decision_analyzer`` and, for every
+            Gradient Boost configuration that scores offers,
+            ``explanations/<configuration>/contributions``, ``.../overall``
+            and ``.../contextual``.
+        """
+        if self.world is None:
+            raise ValueError("Only generated demo data can be written as Parquet files.")
+
+        from ._decisions import decision_funnel
+        from ._explanations import explanation_aggregates, explanation_rows, gradient_boost_configurations
+
+        folder = Path(path)
+        folder.mkdir(parents=True, exist_ok=True)
+        files = {"decision_analyzer": folder / "decision_analyzer.parquet"}
+        decision_funnel(self.world, self.interactions, self.decisions).collect().write_parquet(
+            files["decision_analyzer"]
+        )
+        for configuration in gradient_boost_configurations(self.world.spec):
+            target = folder / "explanations" / configuration
+            target.mkdir(parents=True, exist_ok=True)
+            rows = explanation_rows(self.world, self.interactions, configuration, explained).collect()
+            overall, contextual = explanation_aggregates(rows.lazy())
+            for view, name, frame in (
+                ("contributions", "CONTRIBUTIONS.parquet", rows),
+                ("overall", "OVERVIEW.parquet", overall.collect()),
+                ("contextual", "BY_CONTEXT.parquet", contextual.collect()),
+            ):
+                files[f"explanations/{configuration}/{view}"] = target / name
+                frame.write_parquet(target / name)
+        return files
 
     def write_ds_export(
         self,
