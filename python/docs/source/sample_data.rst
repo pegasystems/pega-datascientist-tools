@@ -174,6 +174,23 @@ specification.
     demo.models
     demo.datamart.model_data
 
+A worked example is :func:`pdstools.sample_data.uplus_bank_spec`: the channels,
+issues, groups, actions and treatments of U+ Bank, the sample application of
+Pega Customer Decision Hub, with one Gradient Boost configuration per channel
+and two planted stories (a week of outage on the Push channel and one Web
+action that is shown less in the last four weeks). The names come from a
+catalog file in ``data/sample_catalogs`` of the repository, which is read
+from a source checkout and downloaded otherwise; every number is synthetic.
+
+.. code-block:: python
+
+    from pdstools import demo_data
+    from pdstools.sample_data import uplus_bank_spec
+
+    demo = demo_data(spec=uplus_bank_spec())
+    demo.datamart, demo.prediction, demo.ih
+    demo.decision_analyzer, demo.explanations
+
 Every field of the specification defaults to the built-in catalog, so pass all
 of them with your own. Construction validates the references between the
 records; a membership's baseline is the channel baseline times the action's
