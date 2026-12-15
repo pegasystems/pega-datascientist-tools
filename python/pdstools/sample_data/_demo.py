@@ -8,6 +8,7 @@ from functools import cache, cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
+from ._spec import DEFAULT_SPEC, SampleSpec
 from ._world import DEFAULT_DAYS, DEFAULT_SEED, EndDate, SampleWorld, sample_world
 
 if TYPE_CHECKING:
@@ -32,6 +33,20 @@ _SNAPSHOT_END = date(2026, 11, 15)
 _SNAPSHOT_NAMES = {
     view: f"{prefix}_{_SNAPSHOT_END:%Y%m%d}T235959_GMT_{_SNAPSHOT_SUFFIX}.zip" for view, prefix in _EXPORT_NAMES.items()
 }
+_MODEL_COLUMNS = (
+    "ModelID",
+    "Configuration",
+    "ModelTechnique",
+    "ActionID",
+    "Issue",
+    "Group",
+    "Name",
+    "Channel",
+    "Direction",
+    "TreatmentID",
+    "Treatment",
+    "Case",
+)
 _REPO_DATA_DIR = Path(__file__).parents[3] / "data"
 _RAW_GITHUB_DATA_URL = "https://raw.githubusercontent.com/pegasystems/pega-datascientist-tools/master/data"
 
@@ -106,6 +121,57 @@ class DemoData:
         ih = IH(interaction_history(self.world, self.interactions))
         ih.outcome_labels_used = outcome_labels(self.world)
         return ih
+
+    @cached_property
+    def interaction_counts(self) -> pl.LazyFrame:
+        """Daily impressions and positive responses per treatment.
+
+        The aggregate counterpart of :attr:`ih`: drawn from the world at its
+        full channel volumes instead of from sampled decisions, with one row
+        per treatment and day, keyed by the action and treatment identifiers
+        of the specification.
+        """
+        from ._counts import interaction_counts
+
+        if self.world is None:
+            raise ValueError("Only generated demo data has aggregate interaction counts.")
+        return interaction_counts(self.world)
+
+    @cached_property
+    def models(self) -> pl.DataFrame:
+        """The models of the world, keyed by the identifiers of the specification.
+
+        One row per action-level model: its ``ModelID`` in the datamart
+        view, the configuration, the action and treatment identifiers as
+        the specification gave them, and ``Case``, the defect planted on the
+        model by the specification's cases (``None`` for a healthy model).
+        """
+        import polars as pl
+
+        from ._adm import _showcase_models, adm_models, seeded_cases
+
+        if self.world is None:
+            raise ValueError("Only generated demo data knows the models of its specification.")
+        cases = seeded_cases(self.world)
+        showcase = {m.model_id for m in _showcase_models(self.world.spec)}
+        rows = [
+            (
+                m.model_id,
+                m.context.configuration,
+                m.technique,
+                m.context.action_id,
+                m.issue,
+                m.group,
+                m.name,
+                m.context.channel,
+                m.context.direction,
+                m.context.treatment_id,
+                m.treatment,
+                cases.get(m.model_id) or m.naming_case or ("showcase" if m.model_id in showcase else None),
+            )
+            for m in adm_models(self.world.spec)
+        ]
+        return pl.DataFrame(rows, schema=_MODEL_COLUMNS, orient="row")
 
     def write_ds_export(
         self,
@@ -209,6 +275,7 @@ def demo_data(
     scale: float = 1.0,
     interactions: int = DEFAULT_INTERACTIONS,
     source: Literal["generated", "snapshot"] = "generated",
+    spec: SampleSpec = DEFAULT_SPEC,
 ) -> DemoData:
     """Synthetic CDH demo data: datamart, prediction and Interaction History.
 
@@ -239,6 +306,12 @@ def demo_data(
         Generate data on demand, or load the fixed versioned snapshot. Snapshot
         mode uses 182 days ending 2026-11-15, seed 42, scale 1 and 100000
         interactions; custom generation options are not supported.
+    spec : SampleSpec, default DEFAULT_SPEC
+        Catalog the world is generated for: channels, model configurations,
+        actions, treatments, predictors, timed stories and planted cases.
+        The default is the built-in retail-banking catalog. Build your own
+        from the records in :mod:`pdstools.sample_data`; ``stories=()`` and
+        ``cases=()`` give a control world in which nothing is planted.
 
     Returns
     -------
@@ -254,6 +327,14 @@ def demo_data(
     >>> demo.prediction.plot.performance_trend()
     >>> app_demo = demo_data(source="snapshot")
     >>> app_demo.datamart.plot.bubble_chart()
+
+    The same views of another catalog, here the built-in one without its
+    timed stories:
+
+    >>> from dataclasses import replace
+    >>> from pdstools.sample_data import DEFAULT_SPEC
+    >>> quiet = demo_data(spec=replace(DEFAULT_SPEC, stories=()))
+    >>> quiet.models.head()
     """
     if source not in ("generated", "snapshot"):
         raise ValueError("source must be either 'generated' or 'snapshot'.")
@@ -264,6 +345,7 @@ def demo_data(
             or end is not None
             or scale != 1.0
             or interactions != DEFAULT_INTERACTIONS
+            or spec != DEFAULT_SPEC
         ):
             raise ValueError(
                 "The stored demo snapshot has fixed settings: 182 days, seed 42, "
@@ -271,7 +353,7 @@ def demo_data(
             )
         return _cached_snapshot_demo()
 
-    world = sample_world(seed=seed, days=days, end=end, scale=scale)
+    world = sample_world(seed=seed, days=days, end=end, scale=scale, spec=spec)
     if seed is None:
         return DemoData(world, int(interactions))
     return _cached_demo(world, int(interactions))

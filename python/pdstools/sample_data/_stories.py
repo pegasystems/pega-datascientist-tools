@@ -1,6 +1,6 @@
 """Canonical timed stories shared by all future sample views."""
 
-from .schema import Story
+from .schema import ModelCase, SeededCases, Story
 
 STORIES = (
     Story(
@@ -52,3 +52,48 @@ STORIES = (
         serves=("success_rate_anomalies", "specialized_models"),
     ),
 )
+
+CASES = (
+    ModelCase(
+        kind="hidden_name",
+        action_id="Sales/CreditCards/CashbackCard",
+        channel="Web",
+        direction="Inbound",
+        treatment_ids=(
+            "Sales/CreditCards/CashbackCard/Web/Inline",
+            "Sales/CreditCards/CashbackCard/Web/Compact",
+        ),
+    ),
+    ModelCase(kind="hidden_group", action_id="Sales/CreditCards/TravelCard", channel="Mobile", direction="Inbound"),
+    ModelCase(
+        kind="empty_group",
+        action_id="Risk/FraudAwareness/SecureBankingTips",
+        channel="Web",
+        direction="Inbound",
+        treatment_ids=("Risk/FraudAwareness/SecureBankingTips/Web/Hero",),
+    ),
+    ModelCase(
+        kind="empty_group",
+        action_id="Risk/FraudAwareness/TransactionAlertGuide",
+        channel="Web",
+        direction="Inbound",
+        treatment_ids=("Risk/FraudAwareness/TransactionAlertGuide/Web/Hero",),
+    ),
+    ModelCase(
+        kind="empty_group",
+        action_id="Service/Digital/BiometricLoginGuide",
+        channel="Email",
+        direction="Outbound",
+        treatment_ids=("Service/Digital/BiometricLoginGuide/Email/Short",),
+    ),
+    ModelCase(
+        kind="showcase",
+        action_id="Sales/Savings/SavingsReview",
+        channel="Mobile",
+        direction="Inbound",
+        treatment_ids=("Sales/Savings/SavingsReview/Mobile/Card",),
+        configuration="Mobile_Click_Through_Rate",
+    ),
+    SeededCases(stuck=12, weak=12, overfit=4, channels=("Web", "Email")),
+)
+"""Standing defects on models: naming, quality and the default Model Report example."""

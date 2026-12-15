@@ -40,18 +40,21 @@ Non-HTML targets such as `make clean` do not render reports.
 The docs are published to GitHub Pages under per-version subdirectories:
 
 ```text
+https://<owner>.github.io/<repo>/latest/   ← full copy of the preferred release
 https://<owner>.github.io/<repo>/dev/      ← built from master
 https://<owner>.github.io/<repo>/5.1.0/    ← built from tag V5.1.0
 https://<owner>.github.io/<repo>/5.0.0/    ← built from tag V5.0.0
 ```
 
-The root URL redirects to the latest version that has made it to PyPI, not to
-`dev/`. That keeps the default landing page on the most recent released docs
-while still publishing unreleased `master` docs under `dev/`.
+The root URL redirects to `/latest/`, which serves a full copy of the latest
+version that has made it to PyPI (not `dev/`). Because `/latest/` is a complete
+copy rather than a redirect, browsing within `/latest/` keeps all page URLs
+under `/latest/...` so shared links stay current across future releases.
+Numbered release directories (`5.1.0/`, `5.0.0/`, etc.) and `dev/` remain
+published and selectable via the sidebar version switcher.
 
-The deploy step also publishes a stable `/latest/` alias for that preferred
-release. Use `/latest/...` in README text, issue templates, and other durable
-links when you want a direct page URL without embedding a concrete version.
+Use `/latest/...` in README text, issue templates, and other durable links when
+you want a direct page URL without embedding a concrete version.
 
 The deploy workflow (`.github/workflows/Docs deploy.yml`) publishes to a
 `gh-pages` branch using `peaceiris/actions-gh-pages`. It runs on:
@@ -64,15 +67,18 @@ The deploy workflow (`.github/workflows/Docs deploy.yml`) publishes to a
 
 After each deploy, `python/docs/versioned_docs.py` regenerates:
 
-- `versions.json`, consumed by the sidebar switcher
-- the root `index.html` redirect, pointed at the latest PyPI-published release
-- `/latest/` page aliases plus root-level legacy page redirects for the
-  preferred release
+- `versions.json`, consumed by the sidebar switcher (routing the preferred
+  release to `/latest/`)
+- the root `index.html` redirect, pointed at `/latest/` (falling back to `dev/`
+  only when no preferred release exists)
+- a full copy of the preferred release under `/latest/`, plus root-level legacy
+  page redirects pointing to `/latest/...`
 
 The sidebar switcher is intentionally narrower than the published `gh-pages`
 tree: it shows `dev`, stable releases, and at most the newest prerelease for
 each unreleased base version. Helper roots such as `/articles/`, `/autoapi/`,
-and `/latest/` remain published redirects, but are excluded from the selector.
+and `/latest/` are excluded as separate selector entries (the preferred release
+entry routes to `/latest/`).
 
 `Python release.yml` triggers a second docs deploy after PyPI publish completes,
 so the redirect flips to the newly-released version only once PyPI has the
@@ -114,7 +120,7 @@ cp -r python/docs/build/html/. /tmp-or-anywhere/site/dev/
 cat > /tmp-or-anywhere/site/versions.json <<'JSON'
 [
   {"version": "dev", "url": "/dev/", "preferred": false},
-  {"version": "5.1.0", "url": "/5.1.0/", "preferred": true}
+  {"version": "5.1.0", "url": "/latest/", "preferred": true}
 ]
 JSON
 python -m http.server -d /tmp-or-anywhere/site
