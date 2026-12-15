@@ -18,9 +18,7 @@
    "source": [
     "> **📦 Optional dependencies**\n",
     ">\n",
-    "> This article uses features from the pdstools `adm` extra. Install with your favorite package manager, e.g. `uv pip install \"pdstools[adm]\"`.\n",
-    ">\n",
-    "> Generating the reports at the end also needs the `healthcheck` extra, plus [Quarto](https://quarto.org/) and [Pandoc](https://pandoc.org/)."
+    "> This article uses features from the pdstools `adm` extra. Install with your favorite package manager, e.g. `uv pip install \"pdstools[adm]\"`.\n"
    ]
   },
   {
@@ -36,7 +34,7 @@
    "metadata": {},
    "source": [
     "### Reading the data\n",
-    "Use `ADMDatamart.from_ds_export(base_path=\"...\")` to import the latest snapshots from a directory. By default, this example generates data from the shared synthetic demo world; set `ADM_DATA_PATH` to your export directory to use your own data:"
+    "Reading the data is quite simple. All you need to do is to give a directory location to the ADMSnapshot class and it will automatically detect the latest files and import them. There is also a default function to import the CDH Sample data directly from the internet, as you can see below:"
    ]
   },
   {
@@ -65,16 +63,10 @@
    "metadata": {},
    "outputs": [],
    "source": [
-    "import os\n",
-    "from pdstools import ADMDatamart, demo_data\n",
+    "from pdstools import ADMDatamart, datasets\n",
     "import polars as pl\n",
     "\n",
-    "adm_data_path = os.environ.get(\"ADM_DATA_PATH\")\n",
-    "dm = (\n",
-    "    ADMDatamart.from_ds_export(base_path=adm_data_path)\n",
-    "    if adm_data_path\n",
-    "    else demo_data(source=\"generated\").datamart\n",
-    ")\n"
+    "CDHSample = datasets.cdh_sample()\n"
    ]
   },
   {
@@ -91,7 +83,7 @@
    "metadata": {},
    "outputs": [],
    "source": [
-    "fig = dm.plot.bubble_chart()\n",
+    "fig = CDHSample.plot.bubble_chart()\n",
     "fig.show()"
    ]
   },
@@ -101,7 +93,7 @@
    "source": [
     "Looks like a healthy bubble plot, but sometimes it is useful to consider only certain models in the analysis. Note that the bubble chart automatically considers only the last snapshot by default, though this is a parameter. \n",
     "\n",
-    "To reduce the information, let's only consider models with more than 500 responses within the Loans group. "
+    "To reduce the information, let's only consider models with more than 500 responses within the CreditCards group. "
    ]
   },
   {
@@ -110,8 +102,8 @@
    "metadata": {},
    "outputs": [],
    "source": [
-    "query = (pl.col(\"ResponseCount\") > 500) & (pl.col(\"Group\") == \"Loans\")\n",
-    "fig = dm.plot.bubble_chart(query=query)\n",
+    "query = (pl.col(\"ResponseCount\") > 500) & (pl.col(\"Group\") == \"CreditCards\")\n",
+    "fig = CDHSample.plot.bubble_chart(query=query)\n",
     "fig.show()"
    ]
   },
@@ -131,7 +123,7 @@
    "outputs": [],
    "source": [
     "top30ids = (\n",
-    "    dm.aggregates.last()\n",
+    "    CDHSample.aggregates.last()\n",
     "    .sort(\"Performance\", descending=True)\n",
     "    .select(\"ModelID\")\n",
     "    .head(30)\n",
@@ -140,7 +132,7 @@
     "    .to_list()\n",
     ")\n",
     "\n",
-    "fig = dm.plot.bubble_chart(query={\"ModelID\": top30ids})\n",
+    "fig = CDHSample.plot.bubble_chart(query={\"ModelID\": top30ids})\n",
     "fig.show()"
    ]
   },
@@ -157,7 +149,7 @@
    "metadata": {},
    "outputs": [],
    "source": [
-    "fig = dm.plot.tree_map()\n",
+    "fig = CDHSample.plot.tree_map()\n",
     "fig.show()"
    ]
   },
@@ -174,7 +166,7 @@
    "metadata": {},
    "outputs": [],
    "source": [
-    "fig = dm.plot.tree_map(\"SuccessRate\")\n",
+    "fig = CDHSample.plot.tree_map(\"SuccessRate\")\n",
     "fig.show()"
    ]
   },
@@ -192,7 +184,7 @@
    "metadata": {},
    "outputs": [],
    "source": [
-    "fig = dm.plot.over_time(\n",
+    "fig = CDHSample.plot.over_time(\n",
     "    \"SuccessRate\",\n",
     "    by=\"ModelID\",\n",
     "    query=pl.col(\"Channel\") == \"Web\",\n",
@@ -215,7 +207,7 @@
    "metadata": {},
    "outputs": [],
    "source": [
-    "fig = dm.plot.proposition_success_rates(query=pl.col(\"Channel\") == \"Web\")\n",
+    "fig = CDHSample.plot.proposition_success_rates(query=pl.col(\"Channel\") == \"Web\")\n",
     "fig.show()"
    ]
   },
@@ -232,7 +224,7 @@
    "metadata": {},
    "outputs": [],
    "source": [
-    "fig = dm.plot.success_rate_intervals()\n",
+    "fig = CDHSample.plot.success_rate_intervals()\n",
     "fig.show()"
    ]
   },
@@ -249,7 +241,7 @@
    "metadata": {},
    "outputs": [],
    "source": [
-    "fig = dm.plot.score_distribution(model_id=\"05085857-c52c-5daa-b51b-0af576a038af\")\n",
+    "fig = CDHSample.plot.score_distribution(model_id=\"08ca1302-9fc0-57bf-9031-d4179d400493\")\n",
     "fig.show()"
    ]
   },
@@ -266,9 +258,9 @@
    "metadata": {},
    "outputs": [],
    "source": [
-    "figs = dm.plot.multiple_score_distributions(\n",
-    "    query=(pl.col(\"Name\") == \"FixedRateLoan\")\n",
-    "    & (pl.col(\"Group\") == \"Loans\")\n",
+    "figs = CDHSample.plot.multiple_score_distributions(\n",
+    "    query=(pl.col(\"Name\") == \"HomeOwners\")\n",
+    "    & (pl.col(\"Group\") == \"Bundles\")\n",
     "    & (pl.col(\"Issue\") == \"Sales\")\n",
     "    & (pl.col(\"Channel\") == \"Web\")\n",
     "    & (pl.col(\"Configuration\") == \"OmniAdaptiveModel\"),\n",
@@ -291,14 +283,14 @@
    "metadata": {},
    "outputs": [],
    "source": [
-    "figs = dm.plot.multiple_predictor_binning(\n",
-    "    model_id=\"05085857-c52c-5daa-b51b-0af576a038af\",\n",
+    "figs = CDHSample.plot.multiple_predictor_binning(\n",
+    "    model_id=\"08ca1302-9fc0-57bf-9031-d4179d400493\",\n",
     "    query=(\n",
     "        pl.col(\"PredictorName\").is_in(\n",
     "            [\n",
-    "                \"Customer.HomePageVisitsLast30Days\",\n",
-    "                \"IH.Web.Inbound.Clicked.pxLastOutcomeTime.DaysSince\",\n",
-    "                \"Param.MessageLengthBand\",\n",
+    "                \"Customer.Age\",\n",
+    "                \"Customer.AnnualIncome\",\n",
+    "                \"IH.Email.Outbound.Accepted.pxLastGroupID\",\n",
     "            ]\n",
     "        )\n",
     "    ),\n",
@@ -321,12 +313,12 @@
    "metadata": {},
    "outputs": [],
    "source": [
-    "fig = dm.plot.predictor_performance(\n",
+    "fig = CDHSample.plot.predictor_performance(\n",
     "    query=pl.col(\"PredictorName\").is_in(\n",
     "        [\n",
-    "            \"Customer.HomePageVisitsLast30Days\",\n",
-    "            \"IH.Web.Inbound.Clicked.pxLastOutcomeTime.DaysSince\",\n",
-    "            \"Param.MessageLengthBand\",\n",
+    "            \"Customer.Age\",\n",
+    "            \"Customer.AnnualIncome\",\n",
+    "            \"IH.Email.Outbound.Accepted.pxLastGroupID\",\n",
     "        ]\n",
     "    )\n",
     ")\n",
@@ -346,12 +338,12 @@
    "metadata": {},
    "outputs": [],
    "source": [
-    "fig = dm.plot.predictor_performance_heatmap(\n",
+    "fig = CDHSample.plot.predictor_performance_heatmap(\n",
     "    query=pl.col(\"PredictorName\").is_in(\n",
     "        [\n",
-    "            \"Customer.HomePageVisitsLast30Days\",\n",
-    "            \"IH.Web.Inbound.Clicked.pxLastOutcomeTime.DaysSince\",\n",
-    "            \"Param.MessageLengthBand\",\n",
+    "            \"Customer.Age\",\n",
+    "            \"Customer.AnnualIncome\",\n",
+    "            \"IH.Email.Outbound.Accepted.pxLastGroupID\",\n",
     "        ]\n",
     "    )\n",
     ")\n",
@@ -368,16 +360,19 @@
     "as ADM predictors, you may want to analyse their contribution separately from\n",
     "native customer-profile or interaction-history predictors.\n",
     "\n",
-    "The synthetic demo includes `Customer.ChurnRiskModelScore`, a precomputed\n",
-    "score automatically classified as `External Model` by its `ModelScore`\n",
-    "suffix. It is not included in the restricted Web Loans configuration, and\n",
-    "no external model is downloaded or run.\n",
+    "The [`apply_predictor_categorization`](https://pegasystems.github.io/pega-datascientist-tools/latest/autoapi/pdstools/adm/ADMDatamart/index.html#pdstools.adm.ADMDatamart.ADMDatamart.apply_predictor_categorization) method lets you supply your own mapping so\n",
+    "that downstream plots automatically colour-code predictors by that label.  The\n",
+    "simplest form is a dictionary: keys become category labels and values are\n",
+    "substrings (or regular expressions when `use_regexp=True`) matched against\n",
+    "`PredictorName`.\n",
     "\n",
-    "For other naming conventions, [`apply_predictor_categorization`](https://pegasystems.github.io/pega-datascientist-tools/latest/autoapi/pdstools/adm/ADMDatamart/index.html#pdstools.adm.ADMDatamart.ADMDatamart.apply_predictor_categorization)\n",
-    "accepts a dictionary of category labels and name substrings, or regular\n",
-    "expressions with `use_regexp=True`. The mapping below matches model scores\n",
-    "and two example external-score prefixes without relabeling ordinary customer\n",
-    "scores or interaction-history predictors."
+    "> **Note – simulated data:** The CDH sample dataset does not contain predictors\n",
+    "> with an external-score naming convention, so the example below re-tags the\n",
+    "> `IH` (interaction-history) predictors as *External Model Score* to illustrate\n",
+    "> the workflow.  In a real deployment you would replace `\"IH\"` with whatever\n",
+    "> prefix or pattern your external-score predictors use, for example\n",
+    "> `\"ExtScore_\"` or `\"ModelOutput.\"`, and add as many additional categories as\n",
+    "> needed."
    ]
   },
   {
@@ -386,9 +381,10 @@
    "metadata": {},
    "outputs": [],
    "source": [
-    "dm.apply_predictor_categorization(\n",
-    "    categorization={\"External Model\": [r\"(?i)^Customer\\..*model_?score$\", r\"^(ExtScore_|ModelOutput\\.)\"]},\n",
-    "    use_regexp=True,\n",
+    "# Tag predictors whose names contain \"IH\" as External Model Scores.\n",
+    "# In production, replace \"IH\" with your actual naming pattern, e.g. \"ExtScore_\".\n",
+    "CDHSample.apply_predictor_categorization(\n",
+    "    categorization={\"External Model Score\": [\"IH\"]},\n",
     ")"
    ]
   },
@@ -396,11 +392,12 @@
    "cell_type": "markdown",
    "metadata": {},
    "source": [
-    "#### Naive Bayes: univariate predictor performance\n",
+    "#### Feature importance: external scores vs. native predictors\n",
     "\n",
-    "[`plot.predictor_performance`](https://pegasystems.github.io/pega-datascientist-tools/latest/autoapi/pdstools/adm/Plots/index.html#pdstools.adm.Plots.Plots) shows univariate performance across\n",
-    "the selected Mobile Naive Bayes models. The Health Check eligibility and\n",
-    "response-count filters keep the comparison consistent with the report."
+    "[`plot.predictor_performance`](https://pegasystems.github.io/pega-datascientist-tools/latest/autoapi/pdstools/adm/Plots/index.html#pdstools.adm.Plots.Plots) renders a box-plot of predictor performance across\n",
+    "models and colours each predictor by its `PredictorCategory`, so external model\n",
+    "scores are immediately visually distinguished from native `Customer` or\n",
+    "`Primary` predictors."
    ]
   },
   {
@@ -409,40 +406,8 @@
    "metadata": {},
    "outputs": [],
    "source": [
-    "mobile_nb = (\n",
-    "    (pl.col(\"Configuration\") == \"Mobile_Click_Through_Rate\")\n",
-    "    & (pl.col(\"Channel\") == \"Mobile\")\n",
-    "    & (pl.col(\"ResponseCountBin\") > 200)\n",
-    "    & dm.analysis.health_check_active_filter()\n",
-    ")\n",
-    "nb_fig = dm.plot.predictor_performance(query=mobile_nb, top_n=30)\n",
-    "nb_fig.show()"
-   ]
-  },
-  {
-   "cell_type": "markdown",
-   "metadata": {},
-   "source": [
-    "#### Adaptive Gradient Boosting: feature importance\n",
-    "\n",
-    "AGB does not provide Naive Bayes-style univariate performance. Use\n",
-    "`plot.predictor_importance` to compare the average model importance of the\n",
-    "same external score with other predictors in the Mobile AGB configuration."
-   ]
-  },
-  {
-   "cell_type": "code",
-   "execution_count": null,
-   "metadata": {},
-   "outputs": [],
-   "source": [
-    "mobile_agb = (\n",
-    "    (pl.col(\"Configuration\") == \"Mobile_Click_Through_Rate_GB\")\n",
-    "    & (pl.col(\"Channel\") == \"Mobile\")\n",
-    "    & dm.analysis.health_check_active_filter()\n",
-    ")\n",
-    "agb_fig = dm.plot.predictor_importance(query=mobile_agb, top_n=20)\n",
-    "agb_fig.show()"
+    "fig = CDHSample.plot.predictor_performance(top_n=20)\n",
+    "fig.show()"
    ]
   },
   {
@@ -451,9 +416,10 @@
    "source": [
     "#### Contribution by predictor category\n",
     "\n",
-    "[`plot.predictor_contribution`](https://pegasystems.github.io/pega-datascientist-tools/latest/autoapi/pdstools/adm/Plots/index.html#pdstools.adm.Plots.Plots) compares response-weighted average\n",
-    "univariate performance by category, normalized within each configuration.\n",
-    "Here we limit the plot to Naive Bayes, where univariate performance is available."
+    "[`plot.predictor_contribution`](https://pegasystems.github.io/pega-datascientist-tools/latest/autoapi/pdstools/adm/Plots/index.html#pdstools.adm.Plots.Plots) shows what share of the total predictor\n",
+    "performance each category contributes per ADM configuration.  This lets you answer the question\n",
+    "*\"how much of our model's predictive power comes from external scores versus\n",
+    "our own data?\"*"
    ]
   },
   {
@@ -462,7 +428,7 @@
    "metadata": {},
    "outputs": [],
    "source": [
-    "fig = dm.plot.predictor_contribution(query=pl.col(\"ModelTechnique\") == \"NaiveBayes\")\n",
+    "fig = CDHSample.plot.predictor_contribution()\n",
     "fig.show()"
    ]
   },
@@ -473,106 +439,30 @@
     "#### Interpreting the results\n",
     "\n",
     "**Predictor performance** measures how well a single predictor separates\n",
-    "positives from negatives within a Naive Bayes model (AUC on the 50–100 scale).\n",
-    "A higher value indicates stronger univariate separation, not necessarily a\n",
-    "causal effect or the predictor's independent contribution to the model.\n",
+    "positives from negatives within an individual model (AUC on the 50–100 scale used in Pega).\n",
+    "An external model score with performance ≥ 60 is already a meaningful signal;\n",
+    "above 70 it is a strong one.  Compare it to the native predictors in the same\n",
+    "box-plot: if the external score sits at the top, it is the dominant driver of\n",
+    "propensity for those models.\n",
     "\n",
-    "**AGB importance** compares the model-reported importance of predictors\n",
-    "within the selected models. **Contribution** rescales univariate AUC above\n",
-    "0.5, computes a response-weighted mean for each category, then normalizes\n",
-    "the category means to percentages. Those percentages are descriptive; they\n",
-    "are not an additive or causal share of the model's predictive power.\n",
+    "**Contribution** (the bar chart) normalises performance across all active\n",
+    "predictors within a configuration and expresses each category's share as a\n",
+    "percentage.  A large *External Model Score* bar means those third-party scores\n",
+    "are carrying a disproportionate share of the model's predictive power — which is fine if\n",
+    "the scores are stable and monitored, but worth flagging if data freshness or\n",
+    "availability could be a risk.\n",
     "\n",
     "Typical action items:\n",
     "\n",
-    "* **Strong separation or importance** — check score freshness and fallback\n",
-    "  behavior for missing values.\n",
-    "* **A large relative category bar but modest absolute performance** — compare\n",
-    "  the underlying AUCs before drawing conclusions.\n",
-    "* **A low or missing score** — inspect activation, coverage and data\n",
-    "  availability; a category percentage alone cannot establish whether a model\n",
-    "  uses the score."
-   ]
-  },
-  {
-   "cell_type": "markdown",
-   "metadata": {},
-   "source": [
-    "## Generating reports\n",
-    "\n",
-    "Use these examples to create an ADM Health Check or an individual Naive Bayes Model Report from code. By default, they use the reproducible synthetic sample. Set `ADM_DATA_PATH` and (for Prediction Studio data) `PREDICTION_DATA_PATH` to use your own exports; set `ADM_MODEL_ID` to select the model for the individual report.\n",
-    "\n",
-    "The ADM Health Check Streamlit app wraps these report generators for interactive use. Run `pdstools` and select **Adaptive Model Health Check** to launch it."
-   ]
-  },
-  {
-   "cell_type": "markdown",
-   "metadata": {},
-   "source": [
-    "### ADM Health Check report\n",
-    "\n",
-    "Generate the Health Check, including sample Prediction Studio data unless `PREDICTION_DATA_PATH` is set:"
-   ]
-  },
-  {
-   "cell_type": "markdown",
-   "metadata": {},
-   "source": [
-    "```python\n",
-    "import os\n",
-    "from pdstools import ADMDatamart, Prediction, demo_data\n",
-    "\n",
-    "sample = demo_data(source=\"generated\")\n",
-    "adm_data_path = os.environ.get(\"ADM_DATA_PATH\")\n",
-    "prediction_data_path = os.environ.get(\"PREDICTION_DATA_PATH\")\n",
-    "datamart = (\n",
-    "    ADMDatamart.from_ds_export(base_path=adm_data_path)\n",
-    "    if adm_data_path\n",
-    "    else sample.datamart\n",
-    ")\n",
-    "prediction = (\n",
-    "    Prediction.from_ds_export(predictions_filename=prediction_data_path)\n",
-    "    if prediction_data_path\n",
-    "    else sample.prediction\n",
-    ")\n",
-    "datamart.generate.health_check(\n",
-    "    prediction=prediction,\n",
-    "    output_dir=\"reports\",\n",
-    "    full_embed=False,\n",
-    ")\n",
-    "```"
-   ]
-  },
-  {
-   "cell_type": "markdown",
-   "metadata": {},
-   "source": [
-    "### Naive Bayes Model Report\n",
-    "\n",
-    "Generate a report for the sample Savings Review model for Mobile by default. Set `ADM_MODEL_ID` to choose a model from your own data:"
-   ]
-  },
-  {
-   "cell_type": "markdown",
-   "metadata": {},
-   "source": [
-    "```python\n",
-    "import os\n",
-    "from pdstools import ADMDatamart, demo_data\n",
-    "\n",
-    "adm_data_path = os.environ.get(\"ADM_DATA_PATH\")\n",
-    "datamart = (\n",
-    "    ADMDatamart.from_ds_export(base_path=adm_data_path)\n",
-    "    if adm_data_path\n",
-    "    else demo_data(source=\"generated\").datamart\n",
-    ")\n",
-    "model_id = os.environ.get(\"ADM_MODEL_ID\", \"bd72621c-78af-5a37-997b-0a7f4d214132\")\n",
-    "datamart.generate.model_reports(\n",
-    "    model_id,\n",
-    "    output_dir=\"reports\",\n",
-    "    full_embed=False,\n",
-    ")\n",
-    "```"
+    "* **High contribution, high performance** — the external score is providing\n",
+    "  real value; ensure it is refreshed regularly and has a fallback strategy for\n",
+    "  missing values.\n",
+    "* **High contribution, mediocre performance** — the native predictors are weak;\n",
+    "  consider enriching the customer profile before reducing reliance on external\n",
+    "  scores.\n",
+    "* **Low contribution** — the external score is not being used by the models;\n",
+    "  check whether it is actually active and whether the feature engineering\n",
+    "  (binning, scaling) is appropriate."
    ]
   }
  ],

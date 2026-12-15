@@ -49,9 +49,7 @@
    },
    "outputs": [],
    "source": [
-    "# Optional dependencies: this article does not use pdstools itself. It needs\n",
-    "# plotly, numpy and polars, which the pdstools \"adm\" extra provides, e.g.\n",
-    "# uv pip install \"pdstools[adm]\"\n",
+    "# The plots use plotly, which ships with the pdstools \"adm\" extra.\n",
     "import numpy as np\n",
     "import plotly.express as px\n",
     "import plotly.graph_objects as go\n",

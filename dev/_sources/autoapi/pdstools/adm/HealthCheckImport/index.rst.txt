@@ -139,7 +139,7 @@ Module Contents
 
 
    .. py:attribute:: null_values
-      :type:  tuple[str, ...] | None
+      :type:  tuple[str, Ellipsis] | None
       :value: None
 
 
@@ -236,7 +236,7 @@ Module Contents
 
 
    .. py:attribute:: row_filters
-      :type:  tuple[HealthCheckRowFilter, ...]
+      :type:  tuple[HealthCheckRowFilter, Ellipsis]
       :value: ()
 
 
@@ -254,7 +254,7 @@ Module Contents
 
 
    .. py:attribute:: drop_columns
-      :type:  tuple[str, ...]
+      :type:  tuple[str, Ellipsis]
       :value: ()
 
 
@@ -341,10 +341,10 @@ Module Contents
 
 
    .. py:attribute:: warnings
-      :type:  tuple[str, ...]
+      :type:  tuple[str, Ellipsis]
 
 
-.. py:function:: normalize_health_check_data(df: polars.LazyFrame, options: SourceNormalizationOptions | None = None) -> tuple[polars.LazyFrame, tuple[str, ...]]
+.. py:function:: normalize_health_check_data(df: polars.LazyFrame, options: SourceNormalizationOptions | None = None) -> tuple[polars.LazyFrame, tuple[str, Ellipsis]]
 
    Apply safe, declarative repairs to one Health Check input.
 
@@ -360,7 +360,7 @@ Module Contents
        data type is unsupported.
 
 
-.. py:function:: preview_health_check_columns(source: HealthCheckSource, options: HealthCheckReadOptions | None = None) -> tuple[str, ...]
+.. py:function:: preview_health_check_columns(source: HealthCheckSource, options: HealthCheckReadOptions | None = None) -> tuple[str, Ellipsis]
 
    Return column names read from a Health Check source.
 

@@ -168,7 +168,7 @@ Module Contents
 
 .. py:function:: cached_sample()
 
-   Cached ADM datamart from the versioned demo snapshot.
+   Cached sample.
 
 
 .. py:function:: cached_datamart(**kwargs)
@@ -180,7 +180,7 @@ Module Contents
 
 .. py:function:: cached_sample_prediction()
 
-   Cached Prediction from the versioned demo snapshot.
+   Cached sample prediction.
 
 
 .. py:function:: cached_prediction_table(**kwargs)
