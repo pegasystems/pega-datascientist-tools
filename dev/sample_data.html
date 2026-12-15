@@ -451,22 +451,26 @@
         <article role="main" id="furo-main-content">
           <section id="shared-synthetic-sample-data">
 <h1>Shared synthetic sample data<a class="headerlink" href="#shared-synthetic-sample-data" title="Link to this heading">¶</a></h1>
-<p><code class="xref py py-func docutils literal notranslate"><span class="pre">pdstools.demo_data()</span></code> returns the datamart, prediction and Interaction
-History views of one seeded synthetic world, generated on demand without
-customer data:</p>
+<p><code class="xref py py-func docutils literal notranslate"><span class="pre">pdstools.demo_data()</span></code> returns the datamart, prediction, Interaction
+History, Decision Analyzer and explanations views of one seeded synthetic
+world, generated on demand without customer data:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">pdstools</span><span class="w"> </span><span class="kn">import</span> <span class="n">demo_data</span>
 
 <span class="n">demo</span> <span class="o">=</span> <span class="n">demo_data</span><span class="p">()</span>
 <span class="n">demo</span><span class="o">.</span><span class="n">datamart</span><span class="o">.</span><span class="n">plot</span><span class="o">.</span><span class="n">bubble_chart</span><span class="p">()</span>
 <span class="n">demo</span><span class="o">.</span><span class="n">prediction</span><span class="o">.</span><span class="n">plot</span><span class="o">.</span><span class="n">performance_trend</span><span class="p">()</span>
 <span class="n">demo</span><span class="o">.</span><span class="n">ih</span><span class="o">.</span><span class="n">plot</span><span class="o">.</span><span class="n">success_rate</span><span class="p">()</span>
+<span class="n">demo</span><span class="o">.</span><span class="n">decision_analyzer</span><span class="o">.</span><span class="n">plot</span><span class="o">.</span><span class="n">decision_funnel</span><span class="p">(</span><span class="n">scope</span><span class="o">=</span><span class="s2">&quot;Issue&quot;</span><span class="p">)</span>
+<span class="n">demo</span><span class="o">.</span><span class="n">explanations</span><span class="o">.</span><span class="n">plot</span><span class="o">.</span><span class="n">contributions_overall</span><span class="p">()</span>
 </pre></div>
 </div>
 <p>Views are built on first access and cached per process for the same
 arguments, so treat them as read-only. <code class="xref py py-meth docutils literal notranslate"><span class="pre">pdstools.ADMDatamart.from_mock_data()</span></code>,
-<code class="xref py py-meth docutils literal notranslate"><span class="pre">pdstools.Prediction.from_mock_data()</span></code>, <code class="xref py py-meth docutils literal notranslate"><span class="pre">pdstools.IH.from_mock_data()</span></code>
-and <code class="xref py py-meth docutils literal notranslate"><span class="pre">pdstools.ImpactAnalyzer.from_mock_data()</span></code> return a single view of the
-same world.</p>
+<code class="xref py py-meth docutils literal notranslate"><span class="pre">pdstools.Prediction.from_mock_data()</span></code>, <code class="xref py py-meth docutils literal notranslate"><span class="pre">pdstools.IH.from_mock_data()</span></code>,
+<code class="xref py py-meth docutils literal notranslate"><span class="pre">pdstools.ImpactAnalyzer.from_mock_data()</span></code>,
+<code class="xref py py-meth docutils literal notranslate"><span class="pre">pdstools.decision_analyzer.DecisionAnalyzer.from_mock_data()</span></code> and
+<code class="xref py py-meth docutils literal notranslate"><span class="pre">pdstools.explanations.Explanations.from_mock_data()</span></code> return a single view
+of the same world.</p>
 <p><code class="docutils literal notranslate"><span class="pre">demo.write_ds_export(path)</span></code> writes the model, predictor and prediction views
 as Pega dataset export zips, for example to try the command line or the
 Streamlit upload flows with real files. The specification of the catalog is
@@ -507,6 +511,47 @@ is derived from the matching Interaction History rather than stored separately.<
 <code class="docutils literal notranslate"><span class="pre">pdstools.cdh_sample</span></code> and <code class="docutils literal notranslate"><span class="pre">pdstools.datasets.cdh_sample</span></code> for compatibility.
 It loads the original ADM archives and is not used by current reports,
 notebooks, or apps.</p>
+</section>
+<section id="decisions-and-explanations">
+<h2>Decisions and explanations<a class="headerlink" href="#decisions-and-explanations" title="Link to this heading">¶</a></h2>
+<p>The Decision Analyzer and explanations views describe decisions that are also
+in the Interaction History, so the three can be read side by side.</p>
+<p><code class="docutils literal notranslate"><span class="pre">demo.decision_analyzer</span></code> is the decision funnel, in the Explainability
+Extract v2 shape, of <code class="docutils literal notranslate"><span class="pre">decisions</span></code> (default 5000) of the sampled decisions,
+evenly spread over the window. A decision has a row for every action of its
+channel, at the stage of the Next-Best-Action strategy framework where the
+action left the funnel: action availability for an action that is not live,
+an engagement policy or the contact policies for an action that is no
+candidate, and the final limits for a candidate that lost on priority. The
+<code class="docutils literal notranslate"><span class="pre">OUTPUT</span></code> rows are exactly the offers the same interaction has in
+<code class="docutils literal notranslate"><span class="pre">demo.ih</span></code>. A story that lowers the volume of one action shows as that
+action being held back by the contact policies.</p>
+<p><code class="docutils literal notranslate"><span class="pre">demo.explanations</span></code> explains offers that a Gradient Boost configuration
+scored; <code class="docutils literal notranslate"><span class="pre">demo.explanations_of(configuration,</span> <span class="pre">explained)</span></code> selects another
+configuration or sample size, and <code class="docutils literal notranslate"><span class="pre">demo.explanation_rows(...)</span></code> returns the
+contributions before aggregation: one row per offer and model input with the
+value seen, its contribution (<code class="docutils literal notranslate"><span class="pre">shap_coeff</span></code>) and the propensity (<code class="docutils literal notranslate"><span class="pre">score</span></code>).
+The contexts are models of the configuration in <code class="docutils literal notranslate"><span class="pre">demo.datamart</span></code>, only the
+predictors that are active in a model contribute, and the size of a
+predictor’s contribution follows its feature importance in the predictor
+binning of that model. As in the product, the contributions of an offer do
+not add up to its propensity: they add up to the distance of the score from
+the model’s usual score on the log-odds scale, averaged over the trees.</p>
+<p><code class="docutils literal notranslate"><span class="pre">demo.score_distribution</span></code> has the score distributions of the predictions in
+the shape of the <code class="docutils literal notranslate"><span class="pre">Data-DM-Distribution</span></code> table of Prediction Studio: per
+prediction and per day, week and month, the responses per tenth of the
+propensity and the responses of the model control group. The daily totals
+are those of <code class="docutils literal notranslate"><span class="pre">demo.prediction</span></code>, and a story that lowers the rate or the
+model quality of a channel moves the propensities with it.</p>
+<p><code class="docutils literal notranslate"><span class="pre">demo.write_parquet(path)</span></code> writes the decision funnel as
+<code class="docutils literal notranslate"><span class="pre">decision_analyzer.parquet</span></code>, the score distribution as
+<code class="docutils literal notranslate"><span class="pre">score_distribution.parquet</span></code> and, per Gradient Boost configuration, the
+contributions and both aggregate tables under
+<code class="docutils literal notranslate"><span class="pre">explanations/&lt;configuration&gt;/</span></code>. They read back with
+<code class="xref py py-meth docutils literal notranslate"><span class="pre">pdstools.decision_analyzer.DecisionAnalyzer.from_decision_analyzer()</span></code> and
+<code class="xref py py-meth docutils literal notranslate"><span class="pre">pdstools.explanations.Explanations.from_aggregates()</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">SampleSpec.application</span></code>, <code class="docutils literal notranslate"><span class="pre">application_version</span></code> and <code class="docutils literal notranslate"><span class="pre">subject_type</span></code> name
+the application and the subject class written to these two views.</p>
 </section>
 <section id="your-own-catalog">
 <h2>Your own catalog<a class="headerlink" href="#your-own-catalog" title="Link to this heading">¶</a></h2>
@@ -563,6 +608,21 @@ specification.</p>
 <span class="n">demo</span> <span class="o">=</span> <span class="n">demo_data</span><span class="p">(</span><span class="n">spec</span><span class="o">=</span><span class="n">spec</span><span class="p">)</span>
 <span class="n">demo</span><span class="o">.</span><span class="n">models</span>
 <span class="n">demo</span><span class="o">.</span><span class="n">datamart</span><span class="o">.</span><span class="n">model_data</span>
+</pre></div>
+</div>
+<p>A worked example is <code class="xref py py-func docutils literal notranslate"><span class="pre">pdstools.sample_data.uplus_bank_spec()</span></code>: the channels,
+issues, groups, actions and treatments of U+ Bank, the sample application of
+Pega Customer Decision Hub, with one Gradient Boost configuration per channel
+and two planted stories (a week of outage on the Push channel and one Web
+action that is shown less in the last four weeks). The names come from a
+catalog file in <code class="docutils literal notranslate"><span class="pre">data/sample_catalogs</span></code> of the repository, which is read
+from a source checkout and downloaded otherwise; every number is synthetic.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">pdstools</span><span class="w"> </span><span class="kn">import</span> <span class="n">demo_data</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pdstools.sample_data</span><span class="w"> </span><span class="kn">import</span> <span class="n">uplus_bank_spec</span>
+
+<span class="n">demo</span> <span class="o">=</span> <span class="n">demo_data</span><span class="p">(</span><span class="n">spec</span><span class="o">=</span><span class="n">uplus_bank_spec</span><span class="p">())</span>
+<span class="n">demo</span><span class="o">.</span><span class="n">datamart</span><span class="p">,</span> <span class="n">demo</span><span class="o">.</span><span class="n">prediction</span><span class="p">,</span> <span class="n">demo</span><span class="o">.</span><span class="n">ih</span>
+<span class="n">demo</span><span class="o">.</span><span class="n">decision_analyzer</span><span class="p">,</span> <span class="n">demo</span><span class="o">.</span><span class="n">explanations</span>
 </pre></div>
 </div>
 <p>Every field of the specification defaults to the built-in catalog, so pass all
@@ -789,6 +849,7 @@ unchanged.</p>
             <ul>
 <li><a class="reference internal" href="#">Shared synthetic sample data</a><ul>
 <li><a class="reference internal" href="#source-selection">Source selection</a></li>
+<li><a class="reference internal" href="#decisions-and-explanations">Decisions and explanations</a></li>
 <li><a class="reference internal" href="#your-own-catalog">Your own catalog</a></li>
 <li><a class="reference internal" href="#maintained-specification">Maintained specification</a></li>
 <li><a class="reference internal" href="#calendar-contract">Calendar contract</a></li>

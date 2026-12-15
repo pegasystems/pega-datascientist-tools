@@ -452,15 +452,19 @@
           <section id="module-pdstools.sample_data">
 <span id="pdstools-sample-data"></span><h1>pdstools.sample_data<a class="headerlink" href="#module-pdstools.sample_data" title="Link to this heading">¶</a></h1>
 <p>Seeded synthetic CDH demo data: one world, many views.</p>
-<p><code class="xref py py-func docutils literal notranslate"><span class="pre">demo_data()</span></code> returns the datamart, prediction and Interaction History
-views of one synthetic world. The <code class="docutils literal notranslate"><span class="pre">from_mock_data</span></code> methods on
-<code class="xref py py-class docutils literal notranslate"><span class="pre">ADMDatamart</span></code>, <code class="xref py py-class docutils literal notranslate"><span class="pre">Prediction</span></code>,
-<code class="xref py py-class docutils literal notranslate"><span class="pre">IH</span></code> and <code class="xref py py-class docutils literal notranslate"><span class="pre">ImpactAnalyzer</span></code> return a
-single view of the same world.</p>
+<p><code class="xref py py-func docutils literal notranslate"><span class="pre">demo_data()</span></code> returns the datamart, prediction, Interaction History,
+Decision Analyzer and explanations views of one synthetic world. The
+<code class="docutils literal notranslate"><span class="pre">from_mock_data</span></code> methods on <code class="xref py py-class docutils literal notranslate"><span class="pre">ADMDatamart</span></code>,
+<code class="xref py py-class docutils literal notranslate"><span class="pre">Prediction</span></code>, <code class="xref py py-class docutils literal notranslate"><span class="pre">IH</span></code>,
+<code class="xref py py-class docutils literal notranslate"><span class="pre">ImpactAnalyzer</span></code>,
+<a class="reference internal" href="../decision_analyzer/DecisionAnalyzer/index.html#module-pdstools.decision_analyzer.DecisionAnalyzer" title="pdstools.decision_analyzer.DecisionAnalyzer"><code class="xref py py-class docutils literal notranslate"><span class="pre">DecisionAnalyzer</span></code></a> and
+<a class="reference internal" href="../explanations/Explanations/index.html#module-pdstools.explanations.Explanations" title="pdstools.explanations.Explanations"><code class="xref py py-class docutils literal notranslate"><span class="pre">Explanations</span></code></a> return a single view of the
+same world.</p>
 <p>By default the world is the built-in retail-banking catalog. Pass a
 <code class="xref py py-class docutils literal notranslate"><span class="pre">SampleSpec</span></code> built from the records exported here to
 <code class="docutils literal notranslate"><span class="pre">demo_data(spec=...)</span></code> for the same views of your own channels, actions,
-treatments, model configurations and predictors.</p>
+treatments, model configurations and predictors. <code class="xref py py-func docutils literal notranslate"><span class="pre">uplus_bank_spec()</span></code> is
+such a specification on the catalog of the U+ Bank sample application.</p>
 <section id="submodules">
 <h2>Submodules<a class="headerlink" href="#submodules" title="Link to this heading">¶</a></h2>
 <div class="toctree-wrapper compound">

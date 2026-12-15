@@ -1,9 +1,9 @@
 Shared synthetic sample data
 ============================
 
-:func:`pdstools.demo_data` returns the datamart, prediction and Interaction
-History views of one seeded synthetic world, generated on demand without
-customer data:
+:func:`pdstools.demo_data` returns the datamart, prediction, Interaction
+History, Decision Analyzer and explanations views of one seeded synthetic
+world, generated on demand without customer data:
 
 .. code-block:: python
 
@@ -13,12 +13,16 @@ customer data:
     demo.datamart.plot.bubble_chart()
     demo.prediction.plot.performance_trend()
     demo.ih.plot.success_rate()
+    demo.decision_analyzer.plot.decision_funnel(scope="Issue")
+    demo.explanations.plot.contributions_overall()
 
 Views are built on first access and cached per process for the same
 arguments, so treat them as read-only. :meth:`pdstools.ADMDatamart.from_mock_data`,
-:meth:`pdstools.Prediction.from_mock_data`, :meth:`pdstools.IH.from_mock_data`
-and :meth:`pdstools.ImpactAnalyzer.from_mock_data` return a single view of the
-same world.
+:meth:`pdstools.Prediction.from_mock_data`, :meth:`pdstools.IH.from_mock_data`,
+:meth:`pdstools.ImpactAnalyzer.from_mock_data`,
+:meth:`pdstools.decision_analyzer.DecisionAnalyzer.from_mock_data` and
+:meth:`pdstools.explanations.Explanations.from_mock_data` return a single view
+of the same world.
 
 ``demo.write_ds_export(path)`` writes the model, predictor and prediction views
 as Pega dataset export zips, for example to try the command line or the
@@ -70,6 +74,53 @@ The historical ``cdh_sample()`` function remains available at both
 ``pdstools.cdh_sample`` and ``pdstools.datasets.cdh_sample`` for compatibility.
 It loads the original ADM archives and is not used by current reports,
 notebooks, or apps.
+
+Decisions and explanations
+--------------------------
+
+The Decision Analyzer and explanations views describe decisions that are also
+in the Interaction History, so the three can be read side by side.
+
+``demo.decision_analyzer`` is the decision funnel, in the Explainability
+Extract v2 shape, of ``decisions`` (default 5000) of the sampled decisions,
+evenly spread over the window. A decision has a row for every action of its
+channel, at the stage of the Next-Best-Action strategy framework where the
+action left the funnel: action availability for an action that is not live,
+an engagement policy or the contact policies for an action that is no
+candidate, and the final limits for a candidate that lost on priority. The
+``OUTPUT`` rows are exactly the offers the same interaction has in
+``demo.ih``. A story that lowers the volume of one action shows as that
+action being held back by the contact policies.
+
+``demo.explanations`` explains offers that a Gradient Boost configuration
+scored; ``demo.explanations_of(configuration, explained)`` selects another
+configuration or sample size, and ``demo.explanation_rows(...)`` returns the
+contributions before aggregation: one row per offer and model input with the
+value seen, its contribution (``shap_coeff``) and the propensity (``score``).
+The contexts are models of the configuration in ``demo.datamart``, only the
+predictors that are active in a model contribute, and the size of a
+predictor's contribution follows its feature importance in the predictor
+binning of that model. As in the product, the contributions of an offer do
+not add up to its propensity: they add up to the distance of the score from
+the model's usual score on the log-odds scale, averaged over the trees.
+
+``demo.score_distribution`` has the score distributions of the predictions in
+the shape of the ``Data-DM-Distribution`` table of Prediction Studio: per
+prediction and per day, week and month, the responses per tenth of the
+propensity and the responses of the model control group. The daily totals
+are those of ``demo.prediction``, and a story that lowers the rate or the
+model quality of a channel moves the propensities with it.
+
+``demo.write_parquet(path)`` writes the decision funnel as
+``decision_analyzer.parquet``, the score distribution as
+``score_distribution.parquet`` and, per Gradient Boost configuration, the
+contributions and both aggregate tables under
+``explanations/<configuration>/``. They read back with
+:meth:`pdstools.decision_analyzer.DecisionAnalyzer.from_decision_analyzer` and
+:meth:`pdstools.explanations.Explanations.from_aggregates`.
+
+``SampleSpec.application``, ``application_version`` and ``subject_type`` name
+the application and the subject class written to these two views.
 
 Your own catalog
 ----------------
@@ -130,6 +181,23 @@ specification.
     demo = demo_data(spec=spec)
     demo.models
     demo.datamart.model_data
+
+A worked example is :func:`pdstools.sample_data.uplus_bank_spec`: the channels,
+issues, groups, actions and treatments of U+ Bank, the sample application of
+Pega Customer Decision Hub, with one Gradient Boost configuration per channel
+and two planted stories (a week of outage on the Push channel and one Web
+action that is shown less in the last four weeks). The names come from a
+catalog file in ``data/sample_catalogs`` of the repository, which is read
+from a source checkout and downloaded otherwise; every number is synthetic.
+
+.. code-block:: python
+
+    from pdstools import demo_data
+    from pdstools.sample_data import uplus_bank_spec
+
+    demo = demo_data(spec=uplus_bank_spec())
+    demo.datamart, demo.prediction, demo.ih
+    demo.decision_analyzer, demo.explanations
 
 Every field of the specification defaults to the built-in catalog, so pass all
 of them with your own. Construction validates the references between the
