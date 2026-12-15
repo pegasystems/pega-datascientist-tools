@@ -5,6 +5,7 @@ import pathlib
 import polars as pl
 import pytest
 from pdstools import ValueFinder, datasets, read_ds_export
+from pdstools.valuefinder.Plots import _density_curve
 
 base_path = pathlib.Path(__file__).parent.parent.parent.parent
 
@@ -80,6 +81,15 @@ def test_empty_data_df():
         ValueFinder.from_dataflow_export(["UNKNOWN"])
 
 
+def test_density_curve_handles_empty_and_constant_values():
+    assert _density_curve([]) == ([], [])
+
+    x, y = _density_curve([0.5, 0.5])
+    assert len(x) == len(y) == 200
+    assert x[0] < 0.5 < x[-1]
+    assert all(value > 0 for value in y)
+
+
 def test_save_data(vf: ValueFinder):
     data = vf.save_data("cache")
     print(data)
@@ -142,7 +152,10 @@ def test_plot_funnel_chart(vf: ValueFinder):
 def test_propensity_distribution(vf: ValueFinder):
     fig = vf.plot.propensity_distribution(sample_size=500)
     box_traces = [trace for trace in fig.data if trace.type == "box"]
+    density_traces = [trace for trace in fig.data if trace.type == "scatter"]
     assert len(box_traces) == len(vf.nbad_stages)
+    assert len(density_traces) == len(vf.nbad_stages)
+    assert all(len(trace.x) == 200 and len(trace.y) == 200 for trace in density_traces)
     assert all(len(trace.x) <= 250 for trace in box_traces)
 
     full_fig = vf.plot.propensity_distribution(sample_size=500, max_points_per_group=None)
@@ -153,7 +166,10 @@ def test_propensity_distribution(vf: ValueFinder):
 def test_propensity_threshold(vf: ValueFinder):
     fig = vf.plot.propensity_threshold(sample_size=500, max_points_per_group=20)
     histogram_traces = [trace for trace in fig.data if trace.type == "histogram"]
+    density_traces = [trace for trace in fig.data if trace.type == "scatter"]
     assert len(histogram_traces) == 3
+    assert len(density_traces) == 3
+    assert all(len(trace.x) == 200 and len(trace.y) == 200 for trace in density_traces)
     assert all(len(trace.x) <= 20 for trace in histogram_traces)
 
     full_fig = vf.plot.propensity_threshold(sample_size=500, max_points_per_group=None)

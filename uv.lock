@@ -4435,9 +4435,9 @@ requires-dist = [
     { name = "pdstools", extras = ["app", "explanations", "onnx", "pega-io"], marker = "extra == 'all'" },
     { name = "pdstools", extras = ["healthcheck"], marker = "extra == 'app'" },
     { name = "pdstools", extras = ["torch"], marker = "extra == 'nlp'" },
-    { name = "plotly", extras = ["express"], marker = "extra == 'adm'", specifier = ">=6.7,<7" },
-    { name = "plotly", extras = ["express"], marker = "extra == 'explanations'", specifier = ">=6.0,<7" },
-    { name = "plotly", extras = ["express"], marker = "extra == 'nlp'", specifier = ">=6.7,<7" },
+    { name = "plotly", extras = ["express"], marker = "extra == 'adm'", specifier = ">=6.7,<8" },
+    { name = "plotly", extras = ["express"], marker = "extra == 'explanations'", specifier = ">=6.0,<8" },
+    { name = "plotly", extras = ["express"], marker = "extra == 'nlp'", specifier = ">=6.7,<8" },
     { name = "polars", specifier = "!=1.35.1,>=1.37,<3" },
     { name = "polars", extras = ["rt64"], marker = "extra == 'app'", specifier = "!=1.35.1,>=1.37,<3" },
     { name = "polars-hash", marker = "extra == 'pega-io'", specifier = ">=0.5,<1" },
@@ -4586,15 +4586,15 @@ wheels = [
 
 [[package]]
 name = "plotly"
-version = "6.7.0"
+version = "7.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "narwhals" },
     { name = "packaging" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3a/7f/0f100df1172aadf88a929a9dbb902656b0880ba4b960fe5224867159d8f4/plotly-6.7.0.tar.gz", hash = "sha256:45eea0ff27e2a23ccd62776f77eb43aa1ca03df4192b76036e380bb479b892c6", size = 6911286, upload-time = "2026-04-09T20:36:45.738Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/40/23/ed969530891a2fd44991f9d4c733ff349d87903b11d75366f1dee607f3ef/plotly-7.2.0.tar.gz", hash = "sha256:0c8299da0556ba9bf18d157f23982d189b627492a6c3cafba9d010b1b6ccb746", size = 6699266, upload-time = "2026-11-24T21:33:02.618Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/90/ad/cba91b3bcf04073e4d1655a5c1710ef3f457f56f7d1b79dcc3d72f4dd912/plotly-6.7.0-py3-none-any.whl", hash = "sha256:ac8aca1c25c663a59b5b9140a549264a5badde2e057d79b8c772ae2920e32ff0", size = 9898444, upload-time = "2026-04-09T20:36:39.812Z" },
+    { url = "https://files.pythonhosted.org/packages/f8/43/86c04582164c54476d4dae5c053af82ba70b975f5babbf183ae6e51159b9/plotly-7.2.0-py3-none-any.whl", hash = "sha256:51ed86a5e71b0abfe4df9679a1da0564f9e7e93d5dc7cb35d433256b2cfce854", size = 9702562, upload-time = "2026-11-24T21:33:00.154Z" },
 ]
 
 [package.optional-dependencies]
