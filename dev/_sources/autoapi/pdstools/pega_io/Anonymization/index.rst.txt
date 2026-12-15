@@ -30,7 +30,7 @@ Module Contents
 
 .. py:data:: logger
 
-.. py:class:: Anonymization(path_to_files: str, temporary_path: str | None = None, output_file: str = 'anonymised.parquet', skip_columns_with_prefix: list[str] | tuple[str, Ellipsis] | None = None, batch_size: int = 500, file_limit: int | None = None)
+.. py:class:: Anonymization(path_to_files: str, temporary_path: str | None = None, output_file: str = 'anonymised.parquet', skip_columns_with_prefix: list[str] | tuple[str, ...] | None = None, batch_size: int = 500, file_limit: int | None = None)
 
    Anonymise Pega datasets (in particular, the Historical Dataset).
 
@@ -75,7 +75,7 @@ Module Contents
 
 
    .. py:attribute:: skip_col_prefix
-      :type:  tuple[str, Ellipsis]
+      :type:  tuple[str, ...]
       :value: ('Context_', 'Decision_')
 
 
