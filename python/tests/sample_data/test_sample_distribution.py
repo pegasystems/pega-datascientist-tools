@@ -5,17 +5,18 @@ from datetime import date
 
 import polars as pl
 import pytest
-from pdstools.sample_data._distribution import BUCKETS, bucket_shares, score_distributions
+from pdstools.sample_data._distribution import BUCKETS, _spread, bucket_shares, score_distributions
 from pdstools.sample_data._prediction import prediction_snapshots, predictions
+from pdstools.sample_data._random import entity_rng
 from pdstools.sample_data._world import sample_world
 from pdstools.sample_data.schema import Story
 from polars.testing import assert_frame_equal
 
 PINNED = {
-    "0.05": 9639964,
-    "0.15": 136091,
-    "0.25": 15621,
-    "0.35": 2720,
+    "0.05": 9639899,
+    "0.15": 136146,
+    "0.25": 15630,
+    "0.35": 2721,
     "0.45": 551,
     "0.55": 117,
     "0.65": 29,
@@ -64,6 +65,24 @@ def test_custom_distribution_is_pinned(custom_distribution):
     daily = custom_distribution.filter(pl.col("pySnapshotType") == "Daily")
     assert int(daily.filter(pl.col("pyFieldName") == "PROPENSITY")["pyRelativeCount"].sum()) == 11870566
     assert custom_distribution["pyIdentifier"].n_unique() == 5
+
+
+def test_shares_in_the_far_tail_are_not_rounding_noise():
+    low, high = bucket_shares(0.03, 70), bucket_shares(0.97, 70)
+    assert sum(low) == pytest.approx(1.0)
+    assert 0 < low[-1] < low[-2] < 1e-9
+    assert 0 < high[0] < high[1] < 1e-9
+
+
+@pytest.mark.parametrize("shares", [(0.2, 0.3, 0.5), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (0.5, 0.5, 0.0)])
+def test_every_bucket_but_the_last_takes_one_draw(shares):
+    used, fresh = entity_rng(1, "draws"), entity_rng(1, "draws")
+    counts = _spread(1000, shares, used)
+    assert sum(counts) == 1000
+    assert all(count == 0 for count, share in zip(counts, shares, strict=True) if share == 0)
+    for _ in shares[:-1]:
+        fresh.gauss(0.0, 1.0)
+    assert used.random() == fresh.random()
 
 
 def test_distribution_is_deterministic(world, distribution):

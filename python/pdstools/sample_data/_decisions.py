@@ -247,12 +247,12 @@ class _Funnel:
     def frame(self) -> pl.LazyFrame:
         """Return the rows written so far with the constant and stage columns added."""
         spec = self.world.spec
-        columns = list(zip(*self.rows, strict=True)) if self.rows else [[] for _ in _ROW]
+        columns = list(zip(*self.rows, strict=True)) if self.rows else [() for _ in _ROW]
         rows = pl.DataFrame(
             dict(zip(_ROW, columns, strict=True)),
             schema={name: _SCHEMA[name] for name in _ROW},
         )
-        decision_columns = list(zip(*self.decisions, strict=True)) if self.decisions else [[] for _ in _DECISION]
+        decision_columns = list(zip(*self.decisions, strict=True)) if self.decisions else [() for _ in _DECISION]
         decisions = pl.DataFrame(
             dict(zip(_DECISION, decision_columns, strict=True)),
             schema={name: _SCHEMA[name] for name in _DECISION},

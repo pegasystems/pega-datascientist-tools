@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
-from math import log, sqrt
+from itertools import accumulate, pairwise
+from math import erfc, inf, log, sqrt
 from statistics import NormalDist
 from typing import TYPE_CHECKING
 
@@ -66,18 +67,33 @@ def bucket_shares(rate: float, auc: float) -> tuple[float, ...]:
     spread = max(_MIN_SPREAD, sqrt(2) * _NORMAL.inv_cdf(quality))
     rate = min(max(rate, 1e-6), 1 - 1e-6)
     centre = log(rate / (1 - rate)) - spread * spread / 2
-    cumulative = [_NORMAL.cdf((edge - centre) / spread) for edge in _EDGES]
-    return tuple(upper - lower for lower, upper in zip([0.0, *cumulative], [*cumulative, 1.0], strict=True))
+    # Each share is taken from the tail it is nearest to: a difference of two
+    # values close to one would leave only rounding noise in the highest tenths.
+    points = [-inf, *((edge - centre) / spread for edge in _EDGES), inf]
+    return tuple(
+        _below(-lower) - _below(-upper) if lower > 0 else _below(upper) - _below(lower)
+        for lower, upper in pairwise(points)
+    )
+
+
+def _below(x: float) -> float:
+    """Standard normal distribution function, accurate in the lower tail."""
+    return 0.5 * erfc(-x / sqrt(2))
 
 
 def _spread(total: int, shares: tuple[float, ...], rng: Random) -> list[int]:
-    """Divide a count over the buckets, each with its binomial spread."""
-    counts, left, share_left = [], total, 1.0
-    for share in shares[:-1]:
-        count = binomial(left, min(1.0, share / share_left), rng.gauss(0.0, 1.0)) if share_left > 0 else 0
+    """Divide a count over the buckets, each with its binomial spread.
+
+    Every bucket but the last takes one draw, whatever its share, so the
+    number of draws does not depend on rounding in the shares.
+    """
+    remaining = list(accumulate(reversed(shares)))[::-1]
+    counts, left = [], total
+    for share, share_left in zip(shares[:-1], remaining[:-1], strict=True):
+        z = rng.gauss(0.0, 1.0)
+        count = binomial(left, min(1.0, share / share_left), z) if share_left > 0 else 0
         counts.append(count)
         left -= count
-        share_left -= share
     return [*counts, left]
 
 
@@ -162,8 +178,8 @@ def score_distributions(world: SampleWorld) -> pl.LazyFrame:
                 PREDICTION_CLASS,
             )
             propensity = [float(sum(buckets[day][i] for day in days)) for i in range(len(BUCKETS))]
-            for label, count in (*zip(BUCKETS, propensity, strict=True), (MISSING, 0.0)):
-                rows.append((*identity, "PROPENSITY", "OUTPUT", "NUMERIC", label, responses, count))
-            for label, count in (("Control", in_control), ("Test", responses - in_control), (MISSING, 0.0)):
-                rows.append((*identity, "modelControlGroup", "OUTPUT", "SYMBOLIC", label, responses, count))
+            for label, labelled in (*zip(BUCKETS, propensity, strict=True), (MISSING, 0.0)):
+                rows.append((*identity, "PROPENSITY", "OUTPUT", "NUMERIC", label, responses, labelled))
+            for label, labelled in (("Control", in_control), ("Test", responses - in_control), (MISSING, 0.0)):
+                rows.append((*identity, "modelControlGroup", "OUTPUT", "SYMBOLIC", label, responses, labelled))
     return pl.LazyFrame(rows, schema=_SCHEMA, orient="row")

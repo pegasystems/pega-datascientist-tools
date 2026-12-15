@@ -14,6 +14,7 @@ from pdstools.explanations.Schema import AGGREGATE_SCHEMA
 from pdstools.sample_data import demo_data
 from pdstools.sample_data._adm import adm_models, model_snapshots
 from pdstools.sample_data._binning import feature_importances, predictor_binning
+from pdstools.sample_data._decisions import decision_funnel
 from pdstools.sample_data._explanations import (
     WHOLE_MODEL,
     explanation_aggregates,
@@ -398,8 +399,15 @@ def test_parquet_export_round_trips(tmp_path):
         f"explanations/{c}/{view}" for c in configurations for view in ("contributions", "overall", "contextual")
     }
     assert all(path.is_file() for path in files.values())
+    funnel = decision_funnel(demo.world, demo.interactions, demo.decisions).collect()
+    assert_frame_equal(pl.read_parquet(files["decision_analyzer"]), funnel)
     analyzer = DecisionAnalyzer.from_decision_analyzer(files["decision_analyzer"])
-    assert_frame_equal(analyzer.decision_data.collect(), demo.decision_analyzer.decision_data.collect())
+    # DecisionAnalyzer does not promise a row order.
+    assert_frame_equal(
+        analyzer.decision_data.collect(),
+        demo.decision_analyzer.decision_data.collect(),
+        check_row_order=False,
+    )
     for configuration in configurations:
         read = Explanations.from_aggregates(base_path=tmp_path / "explanations" / configuration)
         direct = demo.explanations_of(configuration, 100)
