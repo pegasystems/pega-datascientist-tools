@@ -8,6 +8,8 @@ from functools import cache, cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
+from ._decisions import DEFAULT_DECISIONS
+from ._explanations import DEFAULT_EXPLAINED
 from ._spec import DEFAULT_SPEC, SampleSpec
 from ._world import DEFAULT_DAYS, DEFAULT_SEED, EndDate, SampleWorld, sample_world
 
@@ -17,6 +19,8 @@ if TYPE_CHECKING:
     import polars as pl
 
     from ..adm.ADMDatamart import ADMDatamart
+    from ..decision_analyzer.DecisionAnalyzer import DecisionAnalyzer
+    from ..explanations.Explanations import Explanations
     from ..ih.IH import IH
     from ..prediction.Prediction import Prediction
 
@@ -65,11 +69,14 @@ class DemoData:
         interactions: int = DEFAULT_INTERACTIONS,
         *,
         source: Literal["generated", "snapshot"] = "generated",
+        decisions: int = DEFAULT_DECISIONS,
     ):
         self.world = world
         """The immutable world all generated views derive from; ``None`` for snapshots."""
         self.interactions = interactions
         """Number of decisions sampled for the Interaction History view."""
+        self.decisions = decisions
+        """Number of those decisions written to the Decision Analyzer view."""
         self.source = source
         """Whether the views are generated or loaded from the versioned snapshot."""
 
@@ -123,6 +130,79 @@ class DemoData:
         return ih
 
     @cached_property
+    def decision_analyzer(self) -> DecisionAnalyzer:
+        """Decision funnel of a part of the Interaction History decisions.
+
+        Explainability Extract v2 data for :attr:`decisions` of the decisions
+        in :attr:`ih`, evenly spread over the window: the same interaction
+        identifiers, and as ``OUTPUT`` rows exactly the exposures those
+        decisions have in the Interaction History.
+        """
+        from ..decision_analyzer.DecisionAnalyzer import DecisionAnalyzer
+        from ._decisions import decision_funnel
+
+        if self.world is None:
+            raise ValueError("Only generated demo data has a Decision Analyzer view.")
+        return DecisionAnalyzer(decision_funnel(self.world, self.interactions, self.decisions))
+
+    @cached_property
+    def score_distribution(self) -> pl.LazyFrame:
+        """Score distributions of the predictions, in the ``Data-DM-Distribution`` shape.
+
+        Per prediction of :attr:`prediction` and per day, week and month:
+        the responses per tenth of the propensity, and the responses of the
+        model control group. The daily totals are those of the prediction
+        snapshots, and the control group is their Control arm.
+        """
+        from ._distribution import score_distributions
+
+        if self.world is None:
+            raise ValueError("Only generated demo data has a score distribution view.")
+        return score_distributions(self.world)
+
+    @cached_property
+    def explanations(self) -> Explanations:
+        """Explanations of the first Gradient Boost configuration that scores offers.
+
+        See :meth:`explanations_of` for another configuration or sample size.
+        """
+        return self.explanations_of()
+
+    def explanations_of(self, configuration: str | None = None, explained: int = DEFAULT_EXPLAINED) -> Explanations:
+        """Explanations of offers that one Gradient Boost configuration scored.
+
+        The offers are a part of those in :attr:`ih`; the contexts are models
+        of the configuration in :attr:`datamart`, and a predictor contributes
+        in proportion to its feature importance in the predictor binning of
+        the same model.
+
+        Parameters
+        ----------
+        configuration : str, optional
+            Gradient Boost configuration to explain. Defaults to the first
+            one of the specification that scores offers.
+        explained : int, default 2000
+            Number of scored offers to explain, evenly spread over the window.
+        """
+        from ._explanations import explanations
+
+        if self.world is None:
+            raise ValueError("Only generated demo data has an explanations view.")
+        return explanations(self.world, self.interactions, configuration, explained)
+
+    def explanation_rows(self, configuration: str | None = None, explained: int = DEFAULT_EXPLAINED) -> pl.LazyFrame:
+        """Predictor contributions (SHAP values) behind :meth:`explanations_of`.
+
+        One row per explained offer and model input, before aggregation:
+        the value seen, its contribution and the propensity of the offer.
+        """
+        from ._explanations import explanation_rows
+
+        if self.world is None:
+            raise ValueError("Only generated demo data has an explanations view.")
+        return explanation_rows(self.world, self.interactions, configuration, explained)
+
+    @cached_property
     def interaction_counts(self) -> pl.LazyFrame:
         """Daily impressions and positive responses per treatment.
 
@@ -172,6 +252,58 @@ class DemoData:
             for m in adm_models(self.world.spec)
         ]
         return pl.DataFrame(rows, schema=_MODEL_COLUMNS, orient="row")
+
+    def write_parquet(self, path: str | os.PathLike = ".", *, explained: int = DEFAULT_EXPLAINED) -> dict[str, Path]:
+        """Write the decision funnel, the explanations and the score distribution as Parquet files.
+
+        These views have no Pega dataset export here; :meth:`write_ds_export`
+        writes the other views. The files can be read back with
+        :meth:`pdstools.decision_analyzer.DecisionAnalyzer.from_decision_analyzer` and, per
+        configuration folder, :meth:`pdstools.explanations.Explanations.from_aggregates`.
+
+        Parameters
+        ----------
+        path : str or os.PathLike, default "."
+            Existing or new directory to write into.
+        explained : int, keyword-only, default 2000
+            Number of scored offers to explain per Gradient Boost configuration.
+
+        Returns
+        -------
+        dict[str, Path]
+            Written file per view: ``decision_analyzer``, ``score_distribution`` and, for every
+            Gradient Boost configuration that scores offers,
+            ``explanations/<configuration>/contributions``, ``.../overall``
+            and ``.../contextual``.
+        """
+        if self.world is None:
+            raise ValueError("Only generated demo data can be written as Parquet files.")
+
+        from ._decisions import decision_funnel
+        from ._distribution import score_distributions
+        from ._explanations import explanation_aggregates, explanation_rows, gradient_boost_configurations
+
+        folder = Path(path)
+        folder.mkdir(parents=True, exist_ok=True)
+        files = {"decision_analyzer": folder / "decision_analyzer.parquet"}
+        decision_funnel(self.world, self.interactions, self.decisions).collect().write_parquet(
+            files["decision_analyzer"]
+        )
+        files["score_distribution"] = folder / "score_distribution.parquet"
+        score_distributions(self.world).collect().write_parquet(files["score_distribution"])
+        for configuration in gradient_boost_configurations(self.world.spec):
+            target = folder / "explanations" / configuration
+            target.mkdir(parents=True, exist_ok=True)
+            rows = explanation_rows(self.world, self.interactions, configuration, explained).collect()
+            overall, contextual = explanation_aggregates(rows.lazy())
+            for view, name, frame in (
+                ("contributions", "CONTRIBUTIONS.parquet", rows),
+                ("overall", "OVERVIEW.parquet", overall.collect()),
+                ("contextual", "BY_CONTEXT.parquet", contextual.collect()),
+            ):
+                files[f"explanations/{configuration}/{view}"] = target / name
+                frame.write_parquet(target / name)
+        return files
 
     def write_ds_export(
         self,
@@ -258,8 +390,8 @@ def _ndjson(frame: pl.LazyFrame) -> bytes:
 
 
 @cache
-def _cached_demo(world: SampleWorld, interactions: int) -> DemoData:
-    return DemoData(world, interactions)
+def _cached_demo(world: SampleWorld, interactions: int, decisions: int) -> DemoData:
+    return DemoData(world, interactions, decisions=decisions)
 
 
 @cache
@@ -276,8 +408,9 @@ def demo_data(
     interactions: int = DEFAULT_INTERACTIONS,
     source: Literal["generated", "snapshot"] = "generated",
     spec: SampleSpec = DEFAULT_SPEC,
+    decisions: int = DEFAULT_DECISIONS,
 ) -> DemoData:
-    """Synthetic CDH demo data: datamart, prediction and Interaction History.
+    """Synthetic CDH demo data: datamart, prediction, Interaction History and decisions.
 
     By default, all views come from one seeded synthetic world generated on
     demand, so models, predictions and interactions tell the same story.
@@ -312,12 +445,15 @@ def demo_data(
         The default is the built-in retail-banking catalog. Build your own
         from the records in :mod:`pdstools.sample_data`; ``stories=()`` and
         ``cases=()`` give a control world in which nothing is planted.
+    decisions : int, default 5000
+        Number of the sampled decisions written to the Decision Analyzer
+        view, evenly spread over the window.
 
     Returns
     -------
     DemoData
-        Bundle with ``datamart``, ``prediction`` and ``ih`` views, built
-        lazily on first access.
+        Bundle with ``datamart``, ``prediction``, ``ih`` and
+        ``decision_analyzer`` views, built lazily on first access.
 
     Examples
     --------
@@ -346,6 +482,7 @@ def demo_data(
             or scale != 1.0
             or interactions != DEFAULT_INTERACTIONS
             or spec != DEFAULT_SPEC
+            or decisions != DEFAULT_DECISIONS
         ):
             raise ValueError(
                 "The stored demo snapshot has fixed settings: 182 days, seed 42, "
@@ -355,5 +492,5 @@ def demo_data(
 
     world = sample_world(seed=seed, days=days, end=end, scale=scale, spec=spec)
     if seed is None:
-        return DemoData(world, int(interactions))
-    return _cached_demo(world, int(interactions))
+        return DemoData(world, int(interactions), decisions=int(decisions))
+    return _cached_demo(world, int(interactions), int(decisions))
