@@ -1,11 +1,837 @@
 <!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta http-equiv="refresh" content="0; url=https://pegasystems.github.io/pega-datascientist-tools/5.1.1/articles/thompsonsampling.html">
-    <title>Redirecting…</title>
-  </head>
+<html class="no-js" lang="en" data-content_root="../">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="ADM NB Explained" href="ADMExplained.html"><link rel="prev" title="Adaptive Gradient Boosting (AGB) Explained" href="AGBExplained.html">
+        <link rel="prefetch" href="../_static/pegasystems-inc-vector-logo.svg" as="image">
+
+    <link rel="shortcut icon" href="../_static/pegasystems-inc-vector-logo.svg"><!-- Generated with Sphinx 9.0.4 and Furo 2025.12.19 -->
+        <title>Thompson Sampling - pdstools</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="../_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../_static/nbsphinx-code-cells.css?v=2aa19091" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo-extensions.css?v=8dab3a3b" />
+    <link rel="stylesheet" type="text/css" href="../_static/version-switcher.css?v=6293ef20" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+      }
+    }
+  }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+
+</head>
   <body>
-    <p>Redirecting to <a href="https://pegasystems.github.io/pega-datascientist-tools/5.1.1/articles/thompsonsampling.html">the documentation</a>.</p>
-  </body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../index.html"><div class="brand">pdstools</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><div class="sidebar-scroll"><a class="sidebar-brand" href="../index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="../_static/pegasystems-inc-vector-logo.svg" alt="Logo"/>
+  </div>
+  
+  <span class="sidebar-brand-text">pdstools</span>
+  
+</a><div class="version-switcher" data-current-version="5.1.1">
+  <label for="pdstools-version-select">Version</label>
+  <select id="pdstools-version-select" aria-label="Select documentation version">
+    <option value="">5.1.1</option>
+  </select>
+</div><form class="sidebar-search-container" method="get" action="../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-tree">
+  <p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../GettingStarted.html">Getting Started for Data Scientists</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../GettingStartedWithTheStandAloneApplication.html">Getting Started with the ADM Health Check Tool</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../GettingStartedWithDecisionAnalyzer.html">Getting Started with the Decision Analyzer Tool</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../logging.html">Logging and Debugging</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="Example_ADM_Analysis.html">Example ADM analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Example_IH_Analysis.html">Example IH (Interaction History) Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="Predictions.html">Example Prediction Studio Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="vf_analysis.html">Value Finder Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="explainability_extract.html">Explainability Extract Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="decision_analyzer.html">Decision Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hds_analysis.html">HDS (Historical Data Set) Analysis and Finding new Features</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ADMBinningInsights.html">Customer Profiles from ADM-NB Models</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Articles</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="AGBExplained.html">Adaptive Gradient Boosting (AGB) Explained</a></li>
+<li class="toctree-l1 current current-page"><a class="current reference internal" href="#">Thompson Sampling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ADMExplained.html">ADM NB Explained</a></li>
+<li class="toctree-l1"><a class="reference internal" href="agb_global_explanations.html">Global Explanations for Adaptive Gradient Boosting Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ConversionModeling.html">Conversion Modeling</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference Information</span></p>
+<ul>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../reference.html">Additional References</a><input aria-label="Toggle navigation of Additional References" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference external" href="https://github.com/pegasystems/pega-datascientist-tools/releases">Changelog</a></li>
+<li class="toctree-l2"><a class="reference external" href="https://github.com/pegasystems/pega-datascientist-tools">GitHub Repository</a></li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Documentation</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../cli.html">Command Line Interface</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../autoapi/index.html">API Reference</a><input aria-label="Toggle navigation of API Reference" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../autoapi/pdstools/index.html">pdstools</a><input aria-label="Toggle navigation of pdstools" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../autoapi/pdstools/adm/index.html">pdstools.adm</a><input aria-label="Toggle navigation of pdstools.adm" class="toctree-checkbox" id="toctree-checkbox-4" name="toctree-checkbox-4" role="switch" type="checkbox"/><label for="toctree-checkbox-4"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/adm/ADMDatamart/index.html">pdstools.adm.ADMDatamart</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/adm/Aggregates/index.html">pdstools.adm.Aggregates</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/adm/Analysis/index.html">pdstools.adm.Analysis</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/adm/BinAggregator/index.html">pdstools.adm.BinAggregator</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/adm/HealthCheckImport/index.html">pdstools.adm.HealthCheckImport</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/adm/HealthCheckMarkdown/index.html">pdstools.adm.HealthCheckMarkdown</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/adm/Plots/index.html">pdstools.adm.Plots</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/adm/Reports/index.html">pdstools.adm.Reports</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/adm/Schema/index.html">pdstools.adm.Schema</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/adm/trees/index.html">pdstools.adm.trees</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../autoapi/pdstools/cli/index.html">pdstools.cli</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../autoapi/pdstools/data_quality/index.html">pdstools.data_quality</a></li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../autoapi/pdstools/decision_analyzer/index.html">pdstools.decision_analyzer</a><input aria-label="Toggle navigation of pdstools.decision_analyzer" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/decision_analyzer/DecisionAnalyzer/index.html">pdstools.decision_analyzer.DecisionAnalyzer</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/decision_analyzer/column_schema/index.html">pdstools.decision_analyzer.column_schema</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/decision_analyzer/data_read_utils/index.html">pdstools.decision_analyzer.data_read_utils</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/decision_analyzer/plots/index.html">pdstools.decision_analyzer.plots</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/decision_analyzer/stage_grouping/index.html">pdstools.decision_analyzer.stage_grouping</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/decision_analyzer/utils/index.html">pdstools.decision_analyzer.utils</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../autoapi/pdstools/explanations/index.html">pdstools.explanations</a><input aria-label="Toggle navigation of pdstools.explanations" class="toctree-checkbox" id="toctree-checkbox-6" name="toctree-checkbox-6" role="switch" type="checkbox"/><label for="toctree-checkbox-6"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/explanations/Aggregates/index.html">pdstools.explanations.Aggregates</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/explanations/ContextOperations/index.html">pdstools.explanations.ContextOperations</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/explanations/Explanations/index.html">pdstools.explanations.Explanations</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/explanations/Plots/index.html">pdstools.explanations.Plots</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/explanations/Reports/index.html">pdstools.explanations.Reports</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/explanations/Schema/index.html">pdstools.explanations.Schema</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../autoapi/pdstools/ih/index.html">pdstools.ih</a><input aria-label="Toggle navigation of pdstools.ih" class="toctree-checkbox" id="toctree-checkbox-7" name="toctree-checkbox-7" role="switch" type="checkbox"/><label for="toctree-checkbox-7"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/ih/Aggregates/index.html">pdstools.ih.Aggregates</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/ih/IH/index.html">pdstools.ih.IH</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/ih/Plots/index.html">pdstools.ih.Plots</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/ih/Schema/index.html">pdstools.ih.Schema</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../autoapi/pdstools/impactanalyzer/index.html">pdstools.impactanalyzer</a><input aria-label="Toggle navigation of pdstools.impactanalyzer" class="toctree-checkbox" id="toctree-checkbox-8" name="toctree-checkbox-8" role="switch" type="checkbox"/><label for="toctree-checkbox-8"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/impactanalyzer/ImpactAnalyzer/index.html">pdstools.impactanalyzer.ImpactAnalyzer</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/impactanalyzer/Plots/index.html">pdstools.impactanalyzer.Plots</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/impactanalyzer/Schema/index.html">pdstools.impactanalyzer.Schema</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/impactanalyzer/statistics/index.html">pdstools.impactanalyzer.statistics</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../autoapi/pdstools/infinity/index.html">pdstools.infinity</a><input aria-label="Toggle navigation of pdstools.infinity" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/infinity/client/index.html">pdstools.infinity.client</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/infinity/internal/index.html">pdstools.infinity.internal</a></li>
+<li class="toctree-l4 has-children"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/index.html">pdstools.infinity.resources</a><input aria-label="Toggle navigation of pdstools.infinity.resources" class="toctree-checkbox" id="toctree-checkbox-10" name="toctree-checkbox-10" role="switch" type="checkbox"/><label for="toctree-checkbox-10"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l5 has-children"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/knowledge_buddy/index.html">pdstools.infinity.resources.knowledge_buddy</a><input aria-label="Toggle navigation of pdstools.infinity.resources.knowledge_buddy" class="toctree-checkbox" id="toctree-checkbox-11" name="toctree-checkbox-11" role="switch" type="checkbox"/><label for="toctree-checkbox-11"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l6"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/knowledge_buddy/knowledge_buddy/index.html">pdstools.infinity.resources.knowledge_buddy.knowledge_buddy</a></li>
+</ul>
+</li>
+<li class="toctree-l5 has-children"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/index.html">pdstools.infinity.resources.prediction_studio</a><input aria-label="Toggle navigation of pdstools.infinity.resources.prediction_studio" class="toctree-checkbox" id="toctree-checkbox-12" name="toctree-checkbox-12" role="switch" type="checkbox"/><label for="toctree-checkbox-12"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l6"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/base/index.html">pdstools.infinity.resources.prediction_studio.base</a></li>
+<li class="toctree-l6"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/local_model_utils/index.html">pdstools.infinity.resources.prediction_studio.local_model_utils</a></li>
+<li class="toctree-l6"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/model_security/index.html">pdstools.infinity.resources.prediction_studio.model_security</a></li>
+<li class="toctree-l6 has-children"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/schemas/index.html">pdstools.infinity.resources.prediction_studio.schemas</a><input aria-label="Toggle navigation of pdstools.infinity.resources.prediction_studio.schemas" class="toctree-checkbox" id="toctree-checkbox-13" name="toctree-checkbox-13" role="switch" type="checkbox"/><label for="toctree-checkbox-13"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l7"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/schemas/model/index.html">pdstools.infinity.resources.prediction_studio.schemas.model</a></li>
+<li class="toctree-l7"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/schemas/model_instance/index.html">pdstools.infinity.resources.prediction_studio.schemas.model_instance</a></li>
+<li class="toctree-l7"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/schemas/notification/index.html">pdstools.infinity.resources.prediction_studio.schemas.notification</a></li>
+<li class="toctree-l7"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/schemas/prediction/index.html">pdstools.infinity.resources.prediction_studio.schemas.prediction</a></li>
+</ul>
+</li>
+<li class="toctree-l6"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/types/index.html">pdstools.infinity.resources.prediction_studio.types</a></li>
+<li class="toctree-l6 has-children"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/v24_1/index.html">pdstools.infinity.resources.prediction_studio.v24_1</a><input aria-label="Toggle navigation of pdstools.infinity.resources.prediction_studio.v24_1" class="toctree-checkbox" id="toctree-checkbox-14" name="toctree-checkbox-14" role="switch" type="checkbox"/><label for="toctree-checkbox-14"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l7"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/v24_1/prediction/index.html">pdstools.infinity.resources.prediction_studio.v24_1.prediction</a></li>
+<li class="toctree-l7"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/v24_1/prediction_studio/index.html">pdstools.infinity.resources.prediction_studio.v24_1.prediction_studio</a></li>
+<li class="toctree-l7"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/v24_1/repository/index.html">pdstools.infinity.resources.prediction_studio.v24_1.repository</a></li>
+</ul>
+</li>
+<li class="toctree-l6 has-children"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/v24_2/index.html">pdstools.infinity.resources.prediction_studio.v24_2</a><input aria-label="Toggle navigation of pdstools.infinity.resources.prediction_studio.v24_2" class="toctree-checkbox" id="toctree-checkbox-15" name="toctree-checkbox-15" role="switch" type="checkbox"/><label for="toctree-checkbox-15"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l7"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/v24_2/champion_challenger/index.html">pdstools.infinity.resources.prediction_studio.v24_2.champion_challenger</a></li>
+<li class="toctree-l7"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/v24_2/datamart_export/index.html">pdstools.infinity.resources.prediction_studio.v24_2.datamart_export</a></li>
+<li class="toctree-l7"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/v24_2/model/index.html">pdstools.infinity.resources.prediction_studio.v24_2.model</a></li>
+<li class="toctree-l7"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/v24_2/model_upload/index.html">pdstools.infinity.resources.prediction_studio.v24_2.model_upload</a></li>
+<li class="toctree-l7"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/v24_2/prediction/index.html">pdstools.infinity.resources.prediction_studio.v24_2.prediction</a></li>
+<li class="toctree-l7"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/v24_2/prediction_studio/index.html">pdstools.infinity.resources.prediction_studio.v24_2.prediction_studio</a></li>
+<li class="toctree-l7"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/v24_2/repository/index.html">pdstools.infinity.resources.prediction_studio.v24_2.repository</a></li>
+</ul>
+</li>
+<li class="toctree-l6 has-children"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/v25_1/index.html">pdstools.infinity.resources.prediction_studio.v25_1</a><input aria-label="Toggle navigation of pdstools.infinity.resources.prediction_studio.v25_1" class="toctree-checkbox" id="toctree-checkbox-16" name="toctree-checkbox-16" role="switch" type="checkbox"/><label for="toctree-checkbox-16"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l7"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/v25_1/model/index.html">pdstools.infinity.resources.prediction_studio.v25_1.model</a></li>
+<li class="toctree-l7"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/v25_1/prediction/index.html">pdstools.infinity.resources.prediction_studio.v25_1.prediction</a></li>
+<li class="toctree-l7"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/v25_1/prediction_studio/index.html">pdstools.infinity.resources.prediction_studio.v25_1.prediction_studio</a></li>
+</ul>
+</li>
+<li class="toctree-l6 has-children"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/v26_1/index.html">pdstools.infinity.resources.prediction_studio.v26_1</a><input aria-label="Toggle navigation of pdstools.infinity.resources.prediction_studio.v26_1" class="toctree-checkbox" id="toctree-checkbox-17" name="toctree-checkbox-17" role="switch" type="checkbox"/><label for="toctree-checkbox-17"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l7"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/v26_1/champion_challenger/index.html">pdstools.infinity.resources.prediction_studio.v26_1.champion_challenger</a></li>
+<li class="toctree-l7"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/v26_1/datamart_export/index.html">pdstools.infinity.resources.prediction_studio.v26_1.datamart_export</a></li>
+<li class="toctree-l7"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/v26_1/model/index.html">pdstools.infinity.resources.prediction_studio.v26_1.model</a></li>
+<li class="toctree-l7"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/v26_1/model_upload/index.html">pdstools.infinity.resources.prediction_studio.v26_1.model_upload</a></li>
+<li class="toctree-l7"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/v26_1/prediction/index.html">pdstools.infinity.resources.prediction_studio.v26_1.prediction</a></li>
+<li class="toctree-l7"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/v26_1/prediction_studio/index.html">pdstools.infinity.resources.prediction_studio.v26_1.prediction_studio</a></li>
+<li class="toctree-l7"><a class="reference internal" href="../autoapi/pdstools/infinity/resources/prediction_studio/v26_1/repository/index.html">pdstools.infinity.resources.prediction_studio.v26_1.repository</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../autoapi/pdstools/pega_io/index.html">pdstools.pega_io</a><input aria-label="Toggle navigation of pdstools.pega_io" class="toctree-checkbox" id="toctree-checkbox-18" name="toctree-checkbox-18" role="switch" type="checkbox"/><label for="toctree-checkbox-18"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/pega_io/API/index.html">pdstools.pega_io.API</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/pega_io/Anonymization/index.html">pdstools.pega_io.Anonymization</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/pega_io/File/index.html">pdstools.pega_io.File</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/pega_io/S3/index.html">pdstools.pega_io.S3</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/pega_io/action_analysis/index.html">pdstools.pega_io.action_analysis</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../autoapi/pdstools/prediction/index.html">pdstools.prediction</a><input aria-label="Toggle navigation of pdstools.prediction" class="toctree-checkbox" id="toctree-checkbox-19" name="toctree-checkbox-19" role="switch" type="checkbox"/><label for="toctree-checkbox-19"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/prediction/Plots/index.html">pdstools.prediction.Plots</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/prediction/Prediction/index.html">pdstools.prediction.Prediction</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/prediction/Schema/index.html">pdstools.prediction.Schema</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../autoapi/pdstools/reports/index.html">pdstools.reports</a><input aria-label="Toggle navigation of pdstools.reports" class="toctree-checkbox" id="toctree-checkbox-20" name="toctree-checkbox-20" role="switch" type="checkbox"/><label for="toctree-checkbox-20"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4 has-children"><a class="reference internal" href="../autoapi/pdstools/reports/GlobalExplanations/index.html">pdstools.reports.GlobalExplanations</a><input aria-label="Toggle navigation of pdstools.reports.GlobalExplanations" class="toctree-checkbox" id="toctree-checkbox-21" name="toctree-checkbox-21" role="switch" type="checkbox"/><label for="toctree-checkbox-21"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l5 has-children"><a class="reference internal" href="../autoapi/pdstools/reports/GlobalExplanations/scripts/index.html">pdstools.reports.GlobalExplanations.scripts</a><input aria-label="Toggle navigation of pdstools.reports.GlobalExplanations.scripts" class="toctree-checkbox" id="toctree-checkbox-22" name="toctree-checkbox-22" role="switch" type="checkbox"/><label for="toctree-checkbox-22"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l6"><a class="reference internal" href="../autoapi/pdstools/reports/GlobalExplanations/scripts/generate_report/index.html">pdstools.reports.GlobalExplanations.scripts.generate_report</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../autoapi/pdstools/resources/index.html">pdstools.resources</a></li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../autoapi/pdstools/utils/index.html">pdstools.utils</a><input aria-label="Toggle navigation of pdstools.utils" class="toctree-checkbox" id="toctree-checkbox-23" name="toctree-checkbox-23" role="switch" type="checkbox"/><label for="toctree-checkbox-23"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/utils/cdh_utils/index.html">pdstools.utils.cdh_utils</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/utils/color_mapping/index.html">pdstools.utils.color_mapping</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/utils/datasets/index.html">pdstools.utils.datasets</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/utils/errors/index.html">pdstools.utils.errors</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/utils/metric_limits/index.html">pdstools.utils.metric_limits</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/utils/namespaces/index.html">pdstools.utils.namespaces</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/utils/number_format/index.html">pdstools.utils.number_format</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/utils/pega_outcomes/index.html">pdstools.utils.pega_outcomes</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/utils/pega_template/index.html">pdstools.utils.pega_template</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/utils/plot_utils/index.html">pdstools.utils.plot_utils</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/utils/polars_ext/index.html">pdstools.utils.polars_ext</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/utils/progress_utils/index.html">pdstools.utils.progress_utils</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/utils/report_utils/index.html">pdstools.utils.report_utils</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/utils/show_versions/index.html">pdstools.utils.show_versions</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/utils/streamlit_utils/index.html">pdstools.utils.streamlit_utils</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/utils/table_definitions/index.html">pdstools.utils.table_definitions</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/utils/types/index.html">pdstools.utils.types</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../autoapi/pdstools/valuefinder/index.html">pdstools.valuefinder</a><input aria-label="Toggle navigation of pdstools.valuefinder" class="toctree-checkbox" id="toctree-checkbox-24" name="toctree-checkbox-24" role="switch" type="checkbox"/><label for="toctree-checkbox-24"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/valuefinder/Aggregates/index.html">pdstools.valuefinder.Aggregates</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/valuefinder/Plots/index.html">pdstools.valuefinder.Plots</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/valuefinder/Schema/index.html">pdstools.valuefinder.Schema</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../autoapi/pdstools/valuefinder/ValueFinder/index.html">pdstools.valuefinder.ValueFinder</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+</div>
+</div>
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="view-this-page">
+  <a class="muted-link" href="../_sources/articles/thompsonsampling.ipynb.txt" title="View this page">
+    <svg><use href="#svg-eye"></use></svg>
+    <span class="visually-hidden">View this page</span>
+  </a>
+</div>
+<div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <blockquote>
+<div><p><strong>📦 Optional dependencies</strong></p>
+<p>This article uses features from the pdstools <code class="docutils literal notranslate"><span class="pre">adm</span></code> extra. Install with your favorite package manager, e.g. <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;pdstools[adm]&quot;</span></code>.</p>
+<p>The notebook also uses <code class="docutils literal notranslate"><span class="pre">scipy</span></code>, which is not shipped with pdstools — install it separately.</p>
+</div></blockquote>
+<section id="Thompson-Sampling">
+<h1>Thompson Sampling<a class="headerlink" href="#Thompson-Sampling" title="Link to this heading">¶</a></h1>
+<p>Pega Customer Decision Hub uses a mechanism called Thompson Sampling, which is a method to sample the propensities from a distribution that centers around the model propensity. The width of the distribution depends on the evidence the model has seen. For new actions the propensities are random between 0 and 1. When the model gathers more evidence, the sampled propensities get closer to the model propensities.</p>
+<p>This mechanism helps in a few different ways. For outbound channels, when multiple new actions are launched, they will all have the same 0.5 propensity (that is where a new model starts). Thompson Sampling effectively adds a bit of noise so it is not always the same new action that gets selected. For both inbound and outbound channels, Thompson Sampling helps to add some extra “exploration” to the models in the early phases.</p>
+<p>See also:</p>
+<ul class="simple">
+<li><p><a class="reference external" href="https://en.wikipedia.org/wiki/Thompson_sampling">https://en.wikipedia.org/wiki/Thompson_sampling</a></p></li>
+<li><p><a class="reference external" href="https://docs.pega.com/bundle/customer-decision-hub/page/customer-decision-hub/cdh-portal/actions-model-learning.html">https://docs.pega.com/bundle/customer-decision-hub/page/customer-decision-hub/cdh-portal/actions-model-learning.html</a></p></li>
+</ul>
+<section id="Spread-of-the-Thompson-Sampled-propensities">
+<h2>Spread of the Thompson Sampled propensities<a class="headerlink" href="#Spread-of-the-Thompson-Sampled-propensities" title="Link to this heading">¶</a></h2>
+<p>The following plot shows how the spread of sampled propensities narrows with more responses received by the models. We show simulated results for a few different model propensities.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[3]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">ThompsonSamplingSpread</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area rendered_html docutils container">
+<script>
+window.PlotlyConfig = {MathJaxConfig: 'local'};
+if (window.MathJax && window.MathJax.Hub && window.MathJax.Hub.Config) {window.MathJax.Hub.Config({SVG: {font: "STIX-Web"}});}
+</script>
+<script type="module">import "https://cdn.plot.ly/plotly-3.5.0.min"</script></div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area rendered_html docutils container">
+<div>            <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/MathJax.js?config=TeX-AMS-MML_SVG"></script><script>if (window.MathJax && window.MathJax.Hub && window.MathJax.Hub.Config) {window.MathJax.Hub.Config({SVG: {font: "STIX-Web"}});}</script>                <script>window.PlotlyConfig = {MathJaxConfig: 'local'};</script>
+        <script charset="utf-8" src="https://cdn.plot.ly/plotly-3.5.0.min.js" integrity="sha256-fHbNLP+GlIXN+efbQec78UkemUz3NJp7UmfGxC1tNxs=" crossorigin="anonymous"></script>                <div id="00b8122f-0912-4f85-bd85-bb14de1fa22a" class="plotly-graph-div" style="height:525px; width:100%;"></div>            <script>                window.PLOTLYENV=window.PLOTLYENV || {};                                if (document.getElementById("00b8122f-0912-4f85-bd85-bb14de1fa22a")) {                    Plotly.newPlot(                        "00b8122f-0912-4f85-bd85-bb14de1fa22a",                        [{"hovertemplate":"Number of positive responses in the Adaptive Model=%{x}\u003cbr\u003eSampled Propensity=%{y}\u003cbr\u003ePropensity=%{marker.color}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"","marker":{"color":{"dtype":"f8","bdata":"exSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD97FK5H4XqEP3sUrkfheoQ\u002fexSuR+F6hD+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmak\u002fmpmZmZmZqT+amZmZmZmpP5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002fmpmZmZmZuT+amZmZmZm5P5qZmZmZmbk\u002f"},"coloraxis":"coloraxis","opacity":0.6,"symbol":"circle","size":3},"mode":"markers","name":"","orientation":"v","showlegend":false,"x":{"dtype":"f8","bdata":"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"},"xaxis":"x","y":{"dtype":"f4","bdata":"PXkZPDCBKzypCQo8N+ogPJmjDTzPHS882P4hPPmrITx9GhQ8\u002fuwsPHPNITzRQBw8JP4yPIjOJjwVKy88emAFPFqJJTw7hRc8MqoePChPHjwgpzM8K3YiPIMOITzSZy08vMYnPLCXITxmSCI8SKYbPAfiJjwqzB886YopPPkFHzzX6iA8xe0oPLVdHTwhlhs8rYgfPFjOJDx7fCg8Bo8wPCPtIDzRsCw833QlPIFRIzzmMis8Cr0lPEAdJTwslRU85CEsPNI5JzwBayM8XkUjPPWeIDxZej08CysgPHgyHTxJjyM8u5ssPDvaLzydbyg8JzohPLTLKjzNjCU8Ic0tPNutJDxSzCA81ucsPFkVGjxxeiw81sMbPO5MHTwYQSE8pvEiPKSRJTxx6DU8O\u002fgcPPWKJDyDwhY8Z9AePEf+MDzBJCA8hpUePIBaEzzEUCU8cZInPJSGKTxhPBo82h8uPCFKHTyCKi8811UmPLZiMjy9HzA8STgqPOfcKjz4ER88wcUhPCxLKjyBCyQ8S7ovPLUTNDzc+CY8UN4pPABGJzy0hx48gTInPP6hHDwilxo8sGQqPDQfLTzgpCQ8b5ohPGbrJzxTSSU864sqPK1QJTxJch08Y74oPAv0ETwcsyM8DZwdPPhPIjy2bA48TqoqPGYNJjwwyyo8Dq8gPLgjGDw2bRg85GoiPMotLTyvOCU82AAePHAuHTzyWS08mkgoPHRGITzicSU8og4wPIgeJDxi5yg8+4ksPKRTJDz3xyw8JxQjPA1LLjwOYS48eigdPHbgJDwJBis8TAEdPOWWFjwvDyQ8\u002f4YzPGydJDzdiyg8OsEZPJhOJTzC+CM8gX0fPHpzHjyESSQ8NZUpPAg5LTxKGSU8CA3kO9pZIzyQbSA8U+4dPBmnCDwuuCY8re0ePHHhGzxCMTE8Nd8bPEqqIzxB8TM864gcPJyzJzwFnhw8B7IbPFR6IjzjIiw8sT4UPBBAIDyU3Cs8zzQmPMaEGzxiTyM8cj0lPEqeHjyeoiA8ygUwPAr3IzwW+yA8OxgoPBW6OTzbvCY85kojPPtVIjyS6yc8P6AlPKfvKTw78CM8UZYgPKKSJTzhUSU8CcsxPGuDGzxFvyM8WT07PM4bMTyyJCE8nT8YPFkPIDw11Ck8a+EjPKFtIzx4DyY81YosPFNXHTzVoiA8iSotPBPdGzyZfSM8c1giPFhYHzwTWBs8JMAsPI\u002fYJDykTB48n7BWPEq2ETzJ6SA8z7IgPD3FKDxKdxs8x\u002fwmPPZTIzw1dSk8+NQdPB7ZJjwFvig8TZUhPIyYKDwOPyU83swhPIjeHTzsDS48CacqPAkWVD3pe1Y9ONM\u002fPQPkTj2mxzw9xWdSPa96Rj0QqlU9ayo0PRvRfD07B0w99jRTPZonRj2D+V49b1VVPW7IRj3uv1s9FFs3PZ8DST0b32I9AA9MPYcKVj1hDlE97EJlPYKlOz2yYUc9HNtQPf1TSD3PYk099cxTPZC5Uj1v8E09RbpRPTECXj0tFUg9\u002fbNGPQFPIT398kg945tTPdaXSj0\u002f9kc9NdNXPUoCST0h5FA9h0NaPT5ASD13ckk96m5LPWvxTD0oEDU9ELZIPUS2WD3T+Ek9KaBHPVQOTj1l4lc9W9lIPUKUTD3reko9ubRqPUaXHz0ill091W5FPZVpQD2JuD89EkpRPemyRD1VFVQ9LatKPUs8Tj1B0GU9WqxSPYZSSj1dbk09TYtOPd0hRz3D5kc9ksRePRASRD2aXEo9ElhHPRZpRz0mp0w9h2hXPRpcTj2h\u002fVE99JFBPTo9RD0q+zs94PxUPVoaQD312FE9EtxQPbJvSj2yuE09vUVVPdEvQz3WEFQ95C9APWM4ST1rKkQ9iKVLPV3VQz11iks9dZZVPeCgVD0qOUI9L7RAPYWSOD33U0I9gGpRPe6DRT2VhEM9T9pLPU4CTj1WpVA9gaVHPW6nTD0aA1U9Lv9NPQHaQz3z31M9muRQPc\u002f7RT1wAzU9WOlSPWhrTz3L40s9RE5GPVgoVj1Psz49quBIPS3PSD1teEE9YfRTPQrnTz247Uc9DrZEPVVKWT2HWV49cr9RPfa6WD28r0g9Ptk4PTByRD13vCo9xyNJPWqMRD3Kw0k9MFVnPZ24TD1ISkc97KlHPYa6SD3hAVY9CblGPWQMUT1d31c9ouRdPRyGST1EyVQ9imQ1PTxBSz0yZWA9OldFPZiKVz2P9k09r0BNPY4vWD2xGi89j1xUPRt\u002fVT0e5U09bMRTPQC6Uz1JpEc9SA9MPbzOQD3riU49PIFXPfgOSj3bC0Y9w7hTPcdZMj2vME09YD5CPfJkUz2RODs9weZOPXa0Uz3taEo9yRJLPaRbTj0yS0E9FQ9LPbw7PD1C2988v\u002flOPciNTz2xo0Y9B1VBPey7Xj1Ts1c9NpRFPVlAPz0AoFQ9YkJFPcxSRT2NgkM963hTPSeYXT0OhEw9pl5GPTyTNT1zlkU9kiZBPc06Rz3JQFc9NM1QPZQkUz3XbE8959BEPXTYUz3EI1Y9NXRQPW5bTD0Jyl89JkFEPVsGTT0yglY9+ANRPW78kD2c6Eg9g01TPfkEUD3jskU9KqpRPRTlRz38LUk99klOPWokNj0O10o9xg5NPVyiSD0dkj89TolEPTN0Tj2DmU89DNZTPdSWUz1yAsw9oWTUPd8+1z1RZc89AzvhPeiqxT1HMM49x1PKPV479T21\u002fLM9VuHQPa8Dzj2IIuk9cCHOPWfUzD1j2LI9c73GPWNKzj0cidM9vBrCPa0h4T0lb8U9qy3iPdQDxz0Hg8g94FnCPUYP1j3NAMo9F+PKPbtvzT25PNc9yYLOPTjbwj3sl9E9EOjFPWObxD3\u002fmtw9dzLMPXqNzz1Q6NE9PNDDPdwyyT2Qcdo9hlzJPWazyj2p7Mk9M2LGPZuJ1D2XL909qhz0PUJOxT2v1s09w6riPeoZvz0QzME9PCHOPWcO3T0ZT9Q95onLPeEK8T2VYLk9j9nOPbwuzD2m\u002ftc9\u002fPjEPUexzD2g5Ms9eIjMPXbw0D0RYtI9Q9nQPVTN2D3pAM89AIvDPeGv1j02PtE9XO7cPX\u002fXuz0L8NM9yO\u002fJPTLu1z3R6co9VPDLPdUM1T3fPdY99IjEPRIxvz3uiM09Oh7LPbg+2j2I6c89KmjOPZ3SvT2VftY9RbDMPU2c1D3ZNuI9HFDMPX1o0j3W8rs91STMPSSPzj2kDMY9oqzfPd9VzT0YMso9GQTQPWl21D2P+\u002fc9WcrMPUNKzD2b+ss9sby7PRCdzT2wgc49QNXWPcHZ0D2Jsuo9z3PLPWxqyD01fto9kU\u002fCPXmExz0BI9M9EC7APSa71D0as9E9fKbYPdyGzD20WcA9fi7JPcfC0D1QMsk97u65PSgxyD3kSss9rvzEPY1Myz0IuMc94SC+PWjhyT1pptY9XtvQPVh5yj05TMM9iD7NPSQayj0h58o9manRPVAyvz3177k9wcXKPRYw2j3Iy8M9EWXdPcPV0D0Rmc89xZm6PbXLvD1pC8s9nMrBPffkzj2dTNM9DvzBPfB61z3NeHM9gz7NPVyo1D15wtM9ITPKPUXe5j3rr8w9yDHcPVJuyT25iMA9wFHIPTWg0z1fr8k93J7MPcfrxz1+1dI924bHPR0nzD1tqtA9ypy\u002fPfAO0T0vkcQ9RlrGPfTryD154b49FoLdPesy0D2eBtA9IyTaPbpKwD3OUMI9dYMKPmlKzz1liqY912jRPb\u002fGyj2ePdY9uEDEPYBr0T0jwdI97PbMPaZZ0j0Dhc89SAbHPfhxxT25Eck9whrNPeluyz0zCc89RT3sPV\u002fFyD23U8A9ONIDPkU1yz2KLNw9lDLQPbSqxz0clsQ9CcDFPVJwyT3O39I9Ef7NPTEJwT2k3sw9yOvOPZ+pxT1\u002fjaw9jhPQPd1Zwj30DtY9oUDTPQYawD0QiNE967bJPWk5zj10t7w9997NPfkXvj14bdM9\u002fi\u002fcPXQazT0PRs49FcXXPU7Y2z2uPMI9"},"yaxis":"y","type":"scatter"}],                        {"template":{"data":{"scatter":[{"type":"scatter"}]}},"xaxis":{"anchor":"y","domain":[0.0,1.0],"title":{"text":"Number of positive responses in the Adaptive Model"}},"yaxis":{"anchor":"x","domain":[0.0,1.0],"title":{"text":"Sampled Propensity"},"range":[0,0.2],"tickformat":",.0%","tickmode":"array","tickvals":[0,0.01,0.05,0.1]},"coloraxis":{"colorbar":{"title":{"text":"Propensity"}},"colorscale":[[0.0,"#440154"],[0.1111111111111111,"#482878"],[0.2222222222222222,"#3e4989"],[0.3333333333333333,"#31688e"],[0.4444444444444444,"#26828e"],[0.5555555555555556,"#1f9e89"],[0.6666666666666666,"#35b779"],[0.7777777777777778,"#6ece58"],[0.8888888888888888,"#b5de2b"],[1.0,"#fde725"]],"showscale":false},"legend":{"tracegroupgap":0},"title":{"text":"Thompson Sampling"}},                        {"responsive": true}                    ).then(function(){
+
+var gd = document.getElementById('00b8122f-0912-4f85-bd85-bb14de1fa22a');
+var x = new MutationObserver(function (mutations, observer) {{
+        var display = window.getComputedStyle(gd).display;
+        if (!display || display === 'none') {{
+            console.log([gd, 'removed!']);
+            Plotly.purge(gd);
+            observer.disconnect();
+        }}
+}});
+
+// Listen for the removal of the full notebook cells
+var notebookContainer = gd.closest('#notebook-container');
+if (notebookContainer) {{
+    x.observe(notebookContainer, {childList: true});
+}}
+
+// Listen for the clearing of the current output cell
+var outputEl = gd.closest('.output');
+if (outputEl) {{
+    x.observe(outputEl, {childList: true});
+}}
+
+                        })                };            </script>        </div></div>
+</div>
+</section>
+<section id="Convergence-of-the-Thompson-Sampled-propensities">
+<h2>Convergence of the Thompson Sampled propensities<a class="headerlink" href="#Convergence-of-the-Thompson-Sampled-propensities" title="Link to this heading">¶</a></h2>
+<p>To illustrate the fact that the Thompson Sampled propensities quickly converge to the model propensities, below plot shows the percentage of sampled propensities that are within 10% of the original model propensity.</p>
+<p>For new models (no responses) that is around 50% but at about 200 positive responses, around 90% of the sampled propensities are within 10% of the original model propensities. After 500 positive responses almost all of the sampled propensities are within that range.</p>
+<p>The colors indicate the same base propensities as before, but as can be seen, the convergence rate is independent of the base propensities.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[4]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">PercentageOfSampled</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area rendered_html docutils container">
+<div>            <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/MathJax.js?config=TeX-AMS-MML_SVG"></script><script>if (window.MathJax && window.MathJax.Hub && window.MathJax.Hub.Config) {window.MathJax.Hub.Config({SVG: {font: "STIX-Web"}});}</script>                <script>window.PlotlyConfig = {MathJaxConfig: 'local'};</script>
+        <script charset="utf-8" src="https://cdn.plot.ly/plotly-3.5.0.min.js" integrity="sha256-fHbNLP+GlIXN+efbQec78UkemUz3NJp7UmfGxC1tNxs=" crossorigin="anonymous"></script>                <div id="7c88eb44-0931-4d5c-a3aa-9b0268e5ef5c" class="plotly-graph-div" style="height:525px; width:100%;"></div>            <script>                window.PLOTLYENV=window.PLOTLYENV || {};                                if (document.getElementById("7c88eb44-0931-4d5c-a3aa-9b0268e5ef5c")) {                    Plotly.newPlot(                        "7c88eb44-0931-4d5c-a3aa-9b0268e5ef5c",                        [{"hovertemplate":"Propensity=0.01\u003cbr\u003ePositive Responses in the Adaptive Model=%{x}\u003cbr\u003ePercentage=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"0.01","line":{"color":"#1F77B4","dash":"solid"},"marker":{"symbol":"circle"},"mode":"lines","name":"0.01","orientation":"v","showlegend":true,"x":{"dtype":"f8","bdata":"AAAAAAAA8D8AAAAAAAA1QAAAAAAAgERAAAAAAACATkAAAAAAAEBUQAAAAAAAQFlAAAAAAABAXkAAAAAAAKBhQAAAAAAAIGRAAAAAAACgZkAAAAAAACBpQAAAAAAAoGtAAAAAAAAgbkAAAAAAAFBwQAAAAAAAkHFAAAAAAADQckAAAAAAABB0QAAAAAAAUHVAAAAAAACQdkAAAAAAANB3QAAAAAAAEHlAAAAAAABQekAAAAAAAJB7QAAAAAAA0HxAAAAAAAAQfkAAAAAAAFB\u002fQAAAAAAASIBAAAAAAADogEAAAAAAAIiBQAAAAAAAKIJAAAAAAADIgkAAAAAAAGiDQAAAAAAACIRAAAAAAACohEAAAAAAAEiFQAAAAAAA6IVAAAAAAACIhkAAAAAAACiHQAAAAAAAyIdAAAAAAABoiEAAAAAAAAiJQAAAAAAAqIlAAAAAAABIikAAAAAAAOiKQAAAAAAAiItAAAAAAAAojEAAAAAAAMiMQAAAAAAAaI1AAAAAAAAIjkAAAAAAAKiOQA=="},"xaxis":"x","y":{"dtype":"f8","bdata":"16NwPQrX4z\u002fNzMzMzMzkP8P1KFyPwuU\u002fpHA9Ctej6D\u002fNzMzMzMzsPx+F61G4Hu0\u002fhetRuB6F6z8fhetRuB7tPx+F61G4Hu0\u002fMzMzMzMz6z8UrkfhehTuP8P1KFyPwu0\u002fcT0K16Nw7T8K16NwPQrvP2ZmZmZmZu4\u002fw\u002fUoXI\u002fC7T+uR+F6FK7vP7gehetRuO4\u002fFK5H4XoU7j+uR+F6FK7vP1yPwvUoXO8\u002fZmZmZmZm7j8K16NwPQrvP65H4XoUru8\u002fXI\u002fC9Shc7z+uR+F6FK7vPwAAAAAAAPA\u002fCtejcD0K7z+uR+F6FK7vPwAAAAAAAPA\u002fXI\u002fC9Shc7z+uR+F6FK7vP65H4XoUru8\u002frkfhehSu7z+uR+F6FK7vP65H4XoUru8\u002fAAAAAAAA8D+uR+F6FK7vP65H4XoUru8\u002frkfhehSu7z8AAAAAAADwP65H4XoUru8\u002frkfhehSu7z8AAAAAAADwP65H4XoUru8\u002frkfhehSu7z8AAAAAAADwPwAAAAAAAPA\u002fAAAAAAAA8D8AAAAAAADwPw=="},"yaxis":"y","type":"scatter"},{"hovertemplate":"Propensity=0.05\u003cbr\u003ePositive Responses in the Adaptive Model=%{x}\u003cbr\u003ePercentage=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"0.05","line":{"color":"#FF7F0E","dash":"solid"},"marker":{"symbol":"circle"},"mode":"lines","name":"0.05","orientation":"v","showlegend":true,"x":{"dtype":"f8","bdata":"AAAAAAAA8D8AAAAAAAA1QAAAAAAAgERAAAAAAACATkAAAAAAAEBUQAAAAAAAQFlAAAAAAABAXkAAAAAAAKBhQAAAAAAAIGRAAAAAAACgZkAAAAAAACBpQAAAAAAAoGtAAAAAAAAgbkAAAAAAAFBwQAAAAAAAkHFAAAAAAADQckAAAAAAABB0QAAAAAAAUHVAAAAAAACQdkAAAAAAANB3QAAAAAAAEHlAAAAAAABQekAAAAAAAJB7QAAAAAAA0HxAAAAAAAAQfkAAAAAAAFB\u002fQAAAAAAASIBAAAAAAADogEAAAAAAAIiBQAAAAAAAKIJAAAAAAADIgkAAAAAAAGiDQAAAAAAACIRAAAAAAACohEAAAAAAAEiFQAAAAAAA6IVAAAAAAACIhkAAAAAAACiHQAAAAAAAyIdAAAAAAABoiEAAAAAAAAiJQAAAAAAAqIlAAAAAAABIikAAAAAAAOiKQAAAAAAAiItAAAAAAAAojEAAAAAAAMiMQAAAAAAAaI1AAAAAAAAIjkAAAAAAAKiOQA=="},"xaxis":"x","y":{"dtype":"f8","bdata":"7FG4HoXr4T\u002f2KFyPwvXoPz0K16NwPeo\u002frkfhehSu5z\u002fsUbgehevpP4XrUbgehes\u002fexSuR+F67D\u002fhehSuR+HqPylcj8L1KOw\u002fFK5H4XoU7j\u002fD9Shcj8LtPxSuR+F6FO4\u002fFK5H4XoU7j8UrkfhehTuP65H4XoUru8\u002fAAAAAAAA8D8K16NwPQrvPwrXo3A9Cu8\u002fXI\u002fC9Shc7z9cj8L1KFzvP2ZmZmZmZu4\u002fAAAAAAAA8D+uR+F6FK7vPwAAAAAAAPA\u002fXI\u002fC9Shc7z8AAAAAAADwP65H4XoUru8\u002frkfhehSu7z8AAAAAAADwPwAAAAAAAPA\u002fAAAAAAAA8D+uR+F6FK7vP65H4XoUru8\u002fAAAAAAAA8D+uR+F6FK7vP1yPwvUoXO8\u002fAAAAAAAA8D9cj8L1KFzvP65H4XoUru8\u002fAAAAAAAA8D8AAAAAAADwP65H4XoUru8\u002fAAAAAAAA8D8AAAAAAADwPwAAAAAAAPA\u002frkfhehSu7z8AAAAAAADwPwAAAAAAAPA\u002fAAAAAAAA8D8AAAAAAADwPw=="},"yaxis":"y","type":"scatter"},{"hovertemplate":"Propensity=0.1\u003cbr\u003ePositive Responses in the Adaptive Model=%{x}\u003cbr\u003ePercentage=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"0.1","line":{"color":"#2CA02C","dash":"solid"},"marker":{"symbol":"circle"},"mode":"lines","name":"0.1","orientation":"v","showlegend":true,"x":{"dtype":"f8","bdata":"AAAAAAAA8D8AAAAAAAA1QAAAAAAAgERAAAAAAACATkAAAAAAAEBUQAAAAAAAQFlAAAAAAABAXkAAAAAAAKBhQAAAAAAAIGRAAAAAAACgZkAAAAAAACBpQAAAAAAAoGtAAAAAAAAgbkAAAAAAAFBwQAAAAAAAkHFAAAAAAADQckAAAAAAABB0QAAAAAAAUHVAAAAAAACQdkAAAAAAANB3QAAAAAAAEHlAAAAAAABQekAAAAAAAJB7QAAAAAAA0HxAAAAAAAAQfkAAAAAAAFB\u002fQAAAAAAASIBAAAAAAADogEAAAAAAAIiBQAAAAAAAKIJAAAAAAADIgkAAAAAAAGiDQAAAAAAACIRAAAAAAACohEAAAAAAAEiFQAAAAAAA6IVAAAAAAACIhkAAAAAAACiHQAAAAAAAyIdAAAAAAABoiEAAAAAAAAiJQAAAAAAAqIlAAAAAAABIikAAAAAAAOiKQAAAAAAAiItAAAAAAAAojEAAAAAAAMiMQAAAAAAAaI1AAAAAAAAIjkAAAAAAAKiOQA=="},"xaxis":"x","y":{"dtype":"f8","bdata":"hetRuB6F4z9SuB6F61HoP7gehetRuOY\u002fmpmZmZmZ6T\u002fXo3A9CtfrP4\u002fC9Shcj+o\u002fw\u002fUoXI\u002fC7T+F61G4HoXrP7gehetRuO4\u002fZmZmZmZm7j9xPQrXo3DtPx+F61G4Hu0\u002fCtejcD0K7z+uR+F6FK7vPwrXo3A9Cu8\u002fCtejcD0K7z+4HoXrUbjuP1yPwvUoXO8\u002fXI\u002fC9Shc7z9cj8L1KFzvP65H4XoUru8\u002fXI\u002fC9Shc7z8K16NwPQrvPwAAAAAAAPA\u002fAAAAAAAA8D9cj8L1KFzvPwAAAAAAAPA\u002fAAAAAAAA8D8AAAAAAADwPwAAAAAAAPA\u002fAAAAAAAA8D8AAAAAAADwPwAAAAAAAPA\u002frkfhehSu7z8AAAAAAADwPwAAAAAAAPA\u002fAAAAAAAA8D8AAAAAAADwPwAAAAAAAPA\u002fAAAAAAAA8D+uR+F6FK7vPwAAAAAAAPA\u002frkfhehSu7z8AAAAAAADwP65H4XoUru8\u002fAAAAAAAA8D8AAAAAAADwPwAAAAAAAPA\u002fAAAAAAAA8D8AAAAAAADwPw=="},"yaxis":"y","type":"scatter"}],                        {"template":{"data":{"scatter":[{"type":"scatter"}]}},"xaxis":{"anchor":"y","domain":[0.0,1.0],"title":{"text":"Positive Responses in the Adaptive Model"}},"yaxis":{"anchor":"x","domain":[0.0,1.0],"title":{"text":"Percentage"},"tickformat":".0%"},"legend":{"title":{"text":"Propensity"},"tracegroupgap":0},"title":{"text":"Percentage of Sampled Propensities \u003cbr\u003e\u003csup\u003ethat are within 10% of the Model Propensities\u003c\u002fsup\u003e"}},                        {"responsive": true}                    ).then(function(){
+
+var gd = document.getElementById('7c88eb44-0931-4d5c-a3aa-9b0268e5ef5c');
+var x = new MutationObserver(function (mutations, observer) {{
+        var display = window.getComputedStyle(gd).display;
+        if (!display || display === 'none') {{
+            console.log([gd, 'removed!']);
+            Plotly.purge(gd);
+            observer.disconnect();
+        }}
+}});
+
+// Listen for the removal of the full notebook cells
+var notebookContainer = gd.closest('#notebook-container');
+if (notebookContainer) {{
+    x.observe(notebookContainer, {childList: true});
+}}
+
+// Listen for the clearing of the current output cell
+var outputEl = gd.closest('.output');
+if (outputEl) {{
+    x.observe(outputEl, {childList: true});
+}}
+
+                        })                };            </script>        </div></div>
+</div>
+</section>
+<section id="Beta-distribution">
+<h2>Beta distribution<a class="headerlink" href="#Beta-distribution" title="Link to this heading">¶</a></h2>
+<p>In principle, Thompson Sampling is based on the <span class="math notranslate nohighlight">\(\beta\)</span>-distribution (<a class="reference external" href="https://en.wikipedia.org/wiki/Beta_distribution">https://en.wikipedia.org/wiki/Beta_distribution</a>) with “positive” and “negative” responses as the shape parameters.</p>
+<p>But for practical reasons, instead of using <span class="math notranslate nohighlight">\(\beta(positives, negatives)\)</span>, we approximate this with <span class="math notranslate nohighlight">\(\beta(p*evidence, (1-p)*evidence)\)</span>.</p>
+<section id="Using-Positives-directly">
+<h3>Using Positives directly<a class="headerlink" href="#Using-Positives-directly" title="Link to this heading">¶</a></h3>
+<p>With <a class="reference external" href="https://agilestudio.pega.com/prweb/AgileStudio/app/agilestudio/bugs/BUG-803575">https://agilestudio.pega.com/prweb/AgileStudio/app/agilestudio/bugs/BUG-803575</a> we will change the implementation in NBAD to use the positives directly so it will become <span class="math notranslate nohighlight">\(p + \beta(positives, negatives) - \frac{positives}{evidence}\)</span> with <span class="math notranslate nohighlight">\(evidence = positives + negatives\)</span>.</p>
+</section>
+<section id="Visualization-of-Thompson-Sampling">
+<h3>Visualization of Thompson Sampling<a class="headerlink" href="#Visualization-of-Thompson-Sampling" title="Link to this heading">¶</a></h3>
+<p>Here we show the distribution for a few combinations of model propensity and evidence. Note that the distributions do not have their top at exactly the model propensity. This is because the beta distribution gives values in the range 0..1 so for the (typical) small propensity values, the distribution is somewhat right-tailed.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[5]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">DistributionOfSampled</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area rendered_html docutils container">
+<div>            <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/MathJax.js?config=TeX-AMS-MML_SVG"></script><script>if (window.MathJax && window.MathJax.Hub && window.MathJax.Hub.Config) {window.MathJax.Hub.Config({SVG: {font: "STIX-Web"}});}</script>                <script>window.PlotlyConfig = {MathJaxConfig: 'local'};</script>
+        <script charset="utf-8" src="https://cdn.plot.ly/plotly-3.5.0.min.js" integrity="sha256-fHbNLP+GlIXN+efbQec78UkemUz3NJp7UmfGxC1tNxs=" crossorigin="anonymous"></script>                <div id="f92744fb-71f6-47ae-a472-ce14836fb3f0" class="plotly-graph-div" style="height:525px; width:100%;"></div>            <script>                window.PLOTLYENV=window.PLOTLYENV || {};                                if (document.getElementById("f92744fb-71f6-47ae-a472-ce14836fb3f0")) {                    Plotly.newPlot(                        "f92744fb-71f6-47ae-a472-ce14836fb3f0",                        [{"fillpattern":{"shape":""},"hovertemplate":"Propensity=(0.1,)\u003cbr\u003eSampled Propensity=%{x}\u003cbr\u003e=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"(0.1,)","line":{"color":"#1F77B4","width":0.0},"marker":{"symbol":"circle"},"mode":"lines","name":"(0.1,)","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"f8","bdata":"AAAAAAAAAABhMlUwKqkzP2EyVTAqqUM\u002fkst\u002fSL99TT9hMlUwKqlTP\u002fl+arx0k1g\u002fkst\u002fSL99XT8VjErqBDRhP2EyVTAqqWM\u002frdhfdk8eZj\u002f5fmq8dJNoP0UldQKaCGs\u002fkst\u002fSL99bT\u002fecYqO5PJvPxWMSuoENHE\u002fO99PjZducj9hMlUwKqlzP4eFWtO843Q\u002frdhfdk8edj\u002fTK2UZ4lh3P\u002fl+arx0k3g\u002fH9JvXwfOeT9FJXUCmgh7P2t4eqUsQ3w\u002fkst\u002fSL99fT+4HoXrUbh+P95xio7k8n8\u002fguLHmLuWgD8VjErqBDSBP6g1zTtO0YE\u002fO99PjZdugj\u002fOiNLe4AuDP2EyVTAqqYM\u002f9NvXgXNGhD+HhVrTvOOEPxov3SQGgYU\u002frdhfdk8ehj9AguLHmLuGP9MrZRniWIc\u002fZtXnaiv2hz\u002f5fmq8dJOIP4wo7Q2+MIk\u002fH9JvXwfOiT+ye\u002fKwUGuKP0UldQKaCIs\u002f2M73U+Oliz9reHqlLEOMP\u002f4h\u002ffZ14Iw\u002fkst\u002fSL99jT8ldQKaCBuOP7gehetRuI4\u002fS8gHPZtVjz\u002fecYqO5PKPP7iNBvAWSJA\u002fguLHmLuWkD9LN4lBYOWQPxWMSuoENJE\u002f3uALk6mCkT+oNc07TtGRP3GKjuTyH5I\u002fO99PjZdukj8ENBE2PL2SP86I0t7gC5M\u002fl92Th4Vakz9hMlUwKqmTPyuHFtnO95M\u002f9NvXgXNGlD++MJkqGJWUP4eFWtO845Q\u002fUdobfGEylT8aL90kBoGVP+SDns2qz5U\u002frdhfdk8elj93LSEf9GyWP0CC4seYu5Y\u002fCtejcD0Klz\u002fTK2UZ4liXP52AJsKGp5c\u002fZtXnaiv2lz8wKqkT0ESYP\u002fl+arx0k5g\u002fw9MrZRnimD+MKO0NvjCZP1Z9rrZif5k\u002fH9JvXwfOmT\u002fpJjEIrByaP7J78rBQa5o\u002ffNCzWfW5mj9FJXUCmgibPw96Nqs+V5s\u002f2M73U+Olmz+iI7n8h\u002fSbP2t4eqUsQ5w\u002fNc07TtGRnD\u002f+If32deCcP8h2vp8aL50\u002fkst\u002fSL99nT9bIEHxY8ydPyV1ApoIG54\u002f7snDQq1pnj+4HoXrUbieP4FzRpT2Bp8\u002fS8gHPZtVnz8UHcnlP6SfP95xio7k8p8\u002fVOOlm8QgoD+4jQbwFkigPx04Z0Rpb6A\u002fguLHmLuWoD\u002fnjCjtDb6gP0s3iUFg5aA\u002fsOHplbIMoT8VjErqBDShP3o2qz5XW6E\u002f3uALk6mCoT9Di2zn+6mhP6g1zTtO0aE\u002fDeAtkKD4oT9xio7k8h+iP9Y07zhFR6I\u002fO99PjZduoj+gibDh6ZWiPwQ0ETY8vaI\u002fad5xio7koj\u002fOiNLe4AujPzMzMzMzM6M\u002fl92Th4Vaoz\u002f8h\u002fTb14GjP2EyVTAqqaM\u002fxty1hHzQoz8rhxbZzvejP48xdy0hH6Q\u002f9NvXgXNGpD9ZhjjWxW2kP74wmSoYlaQ\u002fItv5fmq8pD+HhVrTvOOkP+wvuycPC6U\u002fUdobfGEypT+1hHzQs1mlPxov3SQGgaU\u002ff9k9eViopT\u002fkg57Nqs+lP0gu\u002fyH99qU\u002frdhfdk8epj8Sg8DKoUWmP3ctIR\u002f0bKY\u002f29eBc0aUpj9AguLHmLumP6UsQxzr4qY\u002fCtejcD0Kpz9ugQTFjzGnP9MrZRniWKc\u002fONbFbTSApz+dgCbChqenPwErhxbZzqc\u002fZtXnaiv2pz\u002fLf0i\u002ffR2oPzAqqRPQRKg\u002flNQJaCJsqD\u002f5fmq8dJOoP14pyxDHuqg\u002fw9MrZRniqD8ofoy5awmpP4wo7Q2+MKk\u002f8dJNYhBYqT9Wfa62Yn+pP7snDwu1pqk\u002fH9JvXwfOqT+EfNCzWfWpP+kmMQisHKo\u002fTtGRXP5Dqj+ye\u002fKwUGuqPxcmUwWjkqo\u002ffNCzWfW5qj\u002fhehSuR+GqP0UldQKaCKs\u002fqs\u002fVVuwvqz8PejarPlerP3Qkl\u002f+Qfqs\u002f2M73U+Olqz89eVioNc2rP6IjufyH9Ks\u002fB84ZUdobrD9reHqlLEOsP9Ai2\u002fl+aqw\u002fNc07TtGRrD+ad5yiI7msP\u002f4h\u002ffZ14Kw\u002fY8xdS8gHrT\u002fIdr6fGi+tPy0hH\u002fRsVq0\u002fkst\u002fSL99rT\u002f2deCcEaWtP1sgQfFjzK0\u002fwMqhRbbzrT8ldQKaCBuuP4kfY+5aQq4\u002f7snDQq1prj9TdCSX\u002f5CuP7gehetRuK4\u002fHMnlP6Tfrj+Bc0aU9gavP+Ydp+hILq8\u002fS8gHPZtVrz+vcmiR7XyvPxQdyeU\u002fpK8\u002feccpOpLLrz\u002fecYqO5PKvPyGOdXEbDbA\u002fVOOlm8QgsD+GONbFbTSwP7iNBvAWSLA\u002f6+I2GsBbsD8dOGdEaW+wP0+Nl24Sg7A\u002fguLHmLuWsD+0N\u002fjCZKqwP+eMKO0NvrA\u002fGeJYF7fRsD9LN4lBYOWwP36MuWsJ+bA\u002fsOHplbIMsT\u002fiNhrAWyCxPxWMSuoENLE\u002fR+F6FK5HsT96Nqs+V1uxP6yL22gAb7E\u002f3uALk6mCsT8RNjy9UpaxP0OLbOf7qbE\u002fduCcEaW9sT+oNc07TtGxP9qK\u002fWX35LE\u002fDeAtkKD4sT8\u002fNV66SQyyP3GKjuTyH7I\u002fpN++Dpwzsj\u002fWNO84RUeyPwmKH2PuWrI\u002fO99PjZdusj9tNIC3QIKyP6CJsOHplbI\u002f0t7gC5Opsj8ENBE2PL2yPzeJQWDl0LI\u002fad5xio7ksj+cM6K0N\u002fiyP86I0t7gC7M\u002fAN4CCYofsz8zMzMzMzOzP2WIY13cRrM\u002fl92Th4Vasz\u002fKMsSxLm6zP\u002fyH9NvXgbM\u002fL90kBoGVsz9hMlUwKqmzP5OHhVrTvLM\u002fxty1hHzQsz\u002f4MeauJeSzPyuHFtnO97M\u002fXdxGA3gLtD+PMXctIR+0P8KGp1fKMrQ\u002f9NvXgXNGtD8mMQisHFq0P1mGONbFbbQ\u002fi9toAG+BtD++MJkqGJW0P\u002fCFyVTBqLQ\u002fItv5fmq8tD9VMCqpE9C0P4eFWtO847Q\u002fudqK\u002fWX3tD\u002fsL7snDwu1Px6F61G4HrU\u002fUdobfGEytT+DL0ymCka1P7WEfNCzWbU\u002f6Nms+lxttT8aL90kBoG1P0yEDU+vlLU\u002ff9k9eViotT+xLm6jAby1P+SDns2qz7U\u002fFtnO91PjtT9ILv8h\u002ffa1P3uDL0ymCrY\u002frdhfdk8etj\u002fgLZCg+DG2PxKDwMqhRbY\u002fRNjw9EpZtj93LSEf9Gy2P6mCUUmdgLY\u002f29eBc0aUtj8OLbKd76e2P0CC4seYu7Y\u002fc9cS8kHPtj+lLEMc6+K2P9eBc0aU9rY\u002fCtejcD0Ktz88LNSa5h23P26BBMWPMbc\u002fodY07zhFtz\u002fTK2UZ4li3PwaBlUOLbLc\u002fONbFbTSAtz9qK\u002faX3ZO3P52AJsKGp7c\u002fz9VW7C+7tz8BK4cW2c63PzSAt0CC4rc\u002fZtXnaiv2tz+ZKhiV1Am4P8t\u002fSL99Hbg\u002f\u002fdR46SYxuD8wKqkT0ES4P2J\u002f2T15WLg\u002flNQJaCJsuD\u002fHKTqSy3+4P\u002fl+arx0k7g\u002fLNSa5h2nuD9eKcsQx7q4P5B++zpwzrg\u002fw9MrZRniuD\u002f1KFyPwvW4Pyh+jLlrCbk\u002fWtO84xQduT+MKO0NvjC5P799HThnRLk\u002f8dJNYhBYuT8jKH6MuWu5P1Z9rrZif7k\u002fiNLe4AuTuT+7Jw8Ltaa5P+18PzVeurk\u002fH9JvXwfOuT9SJ6CJsOG5P4R80LNZ9bk\u002fttEA3gIJuj\u002fpJjEIrBy6Pxt8YTJVMLo\u002fTtGRXP5Duj+AJsKGp1e6P7J78rBQa7o\u002f5dAi2\u002fl+uj8XJlMFo5K6P0l7gy9Mpro\u002ffNCzWfW5uj+uJeSDns26P+F6FK5H4bo\u002fE9BE2PD0uj9FJXUCmgi7P3h6pSxDHLs\u002fqs\u002fVVuwvuz\u002fdJAaBlUO7Pw96Nqs+V7s\u002fQc9m1edquz90JJf\u002fkH67P6Z5xyk6krs\u002f2M73U+Oluz8LJCh+jLm7Pz15WKg1zbs\u002fcM6I0t7guz+iI7n8h\u002fS7P9R46SYxCLw\u002fB84ZUdobvD85I0p7gy+8P2t4eqUsQ7w\u002fns2qz9VWvD\u002fQItv5fmq8PwN4CyQofrw\u002fNc07TtGRvD9nImx4eqW8P5p3nKIjubw\u002fzMzMzMzMvD\u002f+If32deC8PzF3LSEf9Lw\u002fY8xdS8gHvT+WIY51cRu9P8h2vp8aL70\u002f+svuycNCvT8tIR\u002f0bFa9P192Tx4War0\u002fkst\u002fSL99vT\u002fEILByaJG9P\u002fZ14JwRpb0\u002fKcsQx7q4vT9bIEHxY8y9P411cRsN4L0\u002fwMqhRbbzvT\u002fyH9JvXwe+PyV1ApoIG74\u002fV8oyxLEuvj+JH2PuWkK+P7x0kxgEVr4\u002f7snDQq1pvj8gH\u002fRsVn2+P1N0JJf\u002fkL4\u002fhclUwaikvj+4HoXrUbi+P+pztRX7y74\u002fHMnlP6Tfvj9PHhZqTfO+P4FzRpT2Br8\u002fs8h2vp8avz\u002fmHafoSC6\u002fPxhz1xLyQb8\u002fS8gHPZtVvz99HThnRGm\u002fP69yaJHtfL8\u002f4seYu5aQvz8UHcnlP6S\u002fP0Zy+Q\u002fpt78\u002feccpOpLLvz+rHFpkO9+\u002fP95xio7k8r8\u002fiGNd3EYDwD8hjnVxGw3AP7q4jQbwFsA\u002fVOOlm8QgwD\u002ftDb4wmSrAP4Y41sVtNMA\u002fH2PuWkI+wD+4jQbwFkjAP1K4HoXrUcA\u002f6+I2GsBbwD+EDU+vlGXAPx04Z0Rpb8A\u002ftmJ\u002f2T15wD9PjZduEoPAP+m3rwPnjMA\u002fguLHmLuWwD8bDeAtkKDAP7Q3+MJkqsA\u002fTWIQWDm0wD\u002fnjCjtDb7AP4C3QILix8A\u002fGeJYF7fRwD+yDHGsi9vAP0s3iUFg5cA\u002f5WGh1jTvwD9+jLlrCfnAPxe30QDeAsE\u002fsOHplbIMwT9JDAIrhxbBP+I2GsBbIME\u002ffGEyVTAqwT8VjErqBDTBP662Yn\u002fZPcE\u002fR+F6FK5HwT\u002fgC5OpglHBP3o2qz5XW8E\u002fE2HD0ytlwT+si9toAG\u002fBP0W28\u002f3UeME\u002f3uALk6mCwT94CyQofozBPxE2PL1SlsE\u002fqmBUUiegwT9Di2zn+6nBP9y1hHzQs8E\u002fduCcEaW9wT8PC7WmecfBP6g1zTtO0cE\u002fQWDl0CLbwT\u002faiv1l9+TBP3O1FfvL7sE\u002fDeAtkKD4wT+mCkYldQLCPz81XrpJDMI\u002f2F92Tx4Wwj9xio7k8h\u002fCPwu1pnnHKcI\u002fpN++Dpwzwj89CtejcD3CP9Y07zhFR8I\u002fb18HzhlRwj8Jih9j7lrCP6K0N\u002fjCZMI\u002fO99PjZduwj\u002fUCWgibHjCP200gLdAgsI\u002fB1+YTBWMwj+gibDh6ZXCPzm0yHa+n8I\u002f0t7gC5Opwj9rCfmgZ7PCPwQ0ETY8vcI\u002fnl4pyxDHwj83iUFg5dDCP9CzWfW52sI\u002fad5xio7kwj8CCYofY+7CP5wzorQ3+MI\u002fNV66SQwCwz\u002fOiNLe4AvDP2ez6nO1FcM\u002fAN4CCYofwz+aCBueXinDPw=="},"xaxis":"x","y":{"dtype":"f8","bdata":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJOYr0FsJeIEpYSWVcilPA6TehLQkifHFoHcJyS2KYMePSNHyTg9cCWHCjo+ki6MK3dZ9o4WCtkwzBsA063HVjW36rfMfjgFOZJvPKPOPeQ7Uq+dwwjF8z2yiuTAbsUzP6VVOlS8SqQ\u002fInVj+Gx5wj8DdNSkl6DlPxb0XCV8HwFAL9skYIwAFEDpiLHJx+QnQLcEQw8DxT1AzhHm6IeLTEDc\u002fQ+RNKJZQA3q4Tc5cmRAVm6ELVkObkCdMd7owf1zQEfWOqpGWnhAGIoyvhZDekCQAXoDL655QDmtvBkNr3ZAgG4\u002fmndqckAAHgNsT2pqQMETOSMTXmFAuew6Q3ZLVUD4cITNuCVGQD662i+5HDhANiiJ5F8XJkDlu6esnbYRQFIYxvI1Mvw\u002fDBynHYDb2T8ESVHy7Ku1P4tSAa30iKE\u002fj8Ey1ddqYD9du5\u002f9h39PPl2+n0CE8G48Uu8nkVIevzn1Zo\u002fTHgZANuM+RUnJ5fAxE1Ln6d4+0iw8dGCMPizkJods7ttx1iYgrD13Nj55mhj8Qg37Vmw\u002fEJ5ICgh7GBMHGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"Propensity=(0.01,)\u003cbr\u003eSampled Propensity=%{x}\u003cbr\u003e=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"(0.01,)","line":{"color":"#FF7F0E","width":0.0},"marker":{"symbol":"circle"},"mode":"lines","name":"(0.01,)","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"f8","bdata":"AAAAAAAAAABhMlUwKqkzP2EyVTAqqUM\u002fkst\u002fSL99TT9hMlUwKqlTP\u002fl+arx0k1g\u002fkst\u002fSL99XT8VjErqBDRhP2EyVTAqqWM\u002frdhfdk8eZj\u002f5fmq8dJNoP0UldQKaCGs\u002fkst\u002fSL99bT\u002fecYqO5PJvPxWMSuoENHE\u002fO99PjZducj9hMlUwKqlzP4eFWtO843Q\u002frdhfdk8edj\u002fTK2UZ4lh3P\u002fl+arx0k3g\u002fH9JvXwfOeT9FJXUCmgh7P2t4eqUsQ3w\u002fkst\u002fSL99fT+4HoXrUbh+P95xio7k8n8\u002fguLHmLuWgD8VjErqBDSBP6g1zTtO0YE\u002fO99PjZdugj\u002fOiNLe4AuDP2EyVTAqqYM\u002f9NvXgXNGhD+HhVrTvOOEPxov3SQGgYU\u002frdhfdk8ehj9AguLHmLuGP9MrZRniWIc\u002fZtXnaiv2hz\u002f5fmq8dJOIP4wo7Q2+MIk\u002fH9JvXwfOiT+ye\u002fKwUGuKP0UldQKaCIs\u002f2M73U+Oliz9reHqlLEOMP\u002f4h\u002ffZ14Iw\u002fkst\u002fSL99jT8ldQKaCBuOP7gehetRuI4\u002fS8gHPZtVjz\u002fecYqO5PKPP7iNBvAWSJA\u002fguLHmLuWkD9LN4lBYOWQPxWMSuoENJE\u002f3uALk6mCkT+oNc07TtGRP3GKjuTyH5I\u002fO99PjZdukj8ENBE2PL2SP86I0t7gC5M\u002fl92Th4Vakz9hMlUwKqmTPyuHFtnO95M\u002f9NvXgXNGlD++MJkqGJWUP4eFWtO845Q\u002fUdobfGEylT8aL90kBoGVP+SDns2qz5U\u002frdhfdk8elj93LSEf9GyWP0CC4seYu5Y\u002fCtejcD0Klz\u002fTK2UZ4liXP52AJsKGp5c\u002fZtXnaiv2lz8wKqkT0ESYP\u002fl+arx0k5g\u002fw9MrZRnimD+MKO0NvjCZP1Z9rrZif5k\u002fH9JvXwfOmT\u002fpJjEIrByaP7J78rBQa5o\u002ffNCzWfW5mj9FJXUCmgibPw96Nqs+V5s\u002f2M73U+Olmz+iI7n8h\u002fSbP2t4eqUsQ5w\u002fNc07TtGRnD\u002f+If32deCcP8h2vp8aL50\u002fkst\u002fSL99nT9bIEHxY8ydPyV1ApoIG54\u002f7snDQq1pnj+4HoXrUbieP4FzRpT2Bp8\u002fS8gHPZtVnz8UHcnlP6SfP95xio7k8p8\u002fVOOlm8QgoD+4jQbwFkigPx04Z0Rpb6A\u002fguLHmLuWoD\u002fnjCjtDb6gP0s3iUFg5aA\u002fsOHplbIMoT8VjErqBDShP3o2qz5XW6E\u002f3uALk6mCoT9Di2zn+6mhP6g1zTtO0aE\u002fDeAtkKD4oT9xio7k8h+iP9Y07zhFR6I\u002fO99PjZduoj+gibDh6ZWiPwQ0ETY8vaI\u002fad5xio7koj\u002fOiNLe4AujPzMzMzMzM6M\u002fl92Th4Vaoz\u002f8h\u002fTb14GjP2EyVTAqqaM\u002fxty1hHzQoz8rhxbZzvejP48xdy0hH6Q\u002f9NvXgXNGpD9ZhjjWxW2kP74wmSoYlaQ\u002fItv5fmq8pD+HhVrTvOOkP+wvuycPC6U\u002fUdobfGEypT+1hHzQs1mlPxov3SQGgaU\u002ff9k9eViopT\u002fkg57Nqs+lP0gu\u002fyH99qU\u002frdhfdk8epj8Sg8DKoUWmP3ctIR\u002f0bKY\u002f29eBc0aUpj9AguLHmLumP6UsQxzr4qY\u002fCtejcD0Kpz9ugQTFjzGnP9MrZRniWKc\u002fONbFbTSApz+dgCbChqenPwErhxbZzqc\u002fZtXnaiv2pz\u002fLf0i\u002ffR2oPzAqqRPQRKg\u002flNQJaCJsqD\u002f5fmq8dJOoP14pyxDHuqg\u002fw9MrZRniqD8ofoy5awmpP4wo7Q2+MKk\u002f8dJNYhBYqT9Wfa62Yn+pP7snDwu1pqk\u002fH9JvXwfOqT+EfNCzWfWpP+kmMQisHKo\u002fTtGRXP5Dqj+ye\u002fKwUGuqPxcmUwWjkqo\u002ffNCzWfW5qj\u002fhehSuR+GqP0UldQKaCKs\u002fqs\u002fVVuwvqz8PejarPlerP3Qkl\u002f+Qfqs\u002f2M73U+Olqz89eVioNc2rP6IjufyH9Ks\u002fB84ZUdobrD9reHqlLEOsP9Ai2\u002fl+aqw\u002fNc07TtGRrD+ad5yiI7msP\u002f4h\u002ffZ14Kw\u002fY8xdS8gHrT\u002fIdr6fGi+tPy0hH\u002fRsVq0\u002fkst\u002fSL99rT\u002f2deCcEaWtP1sgQfFjzK0\u002fwMqhRbbzrT8ldQKaCBuuP4kfY+5aQq4\u002f7snDQq1prj9TdCSX\u002f5CuP7gehetRuK4\u002fHMnlP6Tfrj+Bc0aU9gavP+Ydp+hILq8\u002fS8gHPZtVrz+vcmiR7XyvPxQdyeU\u002fpK8\u002feccpOpLLrz\u002fecYqO5PKvPyGOdXEbDbA\u002fVOOlm8QgsD+GONbFbTSwP7iNBvAWSLA\u002f6+I2GsBbsD8dOGdEaW+wP0+Nl24Sg7A\u002fguLHmLuWsD+0N\u002fjCZKqwP+eMKO0NvrA\u002fGeJYF7fRsD9LN4lBYOWwP36MuWsJ+bA\u002fsOHplbIMsT\u002fiNhrAWyCxPxWMSuoENLE\u002fR+F6FK5HsT96Nqs+V1uxP6yL22gAb7E\u002f3uALk6mCsT8RNjy9UpaxP0OLbOf7qbE\u002fduCcEaW9sT+oNc07TtGxP9qK\u002fWX35LE\u002fDeAtkKD4sT8\u002fNV66SQyyP3GKjuTyH7I\u002fpN++Dpwzsj\u002fWNO84RUeyPwmKH2PuWrI\u002fO99PjZdusj9tNIC3QIKyP6CJsOHplbI\u002f0t7gC5Opsj8ENBE2PL2yPzeJQWDl0LI\u002fad5xio7ksj+cM6K0N\u002fiyP86I0t7gC7M\u002fAN4CCYofsz8zMzMzMzOzP2WIY13cRrM\u002fl92Th4Vasz\u002fKMsSxLm6zP\u002fyH9NvXgbM\u002fL90kBoGVsz9hMlUwKqmzP5OHhVrTvLM\u002fxty1hHzQsz\u002f4MeauJeSzPyuHFtnO97M\u002fXdxGA3gLtD+PMXctIR+0P8KGp1fKMrQ\u002f9NvXgXNGtD8mMQisHFq0P1mGONbFbbQ\u002fi9toAG+BtD++MJkqGJW0P\u002fCFyVTBqLQ\u002fItv5fmq8tD9VMCqpE9C0P4eFWtO847Q\u002fudqK\u002fWX3tD\u002fsL7snDwu1Px6F61G4HrU\u002fUdobfGEytT+DL0ymCka1P7WEfNCzWbU\u002f6Nms+lxttT8aL90kBoG1P0yEDU+vlLU\u002ff9k9eViotT+xLm6jAby1P+SDns2qz7U\u002fFtnO91PjtT9ILv8h\u002ffa1P3uDL0ymCrY\u002frdhfdk8etj\u002fgLZCg+DG2PxKDwMqhRbY\u002fRNjw9EpZtj93LSEf9Gy2P6mCUUmdgLY\u002f29eBc0aUtj8OLbKd76e2P0CC4seYu7Y\u002fc9cS8kHPtj+lLEMc6+K2P9eBc0aU9rY\u002fCtejcD0Ktz88LNSa5h23P26BBMWPMbc\u002fodY07zhFtz\u002fTK2UZ4li3PwaBlUOLbLc\u002fONbFbTSAtz9qK\u002faX3ZO3P52AJsKGp7c\u002fz9VW7C+7tz8BK4cW2c63PzSAt0CC4rc\u002fZtXnaiv2tz+ZKhiV1Am4P8t\u002fSL99Hbg\u002f\u002fdR46SYxuD8wKqkT0ES4P2J\u002f2T15WLg\u002flNQJaCJsuD\u002fHKTqSy3+4P\u002fl+arx0k7g\u002fLNSa5h2nuD9eKcsQx7q4P5B++zpwzrg\u002fw9MrZRniuD\u002f1KFyPwvW4Pyh+jLlrCbk\u002fWtO84xQduT+MKO0NvjC5P799HThnRLk\u002f8dJNYhBYuT8jKH6MuWu5P1Z9rrZif7k\u002fiNLe4AuTuT+7Jw8Ltaa5P+18PzVeurk\u002fH9JvXwfOuT9SJ6CJsOG5P4R80LNZ9bk\u002fttEA3gIJuj\u002fpJjEIrBy6Pxt8YTJVMLo\u002fTtGRXP5Duj+AJsKGp1e6P7J78rBQa7o\u002f5dAi2\u002fl+uj8XJlMFo5K6P0l7gy9Mpro\u002ffNCzWfW5uj+uJeSDns26P+F6FK5H4bo\u002fE9BE2PD0uj9FJXUCmgi7P3h6pSxDHLs\u002fqs\u002fVVuwvuz\u002fdJAaBlUO7Pw96Nqs+V7s\u002fQc9m1edquz90JJf\u002fkH67P6Z5xyk6krs\u002f2M73U+Oluz8LJCh+jLm7Pz15WKg1zbs\u002fcM6I0t7guz+iI7n8h\u002fS7P9R46SYxCLw\u002fB84ZUdobvD85I0p7gy+8P2t4eqUsQ7w\u002fns2qz9VWvD\u002fQItv5fmq8PwN4CyQofrw\u002fNc07TtGRvD9nImx4eqW8P5p3nKIjubw\u002fzMzMzMzMvD\u002f+If32deC8PzF3LSEf9Lw\u002fY8xdS8gHvT+WIY51cRu9P8h2vp8aL70\u002f+svuycNCvT8tIR\u002f0bFa9P192Tx4War0\u002fkst\u002fSL99vT\u002fEILByaJG9P\u002fZ14JwRpb0\u002fKcsQx7q4vT9bIEHxY8y9P411cRsN4L0\u002fwMqhRbbzvT\u002fyH9JvXwe+PyV1ApoIG74\u002fV8oyxLEuvj+JH2PuWkK+P7x0kxgEVr4\u002f7snDQq1pvj8gH\u002fRsVn2+P1N0JJf\u002fkL4\u002fhclUwaikvj+4HoXrUbi+P+pztRX7y74\u002fHMnlP6Tfvj9PHhZqTfO+P4FzRpT2Br8\u002fs8h2vp8avz\u002fmHafoSC6\u002fPxhz1xLyQb8\u002fS8gHPZtVvz99HThnRGm\u002fP69yaJHtfL8\u002f4seYu5aQvz8UHcnlP6S\u002fP0Zy+Q\u002fpt78\u002feccpOpLLvz+rHFpkO9+\u002fP95xio7k8r8\u002fiGNd3EYDwD8hjnVxGw3AP7q4jQbwFsA\u002fVOOlm8QgwD\u002ftDb4wmSrAP4Y41sVtNMA\u002fH2PuWkI+wD+4jQbwFkjAP1K4HoXrUcA\u002f6+I2GsBbwD+EDU+vlGXAPx04Z0Rpb8A\u002ftmJ\u002f2T15wD9PjZduEoPAP+m3rwPnjMA\u002fguLHmLuWwD8bDeAtkKDAP7Q3+MJkqsA\u002fTWIQWDm0wD\u002fnjCjtDb7AP4C3QILix8A\u002fGeJYF7fRwD+yDHGsi9vAP0s3iUFg5cA\u002f5WGh1jTvwD9+jLlrCfnAPxe30QDeAsE\u002fsOHplbIMwT9JDAIrhxbBP+I2GsBbIME\u002ffGEyVTAqwT8VjErqBDTBP662Yn\u002fZPcE\u002fR+F6FK5HwT\u002fgC5OpglHBP3o2qz5XW8E\u002fE2HD0ytlwT+si9toAG\u002fBP0W28\u002f3UeME\u002f3uALk6mCwT94CyQofozBPxE2PL1SlsE\u002fqmBUUiegwT9Di2zn+6nBP9y1hHzQs8E\u002fduCcEaW9wT8PC7WmecfBP6g1zTtO0cE\u002fQWDl0CLbwT\u002faiv1l9+TBP3O1FfvL7sE\u002fDeAtkKD4wT+mCkYldQLCPz81XrpJDMI\u002f2F92Tx4Wwj9xio7k8h\u002fCPwu1pnnHKcI\u002fpN++Dpwzwj89CtejcD3CP9Y07zhFR8I\u002fb18HzhlRwj8Jih9j7lrCP6K0N\u002fjCZMI\u002fO99PjZduwj\u002fUCWgibHjCP200gLdAgsI\u002fB1+YTBWMwj+gibDh6ZXCPzm0yHa+n8I\u002f0t7gC5Opwj9rCfmgZ7PCPwQ0ETY8vcI\u002fnl4pyxDHwj83iUFg5dDCP9CzWfW52sI\u002fad5xio7kwj8CCYofY+7CP5wzorQ3+MI\u002fNV66SQwCwz\u002fOiNLe4AvDP2ez6nO1FcM\u002fAN4CCYofwz+aCBueXinDPw=="},"xaxis":"x","y":{"dtype":"f8","bdata":"h1s\u002fd6BaUzY6ubJH4s\u002flN\u002f1BX9hUlVM5MIJLwjsJnDoVRhv+KAXAO9eu8c0eSr08RAi4B6t+lT2VQKkMFoFJPhB8Ysln09g+YI4SuhSBRD8\u002fjdE72i+PP0wHEueVxbo\u002fFCACJCJ81D\u002fJtPp\u002ffe3nPwcKxtJajvg\u002fSmlRyGWzB0CSi6NRAxYWQI55QDWc4iJA1iMxjCSfLkAXgZJeyYU2QFjpXRLcmD9AnU3uoa\u002fpRUBCi+yToDxNQIi0Okw7jFJAlFUk4ZUvV0BGofFaDuhbQKMuxfNxEWBAxBkIDWAOYkCjm4S1WMJjQG6oIhKLIGVAQTgJXJz6ZUCiubv9skhmQKevIpidUmZAD+lFHWVNZkBL862okdhlQBFkxDN91WRAGy8we8SVY0ASNkWRHiNiQAUyJbTAgGBAJy9kzJ5bXUCuooLqG9xZQPBoEvMyzFZAiC0\u002fJfUQVEBRhvAh+WBRQExPFsjBw0xA6JP+UIN4SEDgo+kf6dJEQCKjg2UhBEFAhHW0fEPNO0CQx0af8BE2QHWAQAo8zzFAgRfyzNRtLEBdlx8drG4mQHDpTFkl\u002fCFAPYslSHmoG0DJ3OkbYWUVQNz50id6KRFAxXzQh26RDECLkZLUpNgEQDYTFfZuFP0\u002f1W5DyXIG9z83QMMaKJfyP+2\u002fKPt0yOo\u002fwIIj2JDJ4D9tznEF8GbYP7v3G8kfhtE\u002fvUcq45YxyT8V12n5Bp3DP8s\u002fT9B8abk\u002fmX17V214tD\u002flu1Udz8KxP2A+8877jqk\u002fZJhcjdbKkj\u002fjOQFp\u002f\u002faAPw2M\u002f5c1RZE\u002fdAQAa0xPgT\u002fNfMi26ZpLPynMsVgMe\u002fE+q8zu6cqUcT69tQWYlBXMPRvOcGUs0AE9KZmJ0ejxETwG\u002fAEmVLb8Ohat0QHCPcI5cLDa0v9nYjgma\u002fIxm3\u002fdNjGjm7t6xTI1Kqx2Q+H4YjN1p\u002fRNh3RuMcNTio1zaVMvMKwqN9KmEy3ouWoz9ZivKvD7FutGLCQoSxuVrZp0dCWLVNJfzXigIpgrx2EeEaUf7ataiJhlhRxAfzGlE0JBGZYU5nbIG9YVmsnd\u002ftZ9RhKfZl\u002fGtSuSDrxmD5XTULcKk8LIcyvCtwZLPthPxTmTAnmtxQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"Propensity=(0.05,)\u003cbr\u003eSampled Propensity=%{x}\u003cbr\u003e=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"(0.05,)","line":{"color":"#2CA02C","width":0.0},"marker":{"symbol":"circle"},"mode":"lines","name":"(0.05,)","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"f8","bdata":"AAAAAAAAAABhMlUwKqkzP2EyVTAqqUM\u002fkst\u002fSL99TT9hMlUwKqlTP\u002fl+arx0k1g\u002fkst\u002fSL99XT8VjErqBDRhP2EyVTAqqWM\u002frdhfdk8eZj\u002f5fmq8dJNoP0UldQKaCGs\u002fkst\u002fSL99bT\u002fecYqO5PJvPxWMSuoENHE\u002fO99PjZducj9hMlUwKqlzP4eFWtO843Q\u002frdhfdk8edj\u002fTK2UZ4lh3P\u002fl+arx0k3g\u002fH9JvXwfOeT9FJXUCmgh7P2t4eqUsQ3w\u002fkst\u002fSL99fT+4HoXrUbh+P95xio7k8n8\u002fguLHmLuWgD8VjErqBDSBP6g1zTtO0YE\u002fO99PjZdugj\u002fOiNLe4AuDP2EyVTAqqYM\u002f9NvXgXNGhD+HhVrTvOOEPxov3SQGgYU\u002frdhfdk8ehj9AguLHmLuGP9MrZRniWIc\u002fZtXnaiv2hz\u002f5fmq8dJOIP4wo7Q2+MIk\u002fH9JvXwfOiT+ye\u002fKwUGuKP0UldQKaCIs\u002f2M73U+Oliz9reHqlLEOMP\u002f4h\u002ffZ14Iw\u002fkst\u002fSL99jT8ldQKaCBuOP7gehetRuI4\u002fS8gHPZtVjz\u002fecYqO5PKPP7iNBvAWSJA\u002fguLHmLuWkD9LN4lBYOWQPxWMSuoENJE\u002f3uALk6mCkT+oNc07TtGRP3GKjuTyH5I\u002fO99PjZdukj8ENBE2PL2SP86I0t7gC5M\u002fl92Th4Vakz9hMlUwKqmTPyuHFtnO95M\u002f9NvXgXNGlD++MJkqGJWUP4eFWtO845Q\u002fUdobfGEylT8aL90kBoGVP+SDns2qz5U\u002frdhfdk8elj93LSEf9GyWP0CC4seYu5Y\u002fCtejcD0Klz\u002fTK2UZ4liXP52AJsKGp5c\u002fZtXnaiv2lz8wKqkT0ESYP\u002fl+arx0k5g\u002fw9MrZRnimD+MKO0NvjCZP1Z9rrZif5k\u002fH9JvXwfOmT\u002fpJjEIrByaP7J78rBQa5o\u002ffNCzWfW5mj9FJXUCmgibPw96Nqs+V5s\u002f2M73U+Olmz+iI7n8h\u002fSbP2t4eqUsQ5w\u002fNc07TtGRnD\u002f+If32deCcP8h2vp8aL50\u002fkst\u002fSL99nT9bIEHxY8ydPyV1ApoIG54\u002f7snDQq1pnj+4HoXrUbieP4FzRpT2Bp8\u002fS8gHPZtVnz8UHcnlP6SfP95xio7k8p8\u002fVOOlm8QgoD+4jQbwFkigPx04Z0Rpb6A\u002fguLHmLuWoD\u002fnjCjtDb6gP0s3iUFg5aA\u002fsOHplbIMoT8VjErqBDShP3o2qz5XW6E\u002f3uALk6mCoT9Di2zn+6mhP6g1zTtO0aE\u002fDeAtkKD4oT9xio7k8h+iP9Y07zhFR6I\u002fO99PjZduoj+gibDh6ZWiPwQ0ETY8vaI\u002fad5xio7koj\u002fOiNLe4AujPzMzMzMzM6M\u002fl92Th4Vaoz\u002f8h\u002fTb14GjP2EyVTAqqaM\u002fxty1hHzQoz8rhxbZzvejP48xdy0hH6Q\u002f9NvXgXNGpD9ZhjjWxW2kP74wmSoYlaQ\u002fItv5fmq8pD+HhVrTvOOkP+wvuycPC6U\u002fUdobfGEypT+1hHzQs1mlPxov3SQGgaU\u002ff9k9eViopT\u002fkg57Nqs+lP0gu\u002fyH99qU\u002frdhfdk8epj8Sg8DKoUWmP3ctIR\u002f0bKY\u002f29eBc0aUpj9AguLHmLumP6UsQxzr4qY\u002fCtejcD0Kpz9ugQTFjzGnP9MrZRniWKc\u002fONbFbTSApz+dgCbChqenPwErhxbZzqc\u002fZtXnaiv2pz\u002fLf0i\u002ffR2oPzAqqRPQRKg\u002flNQJaCJsqD\u002f5fmq8dJOoP14pyxDHuqg\u002fw9MrZRniqD8ofoy5awmpP4wo7Q2+MKk\u002f8dJNYhBYqT9Wfa62Yn+pP7snDwu1pqk\u002fH9JvXwfOqT+EfNCzWfWpP+kmMQisHKo\u002fTtGRXP5Dqj+ye\u002fKwUGuqPxcmUwWjkqo\u002ffNCzWfW5qj\u002fhehSuR+GqP0UldQKaCKs\u002fqs\u002fVVuwvqz8PejarPlerP3Qkl\u002f+Qfqs\u002f2M73U+Olqz89eVioNc2rP6IjufyH9Ks\u002fB84ZUdobrD9reHqlLEOsP9Ai2\u002fl+aqw\u002fNc07TtGRrD+ad5yiI7msP\u002f4h\u002ffZ14Kw\u002fY8xdS8gHrT\u002fIdr6fGi+tPy0hH\u002fRsVq0\u002fkst\u002fSL99rT\u002f2deCcEaWtP1sgQfFjzK0\u002fwMqhRbbzrT8ldQKaCBuuP4kfY+5aQq4\u002f7snDQq1prj9TdCSX\u002f5CuP7gehetRuK4\u002fHMnlP6Tfrj+Bc0aU9gavP+Ydp+hILq8\u002fS8gHPZtVrz+vcmiR7XyvPxQdyeU\u002fpK8\u002feccpOpLLrz\u002fecYqO5PKvPyGOdXEbDbA\u002fVOOlm8QgsD+GONbFbTSwP7iNBvAWSLA\u002f6+I2GsBbsD8dOGdEaW+wP0+Nl24Sg7A\u002fguLHmLuWsD+0N\u002fjCZKqwP+eMKO0NvrA\u002fGeJYF7fRsD9LN4lBYOWwP36MuWsJ+bA\u002fsOHplbIMsT\u002fiNhrAWyCxPxWMSuoENLE\u002fR+F6FK5HsT96Nqs+V1uxP6yL22gAb7E\u002f3uALk6mCsT8RNjy9UpaxP0OLbOf7qbE\u002fduCcEaW9sT+oNc07TtGxP9qK\u002fWX35LE\u002fDeAtkKD4sT8\u002fNV66SQyyP3GKjuTyH7I\u002fpN++Dpwzsj\u002fWNO84RUeyPwmKH2PuWrI\u002fO99PjZdusj9tNIC3QIKyP6CJsOHplbI\u002f0t7gC5Opsj8ENBE2PL2yPzeJQWDl0LI\u002fad5xio7ksj+cM6K0N\u002fiyP86I0t7gC7M\u002fAN4CCYofsz8zMzMzMzOzP2WIY13cRrM\u002fl92Th4Vasz\u002fKMsSxLm6zP\u002fyH9NvXgbM\u002fL90kBoGVsz9hMlUwKqmzP5OHhVrTvLM\u002fxty1hHzQsz\u002f4MeauJeSzPyuHFtnO97M\u002fXdxGA3gLtD+PMXctIR+0P8KGp1fKMrQ\u002f9NvXgXNGtD8mMQisHFq0P1mGONbFbbQ\u002fi9toAG+BtD++MJkqGJW0P\u002fCFyVTBqLQ\u002fItv5fmq8tD9VMCqpE9C0P4eFWtO847Q\u002fudqK\u002fWX3tD\u002fsL7snDwu1Px6F61G4HrU\u002fUdobfGEytT+DL0ymCka1P7WEfNCzWbU\u002f6Nms+lxttT8aL90kBoG1P0yEDU+vlLU\u002ff9k9eViotT+xLm6jAby1P+SDns2qz7U\u002fFtnO91PjtT9ILv8h\u002ffa1P3uDL0ymCrY\u002frdhfdk8etj\u002fgLZCg+DG2PxKDwMqhRbY\u002fRNjw9EpZtj93LSEf9Gy2P6mCUUmdgLY\u002f29eBc0aUtj8OLbKd76e2P0CC4seYu7Y\u002fc9cS8kHPtj+lLEMc6+K2P9eBc0aU9rY\u002fCtejcD0Ktz88LNSa5h23P26BBMWPMbc\u002fodY07zhFtz\u002fTK2UZ4li3PwaBlUOLbLc\u002fONbFbTSAtz9qK\u002faX3ZO3P52AJsKGp7c\u002fz9VW7C+7tz8BK4cW2c63PzSAt0CC4rc\u002fZtXnaiv2tz+ZKhiV1Am4P8t\u002fSL99Hbg\u002f\u002fdR46SYxuD8wKqkT0ES4P2J\u002f2T15WLg\u002flNQJaCJsuD\u002fHKTqSy3+4P\u002fl+arx0k7g\u002fLNSa5h2nuD9eKcsQx7q4P5B++zpwzrg\u002fw9MrZRniuD\u002f1KFyPwvW4Pyh+jLlrCbk\u002fWtO84xQduT+MKO0NvjC5P799HThnRLk\u002f8dJNYhBYuT8jKH6MuWu5P1Z9rrZif7k\u002fiNLe4AuTuT+7Jw8Ltaa5P+18PzVeurk\u002fH9JvXwfOuT9SJ6CJsOG5P4R80LNZ9bk\u002fttEA3gIJuj\u002fpJjEIrBy6Pxt8YTJVMLo\u002fTtGRXP5Duj+AJsKGp1e6P7J78rBQa7o\u002f5dAi2\u002fl+uj8XJlMFo5K6P0l7gy9Mpro\u002ffNCzWfW5uj+uJeSDns26P+F6FK5H4bo\u002fE9BE2PD0uj9FJXUCmgi7P3h6pSxDHLs\u002fqs\u002fVVuwvuz\u002fdJAaBlUO7Pw96Nqs+V7s\u002fQc9m1edquz90JJf\u002fkH67P6Z5xyk6krs\u002f2M73U+Oluz8LJCh+jLm7Pz15WKg1zbs\u002fcM6I0t7guz+iI7n8h\u002fS7P9R46SYxCLw\u002fB84ZUdobvD85I0p7gy+8P2t4eqUsQ7w\u002fns2qz9VWvD\u002fQItv5fmq8PwN4CyQofrw\u002fNc07TtGRvD9nImx4eqW8P5p3nKIjubw\u002fzMzMzMzMvD\u002f+If32deC8PzF3LSEf9Lw\u002fY8xdS8gHvT+WIY51cRu9P8h2vp8aL70\u002f+svuycNCvT8tIR\u002f0bFa9P192Tx4War0\u002fkst\u002fSL99vT\u002fEILByaJG9P\u002fZ14JwRpb0\u002fKcsQx7q4vT9bIEHxY8y9P411cRsN4L0\u002fwMqhRbbzvT\u002fyH9JvXwe+PyV1ApoIG74\u002fV8oyxLEuvj+JH2PuWkK+P7x0kxgEVr4\u002f7snDQq1pvj8gH\u002fRsVn2+P1N0JJf\u002fkL4\u002fhclUwaikvj+4HoXrUbi+P+pztRX7y74\u002fHMnlP6Tfvj9PHhZqTfO+P4FzRpT2Br8\u002fs8h2vp8avz\u002fmHafoSC6\u002fPxhz1xLyQb8\u002fS8gHPZtVvz99HThnRGm\u002fP69yaJHtfL8\u002f4seYu5aQvz8UHcnlP6S\u002fP0Zy+Q\u002fpt78\u002feccpOpLLvz+rHFpkO9+\u002fP95xio7k8r8\u002fiGNd3EYDwD8hjnVxGw3AP7q4jQbwFsA\u002fVOOlm8QgwD\u002ftDb4wmSrAP4Y41sVtNMA\u002fH2PuWkI+wD+4jQbwFkjAP1K4HoXrUcA\u002f6+I2GsBbwD+EDU+vlGXAPx04Z0Rpb8A\u002ftmJ\u002f2T15wD9PjZduEoPAP+m3rwPnjMA\u002fguLHmLuWwD8bDeAtkKDAP7Q3+MJkqsA\u002fTWIQWDm0wD\u002fnjCjtDb7AP4C3QILix8A\u002fGeJYF7fRwD+yDHGsi9vAP0s3iUFg5cA\u002f5WGh1jTvwD9+jLlrCfnAPxe30QDeAsE\u002fsOHplbIMwT9JDAIrhxbBP+I2GsBbIME\u002ffGEyVTAqwT8VjErqBDTBP662Yn\u002fZPcE\u002fR+F6FK5HwT\u002fgC5OpglHBP3o2qz5XW8E\u002fE2HD0ytlwT+si9toAG\u002fBP0W28\u002f3UeME\u002f3uALk6mCwT94CyQofozBPxE2PL1SlsE\u002fqmBUUiegwT9Di2zn+6nBP9y1hHzQs8E\u002fduCcEaW9wT8PC7WmecfBP6g1zTtO0cE\u002fQWDl0CLbwT\u002faiv1l9+TBP3O1FfvL7sE\u002fDeAtkKD4wT+mCkYldQLCPz81XrpJDMI\u002f2F92Tx4Wwj9xio7k8h\u002fCPwu1pnnHKcI\u002fpN++Dpwzwj89CtejcD3CP9Y07zhFR8I\u002fb18HzhlRwj8Jih9j7lrCP6K0N\u002fjCZMI\u002fO99PjZduwj\u002fUCWgibHjCP200gLdAgsI\u002fB1+YTBWMwj+gibDh6ZXCPzm0yHa+n8I\u002f0t7gC5Opwj9rCfmgZ7PCPwQ0ETY8vcI\u002fnl4pyxDHwj83iUFg5dDCP9CzWfW52sI\u002fad5xio7kwj8CCYofY+7CP5wzorQ3+MI\u002fNV66SQwCwz\u002fOiNLe4AvDP2ez6nO1FcM\u002fAN4CCYofwz+aCBueXinDPw=="},"xaxis":"x","y":{"dtype":"f8","bdata":"bHzE+kGRJj4L+PZuu+E9Pr1X0MAXKFM+ayh03pDJZz6igkUCaZx8PvceY6Jxq5A+wIgT3ZTSoj5o4iN3apm0Pinjkh3e2sU+Fs4Zqg581j6eYX3PEnDmPsdpwo6wufU+YbvyObZqBD8O+yPJI6ESPzx4GsjDgiA\u002fSKVv\u002fC5wLD+YGX1zCM83P0y0UWoHY0M\u002frWWhCCe5Tj+x4dck3LNXPxM8RB6N0GE\u002fa3Rgv8Iaaj8huXY2OKhyP5DkucalCHo\u002foKBrFLO+gT\u002fS6sDpHqeHP9io\u002fE8R244\u002fok\u002f\u002fOZ+3kz9KmYxHLreYP+Sy4vjUbJ4\u002fjsbhI+hqoj+3tFLtQPelP3IFU48F26k\u002fvKotXFYZrj\u002fv\u002fsMnmV2xP9fE10DH6LM\u002fe4ybKGy7tj+wJfQgyOe5PwDY5XzlhL0\u002fOJkNKeXWwD+uAfbQGUDDP+MkBhOEDcY\u002fIkNQ9V1OyT\u002fsopAE7RDNPzluUgT2sNA\u002f8snLSQ8m0z\u002fko2nfA+zVP1KxJ\u002fPbBdk\u002fK3uzgVR13D96HUx\u002fax3gP9llIZLCKuI\u002fGTgKOrVh5D\u002fnQxsH88DmP6RGvBUsR+k\u002ffvEPTYfz6z+7YjkvK8buP2yXBPpg4PA\u002fSAHwh21z8j\u002f1mTUpBh\u002f0P4up3lje5vU\u002fgMvo1UjP9z\u002fOUbBzxdz5PyxOfgx1E\u002fw\u002fZkF\u002fYol2\u002fj9MOHm95IMAQAan3YOg4wFA\u002fdpzmJVZA0B7j0nrD+QEQCkQfAHAgAZAKRLbQgotCEDItVP5ZOYJQAlh2ia4qgtAgW7LcrF4DUAkW9Q3\u002f08PQNriYyS0mBBA1l2xM12PEUAIQvC+R40SQJryNmr4kxNAuHq2PfOkFEBeFRkkg8EVQC+U5KqL6hZANgQv9W0gGEBQoSMEBmMZQA2vgybAsRpAc61A0MALHECiZ4XAFHAdQL+XjGTd3R5As42aLzcqIEA\u002fhfRpqukgQBENvlIjrSFAkbXa+350IkClLU4\u002fhT8jQJvihqDSDSRA2XeYzMneJECsBvabkbElQLZ0f6MhhSZAt7fO2ltYJ0C\u002fOcOBLiooQHux8yi3+ShAUvfbPl\u002fGKUC3ANn8648qQFc0SKV+VitAVHD92YUaLEA2vShOpNwsQCAYRz2TnS1AkjsQVQdeLkAuFRkunR4vQCXr45\u002fP3y9AcDiskPtQMED5\u002fPx5p7IwQF2Cg979FDFAdZxo0Ad4MUCSf1bSxNsxQK\u002fdWS4oQDJAxRJe9hSlMkDPPgk\u002fWgozQMpX4RixbzNA5v6mN73UM0A6GJFdEDk0QHZLwdMvnDRA10hswpr9NECm1o870Fw1QKP\u002fdjVUuTVABXNCU7MSNkCb2UPthWg2QKizjRZzujZALIBwQzQIN0DmS26+mVE3QA9CfHCPljdAi2rc4iDXN0ATZm0IexM4QOJoKHPqSzhA7BNaKtWAOEBRibpEsLI4QDDAU33y4ThACCVP5wUPOUDaV+BgOzo5QOXn9T3CYzlAca2N0KWLOUDJU+Ui0bE5QDyDgMAX1jlA7UXvO0H4OUD6cfqWFBg6QI0d1f1gNTpA6TauSgJQOkAOMp4r4Wc6QCi9bg7wfDpACevYtSaPOkABnClbfp46QFJkupHvqjpAY42SHHK0OkCVHtH7\u002fbo6QKbRpYaMvjpAwCE4lhi\u002fOkBTGRp2nbw6QIhOXikVtzpAmwTnMHeuOkC+CsATuaI6QMjCymPRkzpAMclCCL2BOkAtKWabhWw6QLTy2wZHVDpAILKihjI5OkAQaE7ZjRs6QHkIGWuu+zlAVGsHVvHZOUD54krFsbY5QC8zhHA\u002fkjlAtMAUhtZsOUCrAfm4mUY5QOEYBZKOHzlA0s3R3Jv3OEDGHMYbis44QChu4zQGpDhAmrTUvKZ3OEDUdfkp9Eg4QEXXqbpzFzhAOVDAHLTiN0AWkQA1Wqo3QGmE7BQsbjdA1cT9bBguN0DEBQiOOeo2QJZ6jhTUojZAZA\u002f3RFJYNkCcgBycPQs2QFvw5f83vDVABkiBZ\u002fVrNUCVPF0LNhs1QEKNponAyjRAjibWLFt7NEBco721wy00QPygo46l4jNAAPnc446aM0ANmz2R5VUzQF+qlgzdFDNAC\u002f4tgm7XMkCOsflWVJ0yQGDu5kUKZjJAeqlXP9MwMkC42mTjxfwxQJK1gK7fyDFAJrh+sh2UMUCHI\u002fszmF0xQObzkDKdJDFAyyDlScXoMED0CNna\u002fqkwQELsHA6NaDBAaQNJo\u002fokMEDiacvwBcAvQIHdhyTrNC9AMVDyZjKqLkCDugJJJiEuQIA3W\u002fOrmi1Al7GuxTIXLUAaDMLOtZYsQDsYoWrMGCxAipNE6cWcK0Ak8FKNyyErQNg4GCAEpypADjzjhrQrKkDlM1AzWa8pQE+5FSC1MSlAbZvofdSyKECL20k+AzMoQPpToPy5sidA0cTYzYUyJ0CqOWyX8LImQHcgMUVvNCZATsObflm3JUALq7LE6zslQE0ImO9RwiRAQbwasrVKJEDJKbPFS9UjQNpOzOtaYiNAWgHP1DnyIkCUNnelQ4UiQNpH2X7FGyJA\u002fvkjaum1IUAlZ5Xfo1MhQHpeT62o9CBAJfgrd2qYIEAzm73SJT4gQPiBSljtyR9A7YAtU+kXH0CR0ZoKpGQeQDyuEenvrh1A0BGkQzj2HECO5eOtlzocQAGQ6vfVfBtA\u002ftxFt02+GkA\u002ffFX4vAAaQKlNCCsIRhlAtHj0\u002ffiPGEDOVA8EBOAXQMyWDC4fNxdA4PNfJ7CVFkCzsgDtlPsVQI1RM3BDaBVAR\u002fUbHPjaFEDWxNvu51IUQHKnl2ZqzxNAA3+Z8hFQE0AHrLRNrtQSQGvNees5XRJALVSd+rjpEUAmbdwQFHoRQBy34Hz5DRFAlUWCR86kEECL3aGqsz0QQKRslqpArw9AzFqfWQ\u002fjDkAKp91qCxUOQKlMSKMKRA1ABjhuirBvDEDEPWeZeJgLQMwFYfCavwpADxKl1NTmCUByEAfXIxAJQFNkFoWDPQhADBPXDbpwB0D1qfvIOasGQH1+XWcW7gVA6nzTHAc6BUBGCHH0bI8EQAQmIR1W7gNAgffjYHtWA0B\u002fp9c4OscCQI+Z7uKRPwJAu\u002f9w7Sq+AUBLcO9pbkEBQAx7WECtxwBAeHtKsFJPAEC5+mzRMa7\u002fP+f5Z0NqvP4\u002fj16fVeTI\u002fT88LKxgaNT8P9EFSmbK4Ps\u002foIUEzpvw+j+h8PP1wgb6P6sKOA4IJvk\u002fG+KyvaZQ+D\u002fveQXQ8of3P+0XM1UczPY\u002fY9DSAh0c9j8za7qN1HX1P9BU23ZT1vQ\u002fZ84Epks69D9spVKslZ7zPzxg0iOzAPM\u002ftgLw6zRf8j+nNzZ68LnxP8ojKq35EfE\u002fseBvAWRp8D8LH+K9tYXvP1XaMS1SQu4\u002fi0EgZ5IN7T8O1PnIJevrP\u002fixG3Yf3eo\u002fDh8I7+zj6T+Df8NMh\u002f7oP\u002ffS03TFKug\u002fDJWcVbhl5z8xa8NoA6zmP1WYm+Yt+uU\u002f0RgBVu9M5T+Cz0EaeqHkP8Std0fB9eM\u002f68OP\u002fa9I4z\u002f\u002f2mFNRJriP+PQyHWB6+E\u002fUMFNlTU+4T+wbFAvm5TgP\u002f39G\u002f3U4d8\u002fqi6ihOmp3j8pSwg0w4PdP1Qjba44cNw\u002fHGuenOBu2z9cLYeuiX7aP\u002fZjUe\u002fBndk\u002fIUogID3L2D\u002femOhH+gXYP1A\u002fslEjTdc\u002fwn3Qfbyf1j+Osj0TS\u002fzVPzuKlHudYNU\u002fujpzuNLJ1D+sbKAIqTTUPxPNVaEDntM\u002fIXCPcYUD0z+BrxANGGTSPxN17hA7wNE\u002fXlC5tgYa0T8GIp683nTQPxdbPuTHqc8\u002fEdqZjn18zj9s\u002fZ9UxWjNPzw3+6vScsw\u002fylfyM0Cbyz9NQoCast7KP9UpokwVNso\u002f75btYm2XyT\u002fpFaEsKffIP\u002f35n8+9Scg\u002fEuEaXlSFxz\u002fB5sTyQKPGPzF3UU4EocU\u002fNlCUuauAxD\u002fxfkdzgEjDP6oLkzcZAsI\u002f\u002fJwXfv24wD8yDzm3N\u002fK+P9zhpEuvmrw\u002fidFIy8t8uj\u002fQSpkqNqS4P\u002fvJ1Y1hFrc\u002fG1LqJ+bStT9+fg22bdS0PzNz\u002fRrrEbQ\u002fPQpu\u002fuB\u002fsz9q+mIekRGzPwHBm2UFurI\u002fF8B7TPRssj+aY5Yahx+yP3c\u002faz4DybE\u002fS3KKik1jsT\u002fUmAv6NeuwP6QtbWx6YLA\u002flqELoPCKrz8O9zL\u002fKj2uP2jUnO7y4qw\u002fTHwIn3WIqz9MMoLFSjmqP2V4ofpm\u002f6g\u002fLbUTbofipz9o1Pg9B+imPzkew\u002fL1EqY\u002fObUxED9kpT9PZewOvdqkP0KrLEUpc6Q\u002fpbFRpfUnpD8VuoGYM\u002fGjP6LKZGe1xKM\u002flGE0AZKWoz+6XKQjHlqjP4jA+6BOA6M\u002feMo+q1WIoj+BXCccMuOhP+OEaGTcEqE\u002fB8Esf8YboD8tj3OrBQ+eP0Ae7xUmx5s\u002fScG9tR9\u002fmT8NbsHrAlaXP0gdwVWiZpU\u002ft3GsjmnEkz9k2ry2qHmSP9KJbaJ6h5E\u002fYsitLg7nkD+fCkNq1YuQPwM1PBUAZpA\u002fuieaTrZkkD+0rv6BuneQP\u002foJYnFbkJA\u002f8EvPRNqhkD9J3cPbiqGQPzeBrfn1hpA\u002fmBh73ShMkD9HsNdfY9yPPw18qsY7244\u002f6ypxu26djT8IJ2OIgDKMP5nq9esVr4o\u002fsJzYNvUpiT8qnXjkUriHPwJ3UOUpaoY\u002fBRP2QHNHhT\u002frbYtF6k6EP7zusvazdoM\u002fyqPncdGugj90hOKP2+SBP7jfdps9CIE\u002fEhtujg4OgD8CEOWHjOd9PwAn\u002flalgHs\u002ftCJeMNYGeT\u002fWpbYOrKZ2PwmNp5Urk3Q\u002fUtpT3yL+cj8CkDwcpBByP4RQtPey5HE\u002fM0QUhvCAcj+siYjDytZzP\u002foBXQRrw3U\u002ffrFBO1ATeD\u002flAywFLIh6P9W2D3VA4Hw\u002fBH6IKTDefj8Qwsz1BCiAP7GYCpo1ioA\u002f0vegPnWOgD9o4XdNwzaAP24NU3N5GX8\u002ffzetCFU+fT+0bwuAmf56PyHtuxvmfHg\u002fsYWn+I7YdT8I3Omw3ytzP2K7BgLVi3A\u002fOE\u002ffR4gRbD+c5jgdoV5nP5Wd4w5mEmM\u002fFnUbb1t2Xj8s1EOZVsRXPyqGbGEaFlI\u002fCo7qnw3PSj\u002fTQ2aFMFNDP2whRIofETs\u002fnLcIZMFlMj9m6uyXJkEoP8zEACmI\u002fR4\u002fGyiexY4tEz8Z8zczgPsGP5\u002fF2kl+qPo+OOsDNAXs7T5gvQyoCD\u002fgPpX0aPmhENE+c3xk3CZWwT42Q+m0TwixPkWAchRxLqA+pKJbP6S6jT6pADZSv2d6PqEvazTurGY+m8HYG5DTUj6dllaWKjk+PnnkMwIndCc+8UGo\u002fW+YET5HMJA+6oX5PeIzpeBG5eE9pkDb4KRCyD3N7TJ+YcuvPQ=="},"yaxis":"y","type":"scatter"}],                        {"template":{"data":{"scatter":[{"type":"scatter"}]}},"xaxis":{"anchor":"y","domain":[0.0,1.0],"title":{"text":"Sampled Propensity"},"tickformat":",.0%","tickmode":"array","tickvals":[0,0.01,0.05,0.1]},"yaxis":{"anchor":"x","domain":[0.0,1.0],"title":{"text":""},"visible":true},"legend":{"title":{"text":"Propensity"},"tracegroupgap":0},"title":{"text":"Distribution of the sampled propensities\u003cbr\u003e\u003csup\u003efor a few combinations of model propensity and evidence\u003c\u002fsup\u003e"},"showlegend":false,"annotations":[{"bgcolor":"#FFFFFF","bordercolor":"#000000","showarrow":false,"text":"Propensity = 5%\u003cbr\u003ePositives = 10.0","x":0.05,"y":70},{"bgcolor":"#FFFFFF","bordercolor":"#000000","showarrow":false,"text":"Propensity = 10%\u003cbr\u003ePositives = 10000.0","x":0.1,"y":520},{"bgcolor":"#FFFFFF","bordercolor":"#000000","showarrow":false,"text":"Propensity = 1%\u003cbr\u003ePositives = 20.0","x":0.01,"y":220}]},                        {"responsive": true}                    ).then(function(){
+
+var gd = document.getElementById('f92744fb-71f6-47ae-a472-ce14836fb3f0');
+var x = new MutationObserver(function (mutations, observer) {{
+        var display = window.getComputedStyle(gd).display;
+        if (!display || display === 'none') {{
+            console.log([gd, 'removed!']);
+            Plotly.purge(gd);
+            observer.disconnect();
+        }}
+}});
+
+// Listen for the removal of the full notebook cells
+var notebookContainer = gd.closest('#notebook-container');
+if (notebookContainer) {{
+    x.observe(notebookContainer, {childList: true});
+}}
+
+// Listen for the clearing of the current output cell
+var outputEl = gd.closest('.output');
+if (outputEl) {{
+    x.observe(outputEl, {childList: true});
+}}
+
+                        })                };            </script>        </div></div>
+</div>
+</section>
+</section>
+<section id="Outbound-Model-Maturity">
+<h2>Outbound Model Maturity<a class="headerlink" href="#Outbound-Model-Maturity" title="Link to this heading">¶</a></h2>
+<p>Thompson Sampling is related to the concept of Outbound Model Maturity. In outbound channels, we limit the reach of new actions to avoid sending too many actions “blindly” to customers. As more feedback is accumulated, the percentage of the customers that can receive the new actions is increased.</p>
+<p>We start with 2% of the population for new actions and scale that linearly to 100% until we reach a threshold of 200 positive responses. This is illustrated by the following plot:</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[6]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">OutboundMaturity</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area rendered_html docutils container">
+<div>            <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/MathJax.js?config=TeX-AMS-MML_SVG"></script><script>if (window.MathJax && window.MathJax.Hub && window.MathJax.Hub.Config) {window.MathJax.Hub.Config({SVG: {font: "STIX-Web"}});}</script>                <script>window.PlotlyConfig = {MathJaxConfig: 'local'};</script>
+        <script charset="utf-8" src="https://cdn.plot.ly/plotly-3.5.0.min.js" integrity="sha256-fHbNLP+GlIXN+efbQec78UkemUz3NJp7UmfGxC1tNxs=" crossorigin="anonymous"></script>                <div id="d0fb4aa1-f445-458a-88b7-de2ee86743e4" class="plotly-graph-div" style="height:525px; width:100%;"></div>            <script>                window.PLOTLYENV=window.PLOTLYENV || {};                                if (document.getElementById("d0fb4aa1-f445-458a-88b7-de2ee86743e4")) {                    Plotly.newPlot(                        "d0fb4aa1-f445-458a-88b7-de2ee86743e4",                        [{"hovertemplate":"Number of Positives in the Adaptive Model=%{x}\u003cbr\u003e% Selected from Eligible Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"","line":{"color":"#1F77B4","dash":"solid"},"marker":{"symbol":"circle"},"mode":"lines","name":"","orientation":"v","showlegend":false,"x":{"dtype":"i2","bdata":"AADIACwB"},"xaxis":"x","y":{"dtype":"f8","bdata":"exSuR+F6lD8AAAAAAADwPwAAAAAAAPA\u002f"},"yaxis":"y","type":"scatter"}],                        {"template":{"data":{"scatter":[{"type":"scatter"}]}},"xaxis":{"anchor":"y","domain":[0.0,1.0],"title":{"text":"Number of Positives in the Adaptive Model"}},"yaxis":{"anchor":"x","domain":[0.0,1.0],"title":{"text":"% Selected from Eligible Customers"},"tickformat":".0%"},"legend":{"tracegroupgap":0},"margin":{"t":60}},                        {"responsive": true}                    ).then(function(){
+
+var gd = document.getElementById('d0fb4aa1-f445-458a-88b7-de2ee86743e4');
+var x = new MutationObserver(function (mutations, observer) {{
+        var display = window.getComputedStyle(gd).display;
+        if (!display || display === 'none') {{
+            console.log([gd, 'removed!']);
+            Plotly.purge(gd);
+            observer.disconnect();
+        }}
+}});
+
+// Listen for the removal of the full notebook cells
+var notebookContainer = gd.closest('#notebook-container');
+if (notebookContainer) {{
+    x.observe(notebookContainer, {childList: true});
+}}
+
+// Listen for the clearing of the current output cell
+var outputEl = gd.closest('.output');
+if (outputEl) {{
+    x.observe(outputEl, {childList: true});
+}}
+
+                        })                };            </script>        </div></div>
+</div>
+<p>Suppose we start with 5 actions and introduce a new action every week. We receive feedback after a week, so the reach of the new actions ramps up after each week until it reaches the 200 positives and is then mixed with the other actions.</p>
+<p>The plot below illustrates how many customers (out of a hypothetical base of <code class="docutils literal notranslate"><span class="pre">100000</span></code>) get the different actions.</p>
+<p>Of course, in an actual implementation, there usually are more factors that are considered whether or not to give an action. This includes volume constraints, propensity thresholding and other factors.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[7]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">WithExistingActions</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area rendered_html docutils container">
+<div>            <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/MathJax.js?config=TeX-AMS-MML_SVG"></script><script>if (window.MathJax && window.MathJax.Hub && window.MathJax.Hub.Config) {window.MathJax.Hub.Config({SVG: {font: "STIX-Web"}});}</script>                <script>window.PlotlyConfig = {MathJaxConfig: 'local'};</script>
+        <script charset="utf-8" src="https://cdn.plot.ly/plotly-3.5.0.min.js" integrity="sha256-fHbNLP+GlIXN+efbQec78UkemUz3NJp7UmfGxC1tNxs=" crossorigin="anonymous"></script>                <div id="0d6c5080-5ee4-4c82-bb5b-462f5722ea5e" class="plotly-graph-div" style="height:525px; width:100%;"></div>            <script>                window.PLOTLYENV=window.PLOTLYENV || {};                                if (document.getElementById("0d6c5080-5ee4-4c82-bb5b-462f5722ea5e")) {                    Plotly.newPlot(                        "0d6c5080-5ee4-4c82-bb5b-462f5722ea5e",                        [{"fillpattern":{"shape":""},"hovertemplate":"action=O\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"O","line":{"color":"rgb(103, 0, 31)"},"marker":{"symbol":"circle"},"mode":"lines","name":"O","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"Cg=="},"xaxis":"x","y":{"dtype":"f8","bdata":"w6Prr2LjcEA="},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=N\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"N","line":{"color":"rgb(157, 17, 40)"},"marker":{"symbol":"circle"},"mode":"lines","name":"N","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"CQo="},"xaxis":"x","y":{"dtype":"f8","bdata":"L+3z6AQKc0DDo+uvYuNwQA=="},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=M\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"M","line":{"color":"rgb(193, 55, 58)"},"marker":{"symbol":"circle"},"mode":"lines","name":"M","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"CAkK"},"xaxis":"x","y":{"dtype":"f8","bdata":"G1Zz6fbVdEAv7fPoBApzQOkIIXORrn5A"},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=L\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"L","line":{"color":"rgb(218, 106, 85)"},"marker":{"symbol":"circle"},"mode":"lines","name":"L","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"BwgJCg=="},"xaxis":"x","y":{"dtype":"f8","bdata":"kGFSza42dkAbVnPp9tV0QOg3X60Xz4FAmHpt4KCxhkA="},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=K\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"K","line":{"color":"rgb(240, 155, 122)"},"marker":{"symbol":"circle"},"mode":"lines","name":"K","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"BgcICQo="},"xaxis":"x","y":{"dtype":"f8","bdata":"nlkbnxo0d0CQYVLNrjZ2QNfKg8\u002fP5INAKeCja753ikAdEZuQ5lKSQA=="},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=J\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"J","line":{"color":"rgb(249, 196, 169)"},"marker":{"symbol":"circle"},"mode":"lines","name":"J","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"BQYHCAkK"},"xaxis":"x","y":{"dtype":"f8","bdata":"rQgmbI\u002fgd0CeWRufGjR3QCmYqyargIVAb9PJuRGljUCHbFCrfpGVQLZaSvXD8ZxA"},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=I\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"I","line":{"color":"rgb(251, 227, 213)"},"marker":{"symbol":"circle"},"mode":"lines","name":"I","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"BAUGBwgJCg=="},"xaxis":"x","y":{"dtype":"f8","bdata":"8h0jPZtTeECtCCZsj+B3QHkYBNpMqoZAOfQX6goMkED4P5L+yk6YQLhjcagWGKFABdhNZ4I1p0A="},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=H\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"H","line":{"color":"rgb(247, 247, 247)"},"marker":{"symbol":"circle"},"mode":"lines","name":"H","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"AwQFBgcICQo="},"xaxis":"x","y":{"dtype":"f8","bdata":"ip80NM6beEDyHSM9m1N4QEfWj1iLdIdAGL5wH7HtkECI2cVmGmuaQMX4WiqcTaNAuSgKyUN\u002fq0CLrRf\u002fuZWyQA=="},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=G\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"G","line":{"color":"rgb(220, 234, 242)"},"marker":{"symbol":"circle"},"mode":"lines","name":"G","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"AgMEBQYHCAkK"},"xaxis":"x","y":{"dtype":"f8","bdata":"0zRN0zTNeECKnzQ0zpt4QE4vZqMc\u002fYdAXNQ7wfaHkUBwZt0lQfKbQJjKvEiEAqVAFWY3LZQer0ARM7zL5Q62QMaE3dT13b1A"},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=F\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"F","line":{"color":"rgb(182, 215, 232)"},"marker":{"symbol":"circle"},"mode":"lines","name":"F","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"AQIDBAUGBwgJCg=="},"xaxis":"x","y":{"dtype":"f8","bdata":"vr+MgoDmeEDTNE3TNM14QO95GU6CUIhAy4mooj3ukUDUHSD1d\u002fqcQJBg+hItPKZAoDPDAJ7zsECaAJAGCPu4QILYR5wyvcFAw7l1aPoAyEA="},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=E\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"E","line":{"color":"rgb(135, 190, 218)"},"marker":{"symbol":"circle"},"mode":"lines","name":"E","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"AAECAwQFBgcICQo="},"xaxis":"x","y":{"dtype":"f8","bdata":"AAAAAACI00DN9f1lFHTTQEVRFEVRYNNApBzJGLk500Blb8NHUQHTQMe2fQxwp9JAA15NzLQg0kA4XGiQuFrRQEUbYuYoR9BAmiL9q6e\u002fzUDgL+AySmPKQA=="},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=D\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"D","line":{"color":"rgb(78, 154, 199)"},"marker":{"symbol":"circle"},"mode":"lines","name":"D","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"AAECAwQFBgcICQo="},"xaxis":"x","y":{"dtype":"f8","bdata":"AAAAAACI00DN9f1lFHTTQEVRFEVRYNNApBzJGLk500Blb8NHUQHTQMe2fQxwp9JAA15NzLQg0kA4XGiQuFrRQEUbYuYoR9BAmiL9q6e\u002fzUDgL+AySmPKQA=="},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=C\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"C","line":{"color":"rgb(48, 121, 182)"},"marker":{"symbol":"circle"},"mode":"lines","name":"C","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"AAECAwQFBgcICQo="},"xaxis":"x","y":{"dtype":"f8","bdata":"AAAAAACI00DN9f1lFHTTQEVRFEVRYNNApBzJGLk500Blb8NHUQHTQMe2fQxwp9JAA15NzLQg0kA4XGiQuFrRQEUbYuYoR9BAmiL9q6e\u002fzUDgL+AySmPKQA=="},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=B\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"B","line":{"color":"rgb(25, 87, 151)"},"marker":{"symbol":"circle"},"mode":"lines","name":"B","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"AAECAwQFBgcICQo="},"xaxis":"x","y":{"dtype":"f8","bdata":"AAAAAACI00DN9f1lFHTTQEVRFEVRYNNApBzJGLk500Blb8NHUQHTQMe2fQxwp9JAA15NzLQg0kA4XGiQuFrRQEUbYuYoR9BAmiL9q6e\u002fzUDgL+AySmPKQA=="},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=A\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"A","line":{"color":"rgb(5, 48, 97)"},"marker":{"symbol":"circle"},"mode":"lines","name":"A","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"AAECAwQFBgcICQo="},"xaxis":"x","y":{"dtype":"f8","bdata":"AAAAAACI00DN9f1lFHTTQEVRFEVRYNNApBzJGLk500Blb8NHUQHTQMe2fQxwp9JAA15NzLQg0kA4XGiQuFrRQEUbYuYoR9BAmiL9q6e\u002fzUDgL+AySmPKQA=="},"yaxis":"y","type":"scatter"}],                        {"template":{"data":{"scatter":[{"type":"scatter"}]}},"xaxis":{"anchor":"y","domain":[0.0,1.0],"title":{"text":"week"}},"yaxis":{"anchor":"x","domain":[0.0,1.0],"title":{"text":"Number of Customers"}},"legend":{"title":{"text":"action"},"tracegroupgap":0,"traceorder":"reversed"},"title":{"text":"Effect of Outbound Model Maturity \u003cbr\u003e\u003csup\u003ewhen introducing weekly new actions\u003c\u002fsup\u003e"}},                        {"responsive": true}                    ).then(function(){
+
+var gd = document.getElementById('0d6c5080-5ee4-4c82-bb5b-462f5722ea5e');
+var x = new MutationObserver(function (mutations, observer) {{
+        var display = window.getComputedStyle(gd).display;
+        if (!display || display === 'none') {{
+            console.log([gd, 'removed!']);
+            Plotly.purge(gd);
+            observer.disconnect();
+        }}
+}});
+
+// Listen for the removal of the full notebook cells
+var notebookContainer = gd.closest('#notebook-container');
+if (notebookContainer) {{
+    x.observe(notebookContainer, {childList: true});
+}}
+
+// Listen for the clearing of the current output cell
+var outputEl = gd.closest('.output');
+if (outputEl) {{
+    x.observe(outputEl, {childList: true});
+}}
+
+                        })                };            </script>        </div></div>
+</div>
+</section>
+<section id="Effect-on-all-new-actions">
+<h2>Effect on all new actions<a class="headerlink" href="#Effect-on-all-new-actions" title="Link to this heading">¶</a></h2>
+<p>If at day zero all actions are new, it depends on the amount of available actions.</p>
+<p>If there are sufficient actions, then all customers may receive one, but the targeting will not be very personalized. The distribution will still look even.</p>
+<p>If there are few actions, then the model maturity capping may have the effect that initially not everyone will get an action. As the models mature and become more targeted, this will change.</p>
+<div class="nbinput docutils container">
+<div class="prompt highlight-none notranslate"><div class="highlight"><pre><span></span>[8]:
+</pre></div>
+</div>
+<div class="input_area highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">WithAllNewActions</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+<div class="nboutput nblast docutils container">
+<div class="prompt empty docutils container">
+</div>
+<div class="output_area rendered_html docutils container">
+<div>            <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/MathJax.js?config=TeX-AMS-MML_SVG"></script><script>if (window.MathJax && window.MathJax.Hub && window.MathJax.Hub.Config) {window.MathJax.Hub.Config({SVG: {font: "STIX-Web"}});}</script>                <script>window.PlotlyConfig = {MathJaxConfig: 'local'};</script>
+        <script charset="utf-8" src="https://cdn.plot.ly/plotly-3.5.0.min.js" integrity="sha256-fHbNLP+GlIXN+efbQec78UkemUz3NJp7UmfGxC1tNxs=" crossorigin="anonymous"></script>                <div id="5358637a-9b9d-48cb-ba76-e50e506d23bd" class="plotly-graph-div" style="height:525px; width:100%;"></div>            <script>                window.PLOTLYENV=window.PLOTLYENV || {};                                if (document.getElementById("5358637a-9b9d-48cb-ba76-e50e506d23bd")) {                    Plotly.newPlot(                        "5358637a-9b9d-48cb-ba76-e50e506d23bd",                        [{"fillpattern":{"shape":""},"hovertemplate":"action=O\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"O","line":{"color":"rgb(103, 0, 31)"},"marker":{"symbol":"circle"},"mode":"lines","name":"O","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"Cg=="},"xaxis":"x","y":{"dtype":"f8","bdata":"Kss5G96ybkA="},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=N\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"N","line":{"color":"rgb(157, 17, 40)"},"marker":{"symbol":"circle"},"mode":"lines","name":"N","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"CQo="},"xaxis":"x","y":{"dtype":"f8","bdata":"ZtrEJNkScEAqyzkb3rJuQA=="},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=M\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"M","line":{"color":"rgb(193, 55, 58)"},"marker":{"symbol":"circle"},"mode":"lines","name":"M","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"CAkK"},"xaxis":"x","y":{"dtype":"f8","bdata":"IuLPZmw5cUBm2sQk2RJwQALU+1KPtnlA"},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=L\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"L","line":{"color":"rgb(218, 106, 85)"},"marker":{"symbol":"circle"},"mode":"lines","name":"L","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"BwgJCg=="},"xaxis":"x","y":{"dtype":"f8","bdata":"oabv3rFMckAi4s9mbDlxQOamNAWcmntA+E1rWKhcgkA="},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=K\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"K","line":{"color":"rgb(240, 155, 122)"},"marker":{"symbol":"circle"},"mode":"lines","name":"K","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"BgcICQo="},"xaxis":"x","y":{"dtype":"f8","bdata":"ddfZiyVUc0Chpu\u002fesUxyQGGlLpRgRn5AuD5hHC\u002fkg0BnB2swaRqMQA=="},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=J\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"J","line":{"color":"rgb(249, 196, 169)"},"marker":{"symbol":"circle"},"mode":"lines","name":"J","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"BQYHCAkK"},"xaxis":"x","y":{"dtype":"f8","bdata":"VApo\u002fg\u002fBdEB119mLJVRzQBXhx23+l4BAEAYHHtwkhkCD\u002fO65vx6PQLQnvGNYhZVA"},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=I\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"I","line":{"color":"rgb(251, 227, 213)"},"marker":{"symbol":"circle"},"mode":"lines","name":"I","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"BAUGBwgJCg=="},"xaxis":"x","y":{"dtype":"f8","bdata":"WdFEcsPufEBUCmj+D8F0QJDBMOkRoIRAJr7DlZf4ikCg46kg+aeTQNd3I0YN15pAQFt7u5O6okA="},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=H\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"H","line":{"color":"rgb(247, 247, 247)"},"marker":{"symbol":"circle"},"mode":"lines","name":"H","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"AwQFBgcICQo="},"xaxis":"x","y":{"dtype":"f8","bdata":"\u002fXzEXn5imUBZ0URyw+58QNHKTZUy15lAmZ4yitiLnUBaC+jjP0GnQEGfOk733K9AiQtv6osxtkDFBY23ice+QA=="},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=G\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"G","line":{"color":"rgb(220, 234, 242)"},"marker":{"symbol":"circle"},"mode":"lines","name":"G","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"AgMEBQYHCAkK"},"xaxis":"x","y":{"dtype":"f8","bdata":"AAAAAABAn0D9fMRefmKZQMzAEvF8VqVAiDjgfNmhqUCchPoaAQW0QFYdr\u002f2vJbxACFCQN1MBxEA\u002flXNJcx3JQLkmRYW9+8dA"},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=F\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"F","line":{"color":"rgb(182, 215, 232)"},"marker":{"symbol":"circle"},"mode":"lines","name":"F","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"AQIDBAUGBwgJCg=="},"xaxis":"x","y":{"dtype":"f8","bdata":"AAAAAABAn0AAAAAAAECfQGFPF5mjuMJAtnPuuZCHs0Ap56paRTzGQArdVZVbG8xAW3RW7NWXzEBU0aRguenKQD+Vc0lzHclAuSZFhb37x0A="},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=E\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"E","line":{"color":"rgb(135, 190, 218)"},"marker":{"symbol":"circle"},"mode":"lines","name":"E","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"AAECAwQFBgcICQo="},"xaxis":"x","y":{"dtype":"f8","bdata":"AAAAAABAn0AAAAAAAECfQLn4ffKTpchAAjPwKTBv0kAkHuUUz2XUQBJIwX7UNtBApmCEqnozzkBbdFbs1ZfMQFTRpGC56cpAP5VzSXMdyUC5JkWFvfvHQA=="},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=D\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"D","line":{"color":"rgb(78, 154, 199)"},"marker":{"symbol":"circle"},"mode":"lines","name":"D","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"AAECAwQFBgcICQo="},"xaxis":"x","y":{"dtype":"f8","bdata":"AAAAAABAn0AAAAAAAECfQBpD++otFMlA4zz\u002f7gfJ0kA2wa+ujBXVQBJIwX7UNtBApmCEqnozzkBbdFbs1ZfMQFTRpGC56cpAP5VzSXMdyUC5JkWFvfvHQA=="},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=C\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"C","line":{"color":"rgb(48, 121, 182)"},"marker":{"symbol":"circle"},"mode":"lines","name":"C","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"AAECAwQFBgcICQo="},"xaxis":"x","y":{"dtype":"f8","bdata":"AAAAAABAn0AAAAAAAECfQNBHwE1ohcZAmds77ya10ECpafr3YS7RQBJIwX7UNtBApmCEqnozzkBbdFbs1ZfMQFTRpGC56cpAP5VzSXMdyUC5JkWFvfvHQA=="},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=B\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"B","line":{"color":"rgb(25, 87, 151)"},"marker":{"symbol":"circle"},"mode":"lines","name":"B","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"AAECAwQFBgcICQo="},"xaxis":"x","y":{"dtype":"f8","bdata":"AAAAAABAn0AAAAAAAECfQHCepoeCcsRAFRxFq8sLzkAF5ks1MJrMQBJIwX7UNtBApmCEqnozzkBbdFbs1ZfMQFTRpGC56cpAP5VzSXMdyUC5JkWFvfvHQA=="},"yaxis":"y","type":"scatter"},{"fillpattern":{"shape":""},"hovertemplate":"action=A\u003cbr\u003eweek=%{x}\u003cbr\u003eNumber of Customers=%{y}\u003cextra\u003e\u003c\u002fextra\u003e","legendgroup":"A","line":{"color":"rgb(5, 48, 97)"},"marker":{"symbol":"circle"},"mode":"lines","name":"A","orientation":"v","showlegend":true,"stackgroup":"1","x":{"dtype":"u1","bdata":"AAECAwQFBgcICQo="},"xaxis":"x","y":{"dtype":"f8","bdata":"AAAAAABAn0AAAAAAAECfQNIQlkSw3MVAJe\u002fNiRks0EBoqJpBAD3QQBJIwX7UNtBApmCEqnozzkBbdFbs1ZfMQFTRpGC56cpAP5VzSXMdyUC5JkWFvfvHQA=="},"yaxis":"y","type":"scatter"}],                        {"template":{"data":{"scatter":[{"type":"scatter"}]}},"xaxis":{"anchor":"y","domain":[0.0,1.0],"title":{"text":"week"}},"yaxis":{"anchor":"x","domain":[0.0,1.0],"title":{"text":"Number of Customers"}},"legend":{"title":{"text":"action"},"tracegroupgap":0,"traceorder":"reversed"},"title":{"text":"Effect of Outbound Model Maturity \u003cbr\u003e\u003csup\u003ewhen introducing weekly new actions\u003c\u002fsup\u003e"}},                        {"responsive": true}                    ).then(function(){
+
+var gd = document.getElementById('5358637a-9b9d-48cb-ba76-e50e506d23bd');
+var x = new MutationObserver(function (mutations, observer) {{
+        var display = window.getComputedStyle(gd).display;
+        if (!display || display === 'none') {{
+            console.log([gd, 'removed!']);
+            Plotly.purge(gd);
+            observer.disconnect();
+        }}
+}});
+
+// Listen for the removal of the full notebook cells
+var notebookContainer = gd.closest('#notebook-container');
+if (notebookContainer) {{
+    x.observe(notebookContainer, {childList: true});
+}}
+
+// Listen for the clearing of the current output cell
+var outputEl = gd.closest('.output');
+if (outputEl) {{
+    x.observe(outputEl, {childList: true});
+}}
+
+                        })                };            </script>        </div></div>
+</div>
+</section>
+</section>
+
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="ADMExplained.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title">ADM NB Explained</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="AGBExplained.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title">Adaptive Gradient Boosting (AGB) Explained</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2026, Pegasystems
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            <div class="icons">
+              <a class="muted-link " href="https://github.com/pegasystems/pega-datascientist-tools" aria-label="GitHub">
+                <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 16 16">
+                    <path fill-rule="evenodd" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"></path>
+                </svg>
+            </a>
+              
+            </div>
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">Thompson Sampling</a><ul>
+<li><a class="reference internal" href="#Spread-of-the-Thompson-Sampled-propensities">Spread of the Thompson Sampled propensities</a></li>
+<li><a class="reference internal" href="#Convergence-of-the-Thompson-Sampled-propensities">Convergence of the Thompson Sampled propensities</a></li>
+<li><a class="reference internal" href="#Beta-distribution">Beta distribution</a><ul>
+<li><a class="reference internal" href="#Using-Positives-directly">Using Positives directly</a></li>
+<li><a class="reference internal" href="#Visualization-of-Thompson-Sampling">Visualization of Thompson Sampling</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#Outbound-Model-Maturity">Outbound Model Maturity</a></li>
+<li><a class="reference internal" href="#Effect-on-all-new-actions">Effect on all new actions</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script src="../_static/documentation_options.js?v=1bd908e2"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
+    <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../_static/copybutton.js?v=f281be69"></script>
+    <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script>window.MathJax = {"tex": {"inlineMath": [["$", "$"], ["\\(", "\\)"]], "processEscapes": true}, "options": {"ignoreHtmlClass": "tex2jax_ignore|mathjax_ignore|document", "processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script src="../_static/version-switcher.js?v=d3f7e45a"></script>
+    </body>
 </html>
