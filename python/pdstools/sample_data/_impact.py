@@ -28,8 +28,8 @@ def impact_analyzer_data(interactions: pl.LazyFrame) -> pl.LazyFrame:
         One row per day, control group, ``Channel/Direction`` and treatment,
         with ``Impressions``, ``Accepts`` and ``ValuePerImpression``.
     """
-    impression = pl.col("pyOutcome") == pl.col("pyChannel").replace_strict(IMPRESSION_OUTCOME)
-    accept = pl.col("pyOutcome") == pl.col("pyChannel").replace_strict(POSITIVE_OUTCOME)
+    impression = pl.col("pyOutcome") == pl.col("pyDirection").replace_strict(IMPRESSION_OUTCOME)
+    accept = pl.col("pyOutcome") == pl.col("pyDirection").replace_strict(POSITIVE_OUTCOME)
     exposures = interactions.group_by("ExposureID").agg(
         pl.col("pxOutcomeTime").filter(impression).min().dt.truncate("1d").alias("SnapshotTime"),
         pl.col("MktValue").first().str.strip_prefix("NBAHealth_").alias("ControlGroup"),

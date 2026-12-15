@@ -45,7 +45,8 @@ def test_default_window_is_identity():
     assert world.days == 182
     assert [world.window_day(d) for d in range(182)] == list(range(182))
     assert world.window_span(14) == 14
-    assert world.challenger_day == 84
+    assert world.challenger_day("Mobile") == 84
+    assert world.challenger_day("Web") is None
 
 
 @pytest.mark.parametrize("days", [56, 60, 70])

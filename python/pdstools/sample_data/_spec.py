@@ -11,15 +11,17 @@ from ._actions import ACTIONS
 from ._calendar import DEFAULT_DAYS
 from ._configurations import CONFIGURATIONS
 from ._predictors import PREDICTORS
-from ._stories import STORIES
+from ._stories import CASES, STORIES
 from ._treatments import TREATMENTS
 from .schema import (
     Action,
     Channel,
     Configuration,
+    ModelCase,
     ModelContext,
     Predictor,
     PredictorGroup,
+    SeededCases,
     Story,
     Treatment,
 )
@@ -33,6 +35,13 @@ CHANNELS = (
         None,
         "Established AGB channel with a separate, strictly restricted Loans route.",
         ("health_check", "specialized_models", "success_rate"),
+        target_lift=0.60,
+        stable_auc=76.0,
+        weekend_rate_multiplier=0.92,
+        low_signal_issues=("Risk",),
+        prediction="PredictWebPropensity",
+        second_offer_probability=0.3,
+        affinity_sigma=0.9,
     ),
     Channel(
         "Mobile",
@@ -42,6 +51,10 @@ CHANNELS = (
         None,
         "New NB models and a direct 50/50 AGB challenger from week 13.",
         ("learning", "champion_challenger", "model_report"),
+        initial_probability=0.012,
+        prediction="PredictMobilePropensity",
+        second_offer_probability=0.2,
+        affinity_sigma=0.8,
     ),
     Channel(
         "Email",
@@ -51,6 +64,11 @@ CHANNELS = (
         None,
         "Established NB channel with a temporary feed-quality dip and recovery.",
         ("predictor_binning", "prediction_lift", "performance_trend"),
+        target_lift=0.35,
+        stable_auc=68.0,
+        weekend_rate_multiplier=0.92,
+        low_signal_issues=("Service",),
+        open_event=True,
     ),
     Channel(
         "Call Center",
@@ -60,6 +78,13 @@ CHANNELS = (
         700,
         "Deliberately tiny volume demonstrates excluded channels and configurations.",
         ("excluded_channels", "excluded_configurations", "sparse_groups"),
+        target_lift=0.20,
+        stable_auc=55.0,
+        prehistory_days=(7.0, 28.0),
+        nba_arm=False,
+        interaction_share=0.01,
+        affinity_sigma=0.4,
+        response_delay_minutes=3.0,
     ),
 )
 
@@ -114,6 +139,10 @@ class SampleSpec:
     All nested records contain tuples rather than mutable dictionaries or lists.
     Constructing a modified specification validates cross-references immediately.
     Generated samples and private source-document metadata are not stored here.
+
+    Every field defaults to the built-in retail-banking catalog. A caller
+    with their own catalog passes every field; ``stories=()`` and
+    ``cases=()`` give a control world in which nothing is planted.
     """
 
     channels: tuple[Channel, ...] = CHANNELS
@@ -130,9 +159,11 @@ class SampleSpec:
     """Rationales shared by each family of predictors."""
     stories: tuple[Story, ...] = STORIES
     """Timed underlying-rate and feedback-measurement events."""
+    cases: tuple[ModelCase | SeededCases, ...] = CASES
+    """Standing naming and quality defects planted on models."""
 
     def __post_init__(self) -> None:
-        _unique(tuple(c.name for c in self.channels), "Channel")
+        _unique(tuple(f"{c.name}/{c.direction}" for c in self.channels), "Channel")
         _unique(tuple(c.name for c in self.configurations), "Configuration")
         _unique(tuple(a.id for a in self.actions), "Action")
         _unique(tuple(t.id for t in self.treatments), "Treatment")
@@ -151,10 +182,18 @@ class SampleSpec:
                 for value in targets
             ):
                 raise ValueError(f"{channel.name} must have exactly one positive integer volume target.")
+            self._validate_channel_behaviour(channel)
+        if sum(c.interaction_share or 0.0 for c in self.channels) >= 1 and any(
+            c.interaction_share is None for c in self.channels
+        ):
+            raise ValueError("Fixed interaction shares must leave room for the other channels.")
+        for configuration in self.configurations:
+            if not 50 <= configuration.performance_plateau <= 100:
+                raise ValueError(f"{configuration.name} performance plateau must be between 50 and 100.")
         self._validate_predictors()
         self._validate_actions()
         for story in self.stories:
-            if story.channel not in {c.name for c in self.channels}:
+            if not any(c.name == story.channel and story.direction in (None, c.direction) for c in self.channels):
                 raise ValueError(f"{story.name} references an unknown channel.")
             if (
                 story.start_day < 0
@@ -164,6 +203,66 @@ class SampleSpec:
             ):
                 raise ValueError(f"{story.name} has an invalid canonical lifetime.")
             _probability(story.ctr_multiplier, f"{story.name} response multiplier")
+            if not isfinite(story.volume_multiplier) or story.volume_multiplier < 0:
+                raise ValueError(f"{story.name} must have a non-negative finite volume multiplier.")
+            if story.action_id is not None and (
+                story.positive_only
+                or not any(
+                    a.id == story.action_id and m.channel == story.channel and story.direction in (None, m.direction)
+                    for a in self.actions
+                    for m in a.channels
+                )
+            ):
+                raise ValueError(f"{story.name} needs an action of its channel and cannot be positive-only.")
+        self._validate_cases()
+
+    def _validate_cases(self) -> None:
+        channels = {c.name for c in self.channels}
+        contexts = self.model_contexts
+        for case in self.cases:
+            if isinstance(case, SeededCases):
+                if min(case.stuck, case.weak, case.overfit) < 0 or not set(case.channels) <= channels:
+                    raise ValueError("Seeded cases need non-negative counts and known channels.")
+            elif not any(case.applies_to(context) for context in contexts):
+                raise ValueError(f"The {case.kind} case on {case.action_id} matches no model of the specification.")
+
+    def challenger(self, channel: str, direction: str) -> Configuration | None:
+        """Return the challenger configuration of a channel, if it has one."""
+        names = {
+            m.challenger_configuration
+            for a in self.actions
+            for m in a.channels
+            if (m.channel, m.direction) == (channel, direction)
+        }
+        name = next(iter(names - {None}), None)
+        return next((c for c in self.configurations if c.name == name), None)
+
+    @staticmethod
+    def _validate_channel_behaviour(channel: Channel) -> None:
+        for value, label in (
+            (channel.weekend_rate_multiplier, "weekend rate multiplier"),
+            (channel.second_offer_probability, "second offer probability"),
+        ):
+            _probability(value, f"{channel.name} {label}")
+        for optional, label in (
+            (channel.initial_probability, "initial probability"),
+            (channel.interaction_share, "interaction share"),
+        ):
+            if optional is not None:
+                _probability(optional, f"{channel.name} {label}")
+        low, high = channel.prehistory_days
+        if (
+            not isfinite(channel.target_lift)
+            or channel.target_lift <= -1
+            or not 50 <= channel.stable_auc <= 100
+            or not isfinite(channel.affinity_sigma)
+            or channel.affinity_sigma < 0
+            or not isfinite(channel.response_delay_minutes)
+            or channel.response_delay_minutes <= 0
+            or not 0 <= low <= high
+            or not isfinite(high)
+        ):
+            raise ValueError(f"{channel.name} has an invalid lift, performance, affinity, delay or prehistory range.")
 
     def _validate_predictors(self) -> None:
         predictors = {p.id: p for p in self.predictors}
@@ -222,9 +321,11 @@ class SampleSpec:
             raise ValueError(f"{predictor.id} has an unknown distribution kind.")
 
     def _validate_actions(self) -> None:
-        channels = {c.name: c for c in self.channels}
+        channels = {(c.name, c.direction): c for c in self.channels}
         configurations = {c.name: c for c in self.configurations}
         treatments = {t.id: t for t in self.treatments}
+        exclusive = {c.exclusive_to: c.name for c in self.configurations if c.exclusive_to is not None}
+        challengers: dict[tuple[str, str], set[str | None]] = {}
         claimed: list[str] = []
         for action in self.actions:
             stop = action.stop_day if action.stop_day is not None else DEFAULT_DAYS
@@ -232,25 +333,35 @@ class SampleSpec:
                 raise ValueError(f"{action.id} has an invalid lifetime.")
             if not isfinite(action.rate_multiplier) or action.rate_multiplier <= 0:
                 raise ValueError(f"{action.id} must have a positive finite rate multiplier.")
-            _unique(tuple(c.channel for c in action.channels), f"{action.id} channel")
+            _unique(tuple(f"{c.channel}/{c.direction}" for c in action.channels), f"{action.id} channel")
             if not action.channels:
                 raise ValueError(f"{action.id} needs at least one channel.")
             for membership in action.channels:
-                if membership.channel not in channels or membership.direction != channels[membership.channel].direction:
+                channel = channels.get((membership.channel, membership.direction))
+                if channel is None:
                     raise ValueError(f"{action.id} has an unknown channel or mismatched direction.")
                 if membership.configuration not in configurations:
                     raise ValueError(f"{action.id} routes to an unknown configuration.")
-                configuration = configurations[membership.configuration]
-                is_loans = membership.channel == "Web" and action.issue == "Sales" and action.group == "Loans"
-                if is_loans != (configuration.role == "single-group specialization"):
-                    raise ValueError(f"{action.id} violates exclusive Web Loans routing.")
+                scope = (membership.channel, membership.direction, action.issue, action.group)
+                reserved = exclusive.get(scope)
+                if membership.configuration != (reserved or membership.configuration) or (
+                    configurations[membership.configuration].exclusive_to not in (None, scope)
+                ):
+                    raise ValueError(f"{action.id} violates the exclusive routing of a configuration.")
+                if configurations[membership.configuration].multi_channel:
+                    raise ValueError(f"{action.id} routes to a multi-channel configuration.")
+                challengers.setdefault((membership.channel, membership.direction), set()).add(
+                    membership.challenger_configuration
+                )
                 if membership.challenger_configuration is not None and (
-                    membership.channel != "Mobile" or membership.challenger_configuration not in configurations
+                    membership.challenger_configuration not in configurations
+                    or membership.challenger_configuration == membership.configuration
+                    or configurations[membership.challenger_configuration].multi_channel
                 ):
                     raise ValueError(f"{action.id} has an invalid challenger route.")
                 if not isfinite(membership.volume_weight) or membership.volume_weight <= 0:
                     raise ValueError(f"{action.id} must have a positive finite volume weight.")
-                expected = channels[membership.channel].baseline_probability * action.rate_multiplier
+                expected = channel.baseline_probability * action.rate_multiplier
                 if not isclose(membership.baseline_probability, expected, abs_tol=1e-12):
                     raise ValueError(f"{action.id} baseline does not match the channel and action multiplier.")
                 if not membership.treatment_ids or any(t not in treatments for t in membership.treatment_ids):
@@ -279,22 +390,24 @@ class SampleSpec:
                     raise ValueError(f"{action.id}/{membership.channel} treatment volume shares must sum to one.")
         if set(claimed) != set(treatments) or len(claimed) != len(treatments):
             raise ValueError("Every treatment must be owned by exactly one action/channel.")
+        if any(len(names) > 1 for names in challengers.values()):
+            raise ValueError("Every action of a channel must share the channel's challenger route.")
 
     @property
     def model_contexts(self) -> tuple[ModelContext, ...]:
-        """Enumerate primary, challenger and derived Omni action-level models."""
+        """Enumerate primary, challenger and derived multi-channel action-level models."""
         configurations = {c.name: c for c in self.configurations}
+        multi_channel = [c.name for c in self.configurations if c.multi_channel]
         contexts = []
         for action in self.actions:
             for membership in action.channels:
                 names = [membership.configuration]
                 if membership.challenger_configuration is not None:
                     names.append(membership.challenger_configuration)
-                if "OmniAdaptiveModel" in configurations:
-                    names.append("OmniAdaptiveModel")
+                names.extend(multi_channel)
                 for name in names:
                     configuration = configurations[name]
-                    treatment_ids = (None,) if name == "OmniAdaptiveModel" else membership.treatment_ids
+                    treatment_ids = (None,) if configuration.multi_channel else membership.treatment_ids
                     for treatment_id in treatment_ids:
                         contexts.append(
                             ModelContext(
@@ -348,3 +461,4 @@ class SampleSpec:
 
 
 DEFAULT_SPEC = SampleSpec()
+"""The built-in retail-banking catalog with its stories and cases."""
