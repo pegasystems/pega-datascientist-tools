@@ -13,21 +13,17 @@ from ._world import OMNI, SampleWorld, binomial
 if TYPE_CHECKING:
     from datetime import date
 
+    from ._spec import SampleSpec
+    from .schema import Channel
+
 PREDICTION_CLASS = "DATA-DECISION-REQUEST-CUSTOMER"
-PREDICTIONS = {
-    "Web": "PredictWebPropensity",
-    "Mobile": "PredictMobilePropensity",
-    "Email": "PredictOutboundEmailPropensity",
-    "Call Center": "PredictOutboundCallCenterPropensity",
-    OMNI: "PredictActionPropensity",
-}
-"""Standard prediction name per channel; names follow pdstools' channel mapping."""
+OMNI_PREDICTION = "PredictActionPropensity"
+"""Standard multi-channel prediction of the Omni stream."""
 
 MODEL_CONTROL_SHARE = 0.01
 """Configured target of the Impact Analyzer model-control experiment, split 50/50."""
 NBA_RELATIVE_CTR = 0.97
 """NBA arm success rate relative to the model-driven Test arm."""
-_NO_NBA = frozenset({"Call Center"})
 _AUC_NOISE = 75.0
 _MAX_AUC_NOISE = 6.0
 _WEEKEND_AUC = -0.5
@@ -57,12 +53,36 @@ def _timestamp(when: date, hour: int) -> str:
     return f"{when:%Y%m%d}T{hour:02d}0000.000 GMT"
 
 
+def predictions(spec: SampleSpec) -> tuple[tuple[Channel | None, str], ...]:
+    """Return the prediction name of every channel and of the Omni stream.
+
+    A channel without an explicit name gets the standard
+    ``Predict<Direction><Name>Propensity``, which pdstools maps back to the
+    channel for the standard NBAD channels.
+
+    Parameters
+    ----------
+    spec : SampleSpec
+        Catalog specification.
+
+    Returns
+    -------
+    tuple[tuple[Channel or None, str], ...]
+        Channel record and prediction name; ``None`` marks the Omni stream.
+    """
+    named: list[tuple[Channel | None, str]] = [
+        (c, c.prediction or f"Predict{c.direction}{''.join(ch for ch in c.name if ch.isalnum())}Propensity")
+        for c in spec.channels
+    ]
+    return (*named, (None, OMNI_PREDICTION))
+
+
 def prediction_snapshots(world: SampleWorld) -> pl.LazyFrame:
     """Sample daily prediction snapshots in the ``PR_DATA_DM_SNAPSHOTS`` shape.
 
     Every prediction emits, per day, one ``Daily`` AUC row at noon with
     full-population counts, plus ``Test`` and ``Control`` rows (and ``NBA``
-    except for Call Center) at midnight, mirroring real exports.
+    unless the channel has no NBA arm) at midnight, mirroring real exports.
 
     Parameters
     ----------
@@ -93,12 +113,12 @@ def prediction_snapshots(world: SampleWorld) -> pl.LazyFrame:
         for name, value in zip(_SCHEMA, values, strict=True):
             rows[name].append(value)
 
-    for channel in world.channels:
-        name = PREDICTIONS[channel]
+    for channel, name in predictions(world.spec):
         model_id = f"{PREDICTION_CLASS}!{name.upper()}"
         rng = entity_rng(world.seed, "prediction", name)
-        has_nba = channel not in _NO_NBA
-        for state in world.channel_days(channel):
+        has_nba = channel is None or channel.nba_arm
+        days = world.channel_days(OMNI) if channel is None else world.channel_days(channel.name, channel.direction)
+        for state in days:
             total = max(0, round(rng.gauss(state.volume, 0.03 * state.volume)))
             test = binomial(total, MODEL_CONTROL_SHARE / 2, rng.gauss(0.0, 1.0))
             control = binomial(
