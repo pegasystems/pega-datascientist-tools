@@ -21,8 +21,8 @@ def ia(raw):
 
 
 def _expected(raw: pl.DataFrame) -> pl.DataFrame:
-    impression = pl.col("pyOutcome") == pl.col("pyChannel").replace_strict(IMPRESSION_OUTCOME)
-    accept = pl.col("pyOutcome") == pl.col("pyChannel").replace_strict(POSITIVE_OUTCOME)
+    impression = pl.col("pyOutcome") == pl.col("pyDirection").replace_strict(IMPRESSION_OUTCOME)
+    accept = pl.col("pyOutcome") == pl.col("pyDirection").replace_strict(POSITIVE_OUTCOME)
     return (
         raw.group_by("ExposureID")
         .agg(
