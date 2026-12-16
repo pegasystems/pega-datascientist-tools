@@ -51,7 +51,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `SampleSpec.engagement_policies` and `SampleSpec.action_context` (catalog
   keys `engagement_policies` and `action_context`): the decision funnel then
   drops an offer on an engagement policy criterion only where the
-  application has one, and names the components after the caller's context.
+  application has one (for all groups, for a group or for an action), and names the components after the caller's context.
 - Sample data stories for a caller's catalog: `Story.volume_multiplier` plants
   a volume outage or surge on a channel and `Story.action_id` restricts a
   story to one action.

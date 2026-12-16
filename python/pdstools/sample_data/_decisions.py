@@ -175,8 +175,10 @@ def _policy_stage(spec: SampleSpec, offer: _Offer) -> str:
     failed = (not offer.eligible, not offer.applicable, True)
     criterion = next(name for name, fails in zip(CRITERIA, failed, strict=True) if fails)
     action = offer.candidate.action
-    own = criterion in spec.policy_criteria(action.issue, action.group)
-    return f"IssueGroup{criterion}" if own else f"AllIssuesGroups{criterion}"
+    if criterion in spec.policy_criteria(action.issue, action.group, action.name):
+        return f"IssueGroup{criterion}"
+    shared = criterion in spec.policy_criteria(action.issue, action.group)
+    return f"AllActions{criterion}" if shared else f"AllIssuesGroups{criterion}"
 
 
 class _Funnel:

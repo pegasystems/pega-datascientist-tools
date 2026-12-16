@@ -214,9 +214,10 @@ def uplus_bank_spec(catalog: str | os.PathLike | None = None) -> SampleSpec:
         customer fields. An optional ``action_context`` names the context
         the actions are offered in, and an optional ``engagement_policies``
         list holds the ``criteria`` (``Eligibility``, ``Applicability``,
-        ``Suitability``) of the policy of an ``issue`` and ``group``, or of
-        all groups when it names neither; an offer then drops on a
-        criterion only where a policy has it.
+        ``Suitability``) of the policy of an ``issue`` and ``group``, of one
+        ``action`` of that group, or of all groups when it names none of
+        these; an offer then drops on a criterion only where a policy has
+        it.
 
     Returns
     -------
@@ -345,7 +346,7 @@ def _build(source: str | None) -> SampleSpec:
         engagement_policies=None
         if "engagement_policies" not in data
         else tuple(
-            EngagementPolicy(tuple(entry["criteria"]), entry.get("issue"), entry.get("group"))
+            EngagementPolicy(tuple(entry["criteria"]), entry.get("issue"), entry.get("group"), entry.get("action"))
             for entry in data["engagement_policies"]
         ),
     )

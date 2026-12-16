@@ -409,7 +409,11 @@ def simulate_decisions(world: SampleWorld, n: int) -> Iterator[Decision]:
                 suitable = policy_rng.random() < POLICY_PASS["suitability"]
                 # A criterion that no policy of the action has cannot drop it.
                 action = candidate.action
-                criteria = world.spec.policy_criteria(action.issue, action.group) | world.spec.policy_criteria()
+                criteria = (
+                    world.spec.policy_criteria(action.issue, action.group, action.name)
+                    | world.spec.policy_criteria(action.issue, action.group)
+                    | world.spec.policy_criteria()
+                )
                 passed[action_id] = (
                     eligible or "Eligibility" not in criteria,
                     applicable or "Applicability" not in criteria,

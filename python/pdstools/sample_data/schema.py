@@ -139,7 +139,7 @@ class Treatment:
 
 @dataclass(frozen=True)
 class EngagementPolicy:
-    """Criteria of the engagement policy of one group, or of all groups."""
+    """Criteria of the engagement policy of one action, of one group, or of all groups."""
 
     criteria: tuple[Criterion, ...]
     """Criteria the policy has conditions for; an offer drops only on these."""
@@ -147,6 +147,8 @@ class EngagementPolicy:
     """Issue of the group; ``None`` for the policy of all issues and groups."""
     group: str | None = None
     """Group the policy belongs to; ``None`` for the policy of all issues and groups."""
+    action: str | None = None
+    """Name of the action, for the policy of one action; ``None`` for the policy of the group."""
 
 
 @dataclass(frozen=True)

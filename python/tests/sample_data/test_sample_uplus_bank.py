@@ -269,6 +269,7 @@ def test_offers_drop_only_on_the_criteria_of_the_catalog(tmp_path):
         action_context="Member",
         engagement_policies=[
             {"issue": "Grow", "group": "Plans", "criteria": ["Eligibility", "Suitability"]},
+            {"issue": "Grow", "group": "Devices", "action": "Devices0", "criteria": ["Eligibility"]},
             {"criteria": ["Applicability"]},
         ],
     )
@@ -277,16 +278,13 @@ def test_offers_drop_only_on_the_criteria_of_the_catalog(tmp_path):
     assert funnel["ActionContext"].unique().to_list() == ["Member"]
     policies = funnel.filter(pl.col("Stage_pyStageGroup") == "EngagementPolicies")
     stages = {group: set(rows["Stage_pyName"]) for (group,), rows in policies.group_by("pyGroup", maintain_order=True)}
-    assert stages["Plans"] == {
-        "AllActionsEligibility",
-        "AllActionsSuitability",
-        "IssueGroupEligibility",
-        "IssueGroupSuitability",
-        "AllIssuesGroupsApplicability",
-    }
-    assert stages["Devices"] == {"AllIssuesGroupsApplicability"}
+    assert stages["Plans"] == {"AllActionsEligibility", "AllActionsSuitability", "AllIssuesGroupsApplicability"}
+    assert stages["Devices"] == {"IssueGroupEligibility", "AllIssuesGroupsApplicability"}
+    own = policies.filter(pl.col("Stage_pyName") == "IssueGroupEligibility")
+    assert set(own["pyName"]) == {"Devices0"}
     components = set(policies["pxComponentName"])
-    assert "NBA_Grow_Plans_E_Member" in components
+    assert "NBA_Grow_Devices_E_Member" in components
+    assert "NBA_Grow_Plans_E_All" in components
     assert "NBA_AllIssues_AllGroups_A_Member" in components
     assert not any(name.endswith("_Customer") for name in components)
 
@@ -306,6 +304,7 @@ def test_engagement_policies_are_checked(tmp_path):
         EngagementPolicy(("Relevance",), "Grow", "Plans"),
         EngagementPolicy(("Eligibility",), "Grow"),
         EngagementPolicy(("Eligibility",), "Grow", "Unknown"),
+        EngagementPolicy(("Eligibility",), "Grow", "Plans", "Unknown"),
     ):
         with pytest.raises(ValueError, match="engagement policy"):
             dataclasses.replace(spec, engagement_policies=(policy,))
