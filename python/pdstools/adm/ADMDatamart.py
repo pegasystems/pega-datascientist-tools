@@ -836,6 +836,7 @@ class ADMDatamart:
             on=["ModelID", "_PredictorName", "SnapshotTime"],
             how="left",
             nulls_equal=True,
+            maintain_order="left",
         ).drop("_PredictorName")
 
     def _validate_predictor_data(
@@ -1028,6 +1029,7 @@ class ADMDatamart:
                     predictor_mapping,
                     on="PredictorName",
                     how="left",
+                    maintain_order="left",
                 )
             else:
                 predictor_mapping = (
@@ -1035,7 +1037,7 @@ class ADMDatamart:
                     .select(pl.col("PredictorName").unique())
                     .with_columns(PredictorCategory=categorization_expr)
                 )
-                df = df.join(predictor_mapping, on="PredictorName", how="left")
+                df = df.join(predictor_mapping, on="PredictorName", how="left", maintain_order="left")
             return df
 
         if df is not None:
