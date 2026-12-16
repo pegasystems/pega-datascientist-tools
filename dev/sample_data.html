@@ -537,6 +537,17 @@ predictor’s contribution follows its feature importance in the predictor
 binning of that model. As in the product, the contributions of an offer do
 not add up to its propensity: they add up to the distance of the score from
 the model’s usual score on the log-odds scale, averaged over the trees.</p>
+<p><code class="docutils literal notranslate"><span class="pre">demo.value_finder</span></code> (or <code class="xref py py-meth docutils literal notranslate"><span class="pre">pdstools.valuefinder.ValueFinder.from_mock_data()</span></code>)
+takes each customer of the Interaction History at its last decision and keeps
+the best action left after eligibility, applicability and suitability, and the
+offer shown after arbitration. A customer for whom no action is left drops out
+from that stage on.</p>
+<p><code class="docutils literal notranslate"><span class="pre">demo.outcome_counts</span></code> has the daily counts per treatment and outcome in the
+shape of the aggregated <code class="docutils literal notranslate"><span class="pre">actuals</span></code> table that Customer Decision Hub analytics
+read: <code class="docutils literal notranslate"><span class="pre">demo.interaction_counts</span></code> with one row per outcome (impressions,
+positive responses with their summed value, opens and conversions), in the
+outcome names of the Interaction History. <code class="docutils literal notranslate"><span class="pre">demo.write_parquet</span></code> writes it as
+<code class="docutils literal notranslate"><span class="pre">actuals.parquet</span></code>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">demo.score_distribution</span></code> has the score distributions of the predictions in
 the shape of the <code class="docutils literal notranslate"><span class="pre">Data-DM-Distribution</span></code> table of Prediction Studio: per
 prediction and per day, week and month, the responses per tenth of the

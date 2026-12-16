@@ -104,6 +104,19 @@ binning of that model. As in the product, the contributions of an offer do
 not add up to its propensity: they add up to the distance of the score from
 the model's usual score on the log-odds scale, averaged over the trees.
 
+``demo.value_finder`` (or :meth:`pdstools.valuefinder.ValueFinder.from_mock_data`)
+takes each customer of the Interaction History at its last decision and keeps
+the best action left after eligibility, applicability and suitability, and the
+offer shown after arbitration. A customer for whom no action is left drops out
+from that stage on.
+
+``demo.outcome_counts`` has the daily counts per treatment and outcome in the
+shape of the aggregated ``actuals`` table that Customer Decision Hub analytics
+read: ``demo.interaction_counts`` with one row per outcome (impressions,
+positive responses with their summed value, opens and conversions), in the
+outcome names of the Interaction History. ``demo.write_parquet`` writes it as
+``actuals.parquet``.
+
 ``demo.score_distribution`` has the score distributions of the predictions in
 the shape of the ``Data-DM-Distribution`` table of Prediction Studio: per
 prediction and per day, week and month, the responses per tenth of the
