@@ -407,7 +407,14 @@ def simulate_decisions(world: SampleWorld, n: int) -> Iterator[Decision]:
                 eligible = policy_rng.random() < POLICY_PASS["eligibility"]
                 applicable = policy_rng.random() < POLICY_PASS["applicability"]
                 suitable = policy_rng.random() < POLICY_PASS["suitability"]
-                passed[action_id] = (eligible, applicable, suitable)
+                # A criterion that no policy of the action has cannot drop it.
+                action = candidate.action
+                criteria = world.spec.policy_criteria(action.issue, action.group) | world.spec.policy_criteria()
+                passed[action_id] = (
+                    eligible or "Eligibility" not in criteria,
+                    applicable or "Applicability" not in criteria,
+                    suitable or "Suitability" not in criteria,
+                )
             eligible, applicable, suitable = passed[action_id]
             treatment = rng.choices(candidate.treatments, candidate.shares)[0]
             affinity = exp(sigma * rng.gauss(0.0, 1.0) - sigma * sigma / 2)

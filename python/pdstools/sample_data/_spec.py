@@ -17,6 +17,7 @@ from .schema import (
     Action,
     Channel,
     Configuration,
+    EngagementPolicy,
     ModelCase,
     ModelContext,
     Predictor,
@@ -25,6 +26,9 @@ from .schema import (
     Story,
     Treatment,
 )
+
+CRITERIA = ("Eligibility", "Applicability", "Suitability")
+"""Criteria of an engagement policy, in the order the product evaluates them."""
 
 CHANNELS = (
     Channel(
@@ -174,18 +178,49 @@ class SampleSpec:
     interactions. Pass the identifiers of an existing customer table to get
     interactions that join to it.
     """
+    action_context: str = "Customer"
+    """Name of the context the actions are offered in (``ActionContext``)."""
+    engagement_policies: tuple[EngagementPolicy, ...] | None = None
+    """Engagement policies of the application.
+
+    ``None`` by default: every group and the top level then have all three
+    criteria. When given, an offer drops on a criterion only where a policy
+    has it, so that the decision funnel names no policy the application
+    does not have.
+    """
+
+    def policy_criteria(self, issue: str | None = None, group: str | None = None) -> frozenset[str]:
+        """Criteria of the engagement policy of a group, or of all groups without arguments."""
+        if self.engagement_policies is None:
+            return frozenset(CRITERIA)
+        return frozenset(
+            criterion
+            for policy in self.engagement_policies
+            if (policy.issue, policy.group) == (issue, group)
+            for criterion in policy.criteria
+        )
 
     def __post_init__(self) -> None:
         for label, value in (
             ("application", self.application),
             ("application version", self.application_version),
             ("subject type", self.subject_type),
+            ("action context", self.action_context),
         ):
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"The {label} must be a non-empty string.")
         if any(not isinstance(value, str) or not value.strip() for value in self.subject_ids):
             raise ValueError("Every subject identifier must be a non-empty string.")
         _unique(self.subject_ids, "Subject")
+        groups = {(a.issue, a.group) for a in self.actions}
+        for policy in self.engagement_policies or ():
+            if any(criterion not in CRITERIA for criterion in policy.criteria):
+                raise ValueError(f"An engagement policy has the criteria {', '.join(CRITERIA)} only.")
+            if (policy.issue is None) != (policy.group is None):
+                raise ValueError("An engagement policy names an issue and a group, or neither.")
+            if policy.issue is not None and (policy.issue, policy.group) not in groups:
+                raise ValueError(f"The engagement policy of {policy.issue}/{policy.group} has no actions.")
+        _unique(tuple(f"{p.issue}/{p.group}" for p in self.engagement_policies or ()), "Engagement policy")
         _unique(tuple(f"{c.name}/{c.direction}" for c in self.channels), "Channel")
         _unique(tuple(c.name for c in self.configurations), "Configuration")
         _unique(tuple(a.id for a in self.actions), "Action")

@@ -19,16 +19,18 @@ import polars as pl
 from ._adm import APPLIES_TO_CLASS
 from ._ih import arbitration_pool, channel_catalog, priority, simulate_decisions, stable_bucket
 from ._random import entity_rng
+from ._spec import CRITERIA
 
 if TYPE_CHECKING:
     from ._ih import Decision, _Candidate, _Offer
+    from ._spec import SampleSpec
     from ._world import SampleWorld
-    from .schema import Direction
+    from .schema import Action, Direction
 
 DEFAULT_DECISIONS = 5_000
 """Number of decisions the funnel is written for by default."""
 ACTION_CONTEXT = "Customer"
-"""Engagement context every sample decision is made in."""
+"""Engagement context a sample decision is made in, unless the specification names another."""
 
 _OUTPUT = "Output"
 _AVAILABILITY = "ActionAvailability"
@@ -135,32 +137,46 @@ _DECISION = (
 )
 
 
-def _component(stage: str, issue: str, group: str) -> tuple[str, str, str]:
+def _component(stage: str, issue: str, group: str, context: str = ACTION_CONTEXT) -> tuple[str, str, str]:
     """Component name, component type and strategy name that filter at a stage."""
     if stage in _FIXED_COMPONENTS:
         return _FIXED_COMPONENTS[stage]
     letter = next(p for p in _POLICIES if stage.endswith(p))[0]
     if stage.startswith("AllIssuesGroups"):
-        scope, suffix, strategy = "AllIssues_AllGroups", ACTION_CONTEXT, ACTION_CONTEXT
+        scope, suffix, strategy = "AllIssues_AllGroups", context, context
     elif stage.startswith("AllActions"):
         scope, suffix, strategy = f"{issue}_{group}", "All", "AllActions"
     else:
-        scope, suffix, strategy = f"{issue}_{group}", ACTION_CONTEXT, ACTION_CONTEXT
+        scope, suffix, strategy = f"{issue}_{group}", context, context
     return f"NBA_{scope}_{letter}_{suffix}", "Proposition Filter", f"NBA_{scope}_{strategy}"
 
 
-def _background_stages(action_id: str) -> tuple[tuple[str, ...], tuple[float, ...]]:
-    """Reasons an action is no candidate, leaning towards one reason per action."""
-    leaning = stable_bucket("funnel:", action_id, len(_BACKGROUND))
-    weights = [w * (_LEANING if i == leaning else 1.0) for i, (_, w) in enumerate(_BACKGROUND)]
-    total = sum(weights)
-    return tuple(stage for stage, _ in _BACKGROUND), tuple(accumulate(w / total for w in weights))
+def _background_stages(spec: SampleSpec, action: Action) -> tuple[tuple[str, ...], tuple[float, ...]]:
+    """Reasons an action is no candidate, leaning towards one reason per action.
+
+    Only the criteria that a policy of the action has are a reason; the
+    contact policies always are.
+    """
+    leaning = stable_bucket("funnel:", action.id, len(_BACKGROUND))
+    own, shared = spec.policy_criteria(action.issue, action.group), spec.policy_criteria()
+    weights = {
+        stage: weight * (_LEANING if i == leaning else 1.0)
+        for i, (stage, weight) in enumerate(_BACKGROUND)
+        if stage == _SUPPRESSION
+        or stage.removeprefix("AllActions") in own
+        or stage.removeprefix("AllIssuesGroups") in shared
+    }
+    total = sum(weights.values())
+    return tuple(weights), tuple(accumulate(w / total for w in weights.values()))
 
 
-def _policy_stage(offer: _Offer) -> str:
-    if not offer.eligible:
-        return "IssueGroupEligibility"
-    return "IssueGroupApplicability" if not offer.applicable else "IssueGroupSuitability"
+def _policy_stage(spec: SampleSpec, offer: _Offer) -> str:
+    """Stage of the first criterion the offer fails, at the level that has it."""
+    failed = (not offer.eligible, not offer.applicable, True)
+    criterion = next(name for name, fails in zip(CRITERIA, failed, strict=True) if fails)
+    action = offer.candidate.action
+    own = criterion in spec.policy_criteria(action.issue, action.group)
+    return f"IssueGroup{criterion}" if own else f"AllIssuesGroups{criterion}"
 
 
 class _Funnel:
@@ -171,7 +187,7 @@ class _Funnel:
         self.rows: list[tuple] = []
         self.decisions: list[tuple] = []
         self._components: dict[tuple[str, str, str], tuple[str, str, str]] = {}
-        self._background = {a.id: _background_stages(a.id) for a in world.spec.actions}
+        self._background = {a.id: _background_stages(world.spec, a) for a in world.spec.actions}
         self._storied = {s.action_id for s in world.spec.stories if s.action_id is not None}
 
     def _add(
@@ -186,7 +202,7 @@ class _Funnel:
         key = (stage, action.issue, action.group)
         component = self._components.get(key)
         if component is None:
-            component = self._components[key] = _component(*key)
+            component = self._components[key] = _component(*key, self.world.spec.action_context)
         self.rows.append(
             (decision.interaction_id, action.issue, action.group, action.name, treatment, stage, *component, *scores)
         )
@@ -231,7 +247,7 @@ class _Funnel:
                 stage = _LOSER_STAGE[channel.direction]
                 self._add(decision, candidate, stage, offer.treatment.name, self._scores(decision, offer))
             else:
-                self._add(decision, candidate, _policy_stage(offer))
+                self._add(decision, candidate, _policy_stage(self.world.spec, offer))
 
     def _background_stage(self, action_id: str, key: tuple[str, Direction], day: int, draw: float) -> str:
         if action_id in self._storied:
@@ -283,7 +299,7 @@ class _Funnel:
                 Primary_ContainerPayload_ContainerName=pl.lit("NextBestAction"),
                 pyApplication=pl.lit(spec.application),
                 pyApplicationVersion=pl.lit(spec.application_version),
-                ActionContext=pl.lit(ACTION_CONTEXT),
+                ActionContext=pl.lit(spec.action_context),
                 PlacementType=pl.lit(None, dtype=pl.Utf8()),
             )
             .select(_SCHEMA.names())

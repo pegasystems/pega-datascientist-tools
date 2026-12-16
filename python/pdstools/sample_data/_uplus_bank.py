@@ -15,6 +15,7 @@ from .schema import (
     Channel,
     Configuration,
     Distribution,
+    EngagementPolicy,
     Predictor,
     PredictorGroup,
     Story,
@@ -210,7 +211,12 @@ def uplus_bank_spec(catalog: str | os.PathLike | None = None) -> SampleSpec:
         ``name``, a ``type`` (``numeric`` or ``symbolic``) and optionally a
         ``range`` (lowest and highest value), the ``values`` of a symbolic
         field and a ``family``; they take the place of the built-in
-        customer fields.
+        customer fields. An optional ``action_context`` names the context
+        the actions are offered in, and an optional ``engagement_policies``
+        list holds the ``criteria`` (``Eligibility``, ``Applicability``,
+        ``Suitability``) of the policy of an ``issue`` and ``group``, or of
+        all groups when it names neither; an offer then drops on a
+        criterion only where a policy has it.
 
     Returns
     -------
@@ -335,4 +341,11 @@ def _build(source: str | None) -> SampleSpec:
         application_version=data["application_version"],
         subject_type=data["subject_type"],
         subject_ids=tuple(data.get("subjects", ())),
+        action_context=data.get("action_context", "Customer"),
+        engagement_policies=None
+        if "engagement_policies" not in data
+        else tuple(
+            EngagementPolicy(tuple(entry["criteria"]), entry.get("issue"), entry.get("group"))
+            for entry in data["engagement_policies"]
+        ),
     )

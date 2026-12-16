@@ -7,7 +7,7 @@ from collections import Counter
 
 import polars as pl
 import pytest
-from pdstools.sample_data import demo_data, uplus_bank_spec
+from pdstools.sample_data import EngagementPolicy, demo_data, uplus_bank_spec
 from pdstools.sample_data._decisions import decision_funnel
 from pdstools.sample_data._world import sample_world
 
@@ -243,3 +243,71 @@ def test_predictor_of_the_catalog_needs_a_known_type(tmp_path):
     path.write_text(json.dumps(catalog))
     with pytest.raises(ValueError, match="numeric or symbolic"):
         uplus_bank_spec(path)
+
+
+def _policy_catalog(tmp_path, **extra):
+    catalog = {
+        "application": "Invented",
+        "application_version": "02.01.01",
+        "subject_type": "Invented-Data-Member",
+        "channels": [{"name": "Kiosk", "direction": "Inbound"}],
+        "actions": [
+            {"issue": "Grow", "group": group, "name": f"{group}{i}", "treatments": {"Kiosk/Inbound": [f"{group}{i}_A"]}}
+            for group in ("Plans", "Devices")
+            for i in range(4)
+        ],
+        **extra,
+    }
+    path = tmp_path / "catalog.json"
+    path.write_text(json.dumps(catalog))
+    return path
+
+
+def test_offers_drop_only_on_the_criteria_of_the_catalog(tmp_path):
+    path = _policy_catalog(
+        tmp_path,
+        action_context="Member",
+        engagement_policies=[
+            {"issue": "Grow", "group": "Plans", "criteria": ["Eligibility", "Suitability"]},
+            {"criteria": ["Applicability"]},
+        ],
+    )
+    world = sample_world(end="canonical", spec=uplus_bank_spec(path))
+    funnel = decision_funnel(world, 20_000, 2_000).collect()
+    assert funnel["ActionContext"].unique().to_list() == ["Member"]
+    policies = funnel.filter(pl.col("Stage_pyStageGroup") == "EngagementPolicies")
+    stages = {group: set(rows["Stage_pyName"]) for (group,), rows in policies.group_by("pyGroup", maintain_order=True)}
+    assert stages["Plans"] == {
+        "AllActionsEligibility",
+        "AllActionsSuitability",
+        "IssueGroupEligibility",
+        "IssueGroupSuitability",
+        "AllIssuesGroupsApplicability",
+    }
+    assert stages["Devices"] == {"AllIssuesGroupsApplicability"}
+    components = set(policies["pxComponentName"])
+    assert "NBA_Grow_Plans_E_Member" in components
+    assert "NBA_AllIssues_AllGroups_A_Member" in components
+    assert not any(name.endswith("_Customer") for name in components)
+
+
+def test_without_engagement_policies_no_offer_drops_on_one(tmp_path):
+    path = _policy_catalog(tmp_path, engagement_policies=[])
+    world = sample_world(end="canonical", spec=uplus_bank_spec(path))
+    funnel = decision_funnel(world, 20_000, 2_000).collect()
+    assert funnel.filter(pl.col("Stage_pyStageGroup") == "EngagementPolicies").is_empty()
+    assert set(funnel["ActionContext"]) == {"Customer"}
+
+
+def test_engagement_policies_are_checked(tmp_path):
+    spec = uplus_bank_spec(_policy_catalog(tmp_path))
+    assert spec.engagement_policies is None
+    for policy in (
+        EngagementPolicy(("Relevance",), "Grow", "Plans"),
+        EngagementPolicy(("Eligibility",), "Grow"),
+        EngagementPolicy(("Eligibility",), "Grow", "Unknown"),
+    ):
+        with pytest.raises(ValueError, match="engagement policy"):
+            dataclasses.replace(spec, engagement_policies=(policy,))
+    with pytest.raises(ValueError, match="unique"):
+        dataclasses.replace(spec, engagement_policies=(EngagementPolicy(()), EngagementPolicy(())))

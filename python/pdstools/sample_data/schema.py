@@ -8,6 +8,7 @@ from typing import Literal
 Direction = Literal["Inbound", "Outbound"]
 Technique = Literal["NaiveBayes", "GradientBoost"]
 Family = Literal["customer", "account", "clickstream", "ih", "param", "external_model"]
+Criterion = Literal["Eligibility", "Applicability", "Suitability"]
 
 
 @dataclass(frozen=True)
@@ -134,6 +135,18 @@ class Treatment:
     """Share within the action/channel; sibling shares total one."""
     baseline_probability: float
     """Literal mature response probability."""
+
+
+@dataclass(frozen=True)
+class EngagementPolicy:
+    """Criteria of the engagement policy of one group, or of all groups."""
+
+    criteria: tuple[Criterion, ...]
+    """Criteria the policy has conditions for; an offer drops only on these."""
+    issue: str | None = None
+    """Issue of the group; ``None`` for the policy of all issues and groups."""
+    group: str | None = None
+    """Group the policy belongs to; ``None`` for the policy of all issues and groups."""
 
 
 @dataclass(frozen=True)
