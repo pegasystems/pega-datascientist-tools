@@ -41,6 +41,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   channels, issues, groups, actions and treatments of the U+ Bank sample
   application, as a worked example of `demo_data(spec=...)` that gives every
   view. The names are read from `data/sample_catalogs/uplus_bank.json`.
+- `SampleSpec.subject_ids`: the sample data can be generated for the
+  customers of an existing table instead of invented ones. A catalog file
+  for `uplus_bank_spec(catalog=...)` passes them as `subjects`.
 - Sample data stories for a caller's catalog: `Story.volume_multiplier` plants
   a volume outage or surge on a channel and `Story.action_id` restricts a
   story to one action.

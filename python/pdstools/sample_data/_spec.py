@@ -167,6 +167,13 @@ class SampleSpec:
     """Application version written next to the application name."""
     subject_type: str = "CDHSample-Data-Customer"
     """Class of the subject a decision is made for (``pySubjectType``)."""
+    subject_ids: tuple[str, ...] = ()
+    """Identifiers of the subjects the decisions are made for (``pySubjectID``).
+
+    Empty by default: the subjects are then invented, one for every three
+    interactions. Pass the identifiers of an existing customer table to get
+    interactions that join to it.
+    """
 
     def __post_init__(self) -> None:
         for label, value in (
@@ -176,6 +183,9 @@ class SampleSpec:
         ):
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"The {label} must be a non-empty string.")
+        if any(not isinstance(value, str) or not value.strip() for value in self.subject_ids):
+            raise ValueError("Every subject identifier must be a non-empty string.")
+        _unique(self.subject_ids, "Subject")
         _unique(tuple(f"{c.name}/{c.direction}" for c in self.channels), "Channel")
         _unique(tuple(c.name for c in self.configurations), "Configuration")
         _unique(tuple(a.id for a in self.actions), "Action")

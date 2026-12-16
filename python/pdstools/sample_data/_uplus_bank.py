@@ -154,7 +154,9 @@ def uplus_bank_spec(catalog: str | os.PathLike | None = None) -> SampleSpec:
         A catalog file of the same layout to read instead: ``application``,
         ``application_version``, ``subject_type``, ``channels`` (name and
         direction) and ``actions`` (issue, group, name and the treatment
-        names per ``"<channel>/<direction>"``).
+        names per ``"<channel>/<direction>"``). An optional ``subjects``
+        list holds the identifiers of the customers the decisions are made
+        for; without it the customers are invented.
 
     Returns
     -------
@@ -274,4 +276,5 @@ def _build(source: str | None) -> SampleSpec:
         application=data["application"],
         application_version=data["application_version"],
         subject_type=data["subject_type"],
+        subject_ids=tuple(data.get("subjects", ())),
     )

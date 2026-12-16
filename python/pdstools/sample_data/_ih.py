@@ -354,7 +354,8 @@ def simulate_decisions(world: SampleWorld, n: int) -> Iterator[Decision]:
     storied = {s.action_id for s in world.spec.stories if s.action_id is not None}
     shares = _channel_shares(world)
     names, weights = list(shares), list(shares.values())
-    subjects = max(1, round(n * _SUBJECTS_PER_INTERACTION))
+    subject_ids = world.spec.subject_ids
+    subjects = len(subject_ids) or max(1, round(n * _SUBJECTS_PER_INTERACTION))
     start = datetime.combine(world.dates[0], time())
 
     plan = []
@@ -382,7 +383,7 @@ def simulate_decisions(world: SampleWorld, n: int) -> Iterator[Decision]:
             groups.clear()
             policies.clear()
             current_period = period
-        subject_id = f"CUST-{subject:07d}"
+        subject_id = subject_ids[subject] if subject_ids else f"CUST-{subject:07d}"
         group = groups.get((subject, period))
         if group is None:
             group = groups[(subject, period)] = ia_group(world.seed, subject_id, period)

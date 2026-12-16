@@ -1,5 +1,6 @@
 """The U+ Bank specification: a worked example of a caller's catalog that gives every view."""
 
+import dataclasses
 import json
 import warnings
 from collections import Counter
@@ -134,3 +135,40 @@ def test_another_catalog_file_of_the_same_layout(tmp_path):
     demo = demo_data(spec=spec, days=56, end="canonical", interactions=1_000, decisions=50)
     assert demo.decision_analyzer.decision_data.select(pl.col("Interaction ID").n_unique()).collect().item() == 50
     assert demo.explanations.overall.select(pl.len()).collect().item() > 0
+
+
+def test_subjects_of_the_catalog_are_the_subjects_of_every_view(tmp_path):
+    subjects = [f"SUB-{i:03d}" for i in range(40)]
+    catalog = {
+        "application": "Invented",
+        "application_version": "02.01.01",
+        "subject_type": "Invented-Data-Member",
+        "channels": [{"name": "Kiosk", "direction": "Inbound"}],
+        "actions": [
+            {"issue": "Grow", "group": "Plans", "name": f"Plan{i}", "treatments": {"Kiosk/Inbound": [f"Plan{i}_A"]}}
+            for i in range(6)
+        ],
+        "subjects": subjects,
+    }
+    path = tmp_path / "catalog.json"
+    path.write_text(json.dumps(catalog))
+    spec = uplus_bank_spec(path)
+    assert spec.subject_ids == tuple(subjects)
+    demo = demo_data(spec=spec, days=56, end="canonical", interactions=2_000, decisions=200)
+    history = set(demo.ih.data.select("SubjectID").unique().collect().to_series())
+    assert history == set(subjects)
+    funnel = set(demo.decision_analyzer.decision_data.select("Subject ID").unique().collect().to_series())
+    assert funnel <= set(subjects)
+    explained = set(demo.explanation_rows().select("pySubjectID").unique().collect().to_series())
+    assert explained <= set(subjects)
+
+
+def test_without_subjects_the_customers_are_invented():
+    demo = demo_data(spec=uplus_bank_spec(), days=56, end="canonical", interactions=300, decisions=10)
+    assert demo.ih.data.select(pl.col("SubjectID").str.starts_with("CUST-").all()).collect().item()
+
+
+@pytest.mark.parametrize("subjects", [("A", "A"), ("A", " ")])
+def test_subject_identifiers_are_checked(subjects):
+    with pytest.raises(ValueError, match="[Ss]ubject"):
+        dataclasses.replace(uplus_bank_spec(), subject_ids=subjects)
