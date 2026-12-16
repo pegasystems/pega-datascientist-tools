@@ -172,3 +172,74 @@ def test_without_subjects_the_customers_are_invented():
 def test_subject_identifiers_are_checked(subjects):
     with pytest.raises(ValueError, match="[Ss]ubject"):
         dataclasses.replace(uplus_bank_spec(), subject_ids=subjects)
+
+
+def test_predictors_of_the_catalog_are_the_predictors_of_the_models(tmp_path):
+    catalog = {
+        "application": "Invented",
+        "application_version": "02.01.01",
+        "subject_type": "Invented-Data-Member",
+        "channels": [{"name": "Kiosk", "direction": "Inbound"}],
+        "actions": [
+            {"issue": "Grow", "group": "Plans", "name": f"Plan{i}", "treatments": {"Kiosk/Inbound": [f"Plan{i}_A"]}}
+            for i in range(6)
+        ],
+        "predictors": [
+            {"name": "Member.Age", "type": "numeric", "range": [18, 88]},
+            {"name": "Member.Score", "type": "numeric"},
+            {"name": "Member.Plan", "type": "symbolic", "values": ["prepaid", "postpaid"]},
+            {"name": "Member.HasApp", "type": "symbolic", "values": [True, False]},
+            {"name": "Member.Segment", "type": "symbolic"},
+        ],
+    }
+    path = tmp_path / "catalog.json"
+    path.write_text(json.dumps(catalog))
+    spec = uplus_bank_spec(path)
+    own = {"Member.Age", "Member.Score", "Member.Plan", "Member.HasApp", "Member.Segment"}
+    families = {p.id: p.family for p in spec.predictors}
+    assert own <= set(families)
+    assert {family for name, family in families.items() if name not in own} == {"ih", "param"}
+    assert set(spec.configurations[0].predictor_ids) == set(families)
+    age = next(p for p in spec.predictors if p.id == "Member.Age")
+    assert age.distribution.edges == (18, 32, 46, 60, 74, 88)
+
+    demo = demo_data(spec=spec, days=56, end="canonical", interactions=1_000, decisions=50)
+    binning = demo.datamart.predictor_data.select("PredictorName").unique().collect().to_series()
+    assert own & set(binning)
+    assert not any(name.startswith(("Customer.", "Account.")) for name in binning)
+    active = (
+        demo.datamart.predictor_data.filter(pl.col("EntryType").cast(pl.Utf8) == "Active")
+        .select(pl.col("PredictorName").cast(pl.Utf8))
+        .unique()
+        .collect()
+        .to_series()
+    )
+    assert own & set(active)
+    explained = demo.explanation_rows().select("predictor_name").unique().collect().to_series()
+    assert own & set(explained)
+    explained = set(demo.explanations.overall.select("predictor_name").unique().collect().to_series())
+    assert own & explained
+    plans = (
+        demo.explanation_rows()
+        .filter(pl.col("predictor_name") == "Member.Plan")
+        .select("symbolic_value")
+        .unique()
+        .collect()
+        .to_series()
+    )
+    assert set(plans) - {None, ""} <= {"prepaid", "postpaid"}
+
+
+def test_predictor_of_the_catalog_needs_a_known_type(tmp_path):
+    catalog = {
+        "application": "Invented",
+        "application_version": "02.01.01",
+        "subject_type": "Invented-Data-Member",
+        "channels": [{"name": "Kiosk", "direction": "Inbound"}],
+        "actions": [{"issue": "Grow", "group": "Plans", "name": "Plan", "treatments": {"Kiosk/Inbound": ["Plan_A"]}}],
+        "predictors": [{"name": "Member.Age", "type": "integer"}],
+    }
+    path = tmp_path / "catalog.json"
+    path.write_text(json.dumps(catalog))
+    with pytest.raises(ValueError, match="numeric or symbolic"):
+        uplus_bank_spec(path)

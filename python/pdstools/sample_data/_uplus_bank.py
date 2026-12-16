@@ -9,7 +9,17 @@ from typing import TYPE_CHECKING
 
 from ._ih import stable_bucket
 from ._spec import DEFAULT_SPEC, SampleSpec
-from .schema import Action, ActionChannel, Channel, Configuration, PredictorGroup, Story, Treatment
+from .schema import (
+    Action,
+    ActionChannel,
+    Channel,
+    Configuration,
+    Distribution,
+    Predictor,
+    PredictorGroup,
+    Story,
+    Treatment,
+)
 
 if TYPE_CHECKING:
     import os
@@ -65,6 +75,12 @@ _DEFAULT_CHANNEL = {"baseline_probability": 0.03, "daily_responses": 20_000}
 _RATE_STEPS = 10
 _WEIGHT_STEPS = 8
 
+# Predictors of a catalog file: they take the place of the built-in customer
+# fields, next to the built-in Interaction History and parameter predictors.
+_KEPT_FAMILIES = ("ih", "param")
+_NUMERIC_WEIGHTS = (0.15, 0.25, 0.3, 0.2, 0.1)
+_EFFECT_STEPS = 10
+
 
 def _read_catalog(source: str | os.PathLike | None) -> dict:
     if source is not None:
@@ -77,6 +93,39 @@ def _read_catalog(source: str | os.PathLike | None) -> dict:
     response = requests.get(f"{_RAW_GITHUB_DATA_URL}/{_CATALOG}", timeout=30)
     response.raise_for_status()
     return response.json()
+
+
+def _predictor(entry: dict) -> Predictor:
+    """Predictor of a catalog file: its name and type, and its range or values when given."""
+    name = entry["name"]
+    distribution: Distribution
+    if entry["type"] == "numeric":
+        low, high = entry.get("range", (0.0, 1.0))
+        step = (high - low) / len(_NUMERIC_WEIGHTS)
+        edges = (*(low + step * i for i in range(len(_NUMERIC_WEIGHTS))), high)
+        distribution = Distribution("binned_numeric", _NUMERIC_WEIGHTS, edges=edges)
+    elif entry["type"] == "symbolic":
+        values = tuple(str(value) for value in entry.get("values", ("Low", "Medium", "High")))
+        total = sum(1 / (i + 1) for i in range(len(values)))
+        distribution = Distribution(
+            "categorical", tuple(1 / (i + 1) / total for i in range(len(values))), values=values
+        )
+    else:
+        raise ValueError(f"Predictor {name} must have the type numeric or symbolic.")
+    return Predictor(
+        id=name,
+        family=entry.get("family", "customer"),
+        data_type=entry["type"],
+        baseline_eligible=True,
+        exclusion_reason=None,
+        loan_allowed=False,
+        distribution=distribution,
+        missing_probability=0.02,
+        signal_role="relationship",
+        correlation_family=name,
+        # The effect differs per predictor, and stays the same when the catalog grows.
+        latent_effect_size=0.08 + 0.03 * stable_bucket("uplus:effect:", name, _EFFECT_STEPS),
+    )
 
 
 def _configuration_name(channel: str, direction: str, both: bool) -> str:
@@ -156,7 +205,12 @@ def uplus_bank_spec(catalog: str | os.PathLike | None = None) -> SampleSpec:
         direction) and ``actions`` (issue, group, name and the treatment
         names per ``"<channel>/<direction>"``). An optional ``subjects``
         list holds the identifiers of the customers the decisions are made
-        for; without it the customers are invented.
+        for; without it the customers are invented. An optional
+        ``predictors`` list holds the fields the models use, each with a
+        ``name``, a ``type`` (``numeric`` or ``symbolic``) and optionally a
+        ``range`` (lowest and highest value), the ``values`` of a symbolic
+        field and a ``family``; they take the place of the built-in
+        customer fields.
 
     Returns
     -------
@@ -194,6 +248,10 @@ def _build(source: str | None) -> SampleSpec:
     source_configuration = next(c for c in DEFAULT_SPEC.configurations if c.name == _PREDICTOR_SOURCE)
     predictor_ids = tuple(p for p in source_configuration.predictor_ids if not p.startswith(_ABSENT_PREDICTORS))
     predictors = tuple(p for p in DEFAULT_SPEC.predictors if p.id in set(predictor_ids))
+    if data.get("predictors"):
+        own = tuple(_predictor(entry) for entry in data["predictors"])
+        predictors = (*own, *(p for p in predictors if p.family in _KEPT_FAMILIES))
+        predictor_ids = tuple(p.id for p in predictors)
     families = {p.family for p in predictors}
     configurations = tuple(
         Configuration(

@@ -44,6 +44,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `SampleSpec.subject_ids`: the sample data can be generated for the
   customers of an existing table instead of invented ones. A catalog file
   for `uplus_bank_spec(catalog=...)` passes them as `subjects`.
+- A catalog file for `uplus_bank_spec(catalog=...)` can list `predictors`
+  (name, type, and optionally a range or values): the models, the predictor
+  binning and the explanations then use the caller's fields in place of the
+  built-in customer fields.
 - Sample data stories for a caller's catalog: `Story.volume_multiplier` plants
   a volume outage or surge on a channel and `Story.action_id` restricts a
   story to one action.
