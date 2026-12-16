@@ -368,3 +368,7 @@ def test_contact_policies_are_checked(tmp_path):
         dataclasses.replace(spec, contact_policies=())
     with pytest.raises(ValueError, match="nothing says why"):
         dataclasses.replace(spec, contact_policies=(), engagement_policies=(), stories=())
+    unknown = tuple(dataclasses.replace(s, action_id="Unknown") for s in spec.stories if s.action_id is not None)
+    assert unknown
+    with pytest.raises(ValueError, match="needs an action of its channel"):
+        dataclasses.replace(spec, contact_policies=(ContactPolicy(),), stories=unknown)

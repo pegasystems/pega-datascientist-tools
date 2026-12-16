@@ -286,8 +286,6 @@ class SampleSpec:
             tuple(f"{p.channel}/{p.issue}/{p.group}/{p.action}" for p in self.contact_policies or ()),
             "Contact policy",
         )
-        if self.contact_policies is not None:
-            self._check_held_back()
         _unique(tuple(f"{c.name}/{c.direction}" for c in self.channels), "Channel")
         _unique(tuple(c.name for c in self.configurations), "Configuration")
         _unique(tuple(a.id for a in self.actions), "Action")
@@ -339,6 +337,8 @@ class SampleSpec:
                 )
             ):
                 raise ValueError(f"{story.name} needs an action of its channel and cannot be positive-only.")
+        if self.contact_policies is not None:
+            self._check_held_back()
         self._validate_cases()
 
     def _validate_cases(self) -> None:
