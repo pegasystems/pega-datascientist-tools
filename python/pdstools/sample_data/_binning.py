@@ -334,7 +334,8 @@ def _never_active(spec: SampleSpec, seed: int) -> dict[str, frozenset[str]]:
             for p in configuration.predictor_ids
             if predictors[p].family not in ("ih", "param", "external_model") and p not in _MOBILE_SHARED
         ]
-        size = round(len(configuration.predictor_ids) * _NEVER_ACTIVE_SHARE)
+        # A short list of customer fields keeps at least half of them in use.
+        size = min(round(len(configuration.predictor_ids) * _NEVER_ACTIVE_SHARE), len(candidates) // 2)
         never[configuration.name] = frozenset(rng.sample(sorted(candidates), min(size, len(candidates))))
     return never
 

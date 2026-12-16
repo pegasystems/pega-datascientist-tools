@@ -1,12 +1,13 @@
 """The U+ Bank specification: a worked example of a caller's catalog that gives every view."""
 
+import dataclasses
 import json
 import warnings
 from collections import Counter
 
 import polars as pl
 import pytest
-from pdstools.sample_data import demo_data, uplus_bank_spec
+from pdstools.sample_data import EngagementPolicy, demo_data, uplus_bank_spec
 from pdstools.sample_data._decisions import decision_funnel
 from pdstools.sample_data._world import sample_world
 
@@ -134,3 +135,178 @@ def test_another_catalog_file_of_the_same_layout(tmp_path):
     demo = demo_data(spec=spec, days=56, end="canonical", interactions=1_000, decisions=50)
     assert demo.decision_analyzer.decision_data.select(pl.col("Interaction ID").n_unique()).collect().item() == 50
     assert demo.explanations.overall.select(pl.len()).collect().item() > 0
+
+
+def test_subjects_of_the_catalog_are_the_subjects_of_every_view(tmp_path):
+    subjects = [f"SUB-{i:03d}" for i in range(40)]
+    catalog = {
+        "application": "Invented",
+        "application_version": "02.01.01",
+        "subject_type": "Invented-Data-Member",
+        "channels": [{"name": "Kiosk", "direction": "Inbound"}],
+        "actions": [
+            {"issue": "Grow", "group": "Plans", "name": f"Plan{i}", "treatments": {"Kiosk/Inbound": [f"Plan{i}_A"]}}
+            for i in range(6)
+        ],
+        "subjects": subjects,
+    }
+    path = tmp_path / "catalog.json"
+    path.write_text(json.dumps(catalog))
+    spec = uplus_bank_spec(path)
+    assert spec.subject_ids == tuple(subjects)
+    demo = demo_data(spec=spec, days=56, end="canonical", interactions=2_000, decisions=200)
+    history = set(demo.ih.data.select("SubjectID").unique().collect().to_series())
+    assert history == set(subjects)
+    funnel = set(demo.decision_analyzer.decision_data.select("Subject ID").unique().collect().to_series())
+    assert funnel <= set(subjects)
+    explained = set(demo.explanation_rows().select("pySubjectID").unique().collect().to_series())
+    assert explained <= set(subjects)
+
+
+def test_without_subjects_the_customers_are_invented():
+    demo = demo_data(spec=uplus_bank_spec(), days=56, end="canonical", interactions=300, decisions=10)
+    assert demo.ih.data.select(pl.col("SubjectID").str.starts_with("CUST-").all()).collect().item()
+
+
+@pytest.mark.parametrize("subjects", [("A", "A"), ("A", " ")])
+def test_subject_identifiers_are_checked(subjects):
+    with pytest.raises(ValueError, match="[Ss]ubject"):
+        dataclasses.replace(uplus_bank_spec(), subject_ids=subjects)
+
+
+def test_predictors_of_the_catalog_are_the_predictors_of_the_models(tmp_path):
+    catalog = {
+        "application": "Invented",
+        "application_version": "02.01.01",
+        "subject_type": "Invented-Data-Member",
+        "channels": [{"name": "Kiosk", "direction": "Inbound"}],
+        "actions": [
+            {"issue": "Grow", "group": "Plans", "name": f"Plan{i}", "treatments": {"Kiosk/Inbound": [f"Plan{i}_A"]}}
+            for i in range(6)
+        ],
+        "predictors": [
+            {"name": "Member.Age", "type": "numeric", "range": [18, 88]},
+            {"name": "Member.Score", "type": "numeric"},
+            {"name": "Member.Plan", "type": "symbolic", "values": ["prepaid", "postpaid"]},
+            {"name": "Member.HasApp", "type": "symbolic", "values": [True, False]},
+            {"name": "Member.Segment", "type": "symbolic"},
+        ],
+    }
+    path = tmp_path / "catalog.json"
+    path.write_text(json.dumps(catalog))
+    spec = uplus_bank_spec(path)
+    own = {"Member.Age", "Member.Score", "Member.Plan", "Member.HasApp", "Member.Segment"}
+    families = {p.id: p.family for p in spec.predictors}
+    assert own <= set(families)
+    assert {family for name, family in families.items() if name not in own} == {"ih", "param"}
+    assert set(spec.configurations[0].predictor_ids) == set(families)
+    age = next(p for p in spec.predictors if p.id == "Member.Age")
+    assert age.distribution.edges == (18, 32, 46, 60, 74, 88)
+
+    demo = demo_data(spec=spec, days=56, end="canonical", interactions=1_000, decisions=50)
+    binning = demo.datamart.predictor_data.select("PredictorName").unique().collect().to_series()
+    assert own & set(binning)
+    assert not any(name.startswith(("Customer.", "Account.")) for name in binning)
+    active = (
+        demo.datamart.predictor_data.filter(pl.col("EntryType").cast(pl.Utf8) == "Active")
+        .select(pl.col("PredictorName").cast(pl.Utf8))
+        .unique()
+        .collect()
+        .to_series()
+    )
+    assert own & set(active)
+    explained = demo.explanation_rows().select("predictor_name").unique().collect().to_series()
+    assert own & set(explained)
+    explained = set(demo.explanations.overall.select("predictor_name").unique().collect().to_series())
+    assert own & explained
+    plans = (
+        demo.explanation_rows()
+        .filter(pl.col("predictor_name") == "Member.Plan")
+        .select("symbolic_value")
+        .unique()
+        .collect()
+        .to_series()
+    )
+    assert set(plans) - {None, ""} <= {"prepaid", "postpaid"}
+
+
+def test_predictor_of_the_catalog_needs_a_known_type(tmp_path):
+    catalog = {
+        "application": "Invented",
+        "application_version": "02.01.01",
+        "subject_type": "Invented-Data-Member",
+        "channels": [{"name": "Kiosk", "direction": "Inbound"}],
+        "actions": [{"issue": "Grow", "group": "Plans", "name": "Plan", "treatments": {"Kiosk/Inbound": ["Plan_A"]}}],
+        "predictors": [{"name": "Member.Age", "type": "integer"}],
+    }
+    path = tmp_path / "catalog.json"
+    path.write_text(json.dumps(catalog))
+    with pytest.raises(ValueError, match="numeric or symbolic"):
+        uplus_bank_spec(path)
+
+
+def _policy_catalog(tmp_path, **extra):
+    catalog = {
+        "application": "Invented",
+        "application_version": "02.01.01",
+        "subject_type": "Invented-Data-Member",
+        "channels": [{"name": "Kiosk", "direction": "Inbound"}],
+        "actions": [
+            {"issue": "Grow", "group": group, "name": f"{group}{i}", "treatments": {"Kiosk/Inbound": [f"{group}{i}_A"]}}
+            for group in ("Plans", "Devices")
+            for i in range(4)
+        ],
+        **extra,
+    }
+    path = tmp_path / "catalog.json"
+    path.write_text(json.dumps(catalog))
+    return path
+
+
+def test_offers_drop_only_on_the_criteria_of_the_catalog(tmp_path):
+    path = _policy_catalog(
+        tmp_path,
+        action_context="Member",
+        engagement_policies=[
+            {"issue": "Grow", "group": "Plans", "criteria": ["Eligibility", "Suitability"]},
+            {"issue": "Grow", "group": "Devices", "action": "Devices0", "criteria": ["Eligibility"]},
+            {"criteria": ["Applicability"]},
+        ],
+    )
+    world = sample_world(end="canonical", spec=uplus_bank_spec(path))
+    funnel = decision_funnel(world, 20_000, 2_000).collect()
+    assert funnel["ActionContext"].unique().to_list() == ["Member"]
+    policies = funnel.filter(pl.col("Stage_pyStageGroup") == "EngagementPolicies")
+    stages = {group: set(rows["Stage_pyName"]) for (group,), rows in policies.group_by("pyGroup", maintain_order=True)}
+    assert stages["Plans"] == {"AllActionsEligibility", "AllActionsSuitability", "AllIssuesGroupsApplicability"}
+    assert stages["Devices"] == {"IssueGroupEligibility", "AllIssuesGroupsApplicability"}
+    own = policies.filter(pl.col("Stage_pyName") == "IssueGroupEligibility")
+    assert set(own["pyName"]) == {"Devices0"}
+    components = set(policies["pxComponentName"])
+    assert "NBA_Grow_Devices_E_Member" in components
+    assert "NBA_Grow_Plans_E_All" in components
+    assert "NBA_AllIssues_AllGroups_A_Member" in components
+    assert not any(name.endswith("_Customer") for name in components)
+
+
+def test_without_engagement_policies_no_offer_drops_on_one(tmp_path):
+    path = _policy_catalog(tmp_path, engagement_policies=[])
+    world = sample_world(end="canonical", spec=uplus_bank_spec(path))
+    funnel = decision_funnel(world, 20_000, 2_000).collect()
+    assert funnel.filter(pl.col("Stage_pyStageGroup") == "EngagementPolicies").is_empty()
+    assert set(funnel["ActionContext"]) == {"Customer"}
+
+
+def test_engagement_policies_are_checked(tmp_path):
+    spec = uplus_bank_spec(_policy_catalog(tmp_path))
+    assert spec.engagement_policies is None
+    for policy in (
+        EngagementPolicy(("Relevance",), "Grow", "Plans"),
+        EngagementPolicy(("Eligibility",), "Grow"),
+        EngagementPolicy(("Eligibility",), "Grow", "Unknown"),
+        EngagementPolicy(("Eligibility",), "Grow", "Plans", "Unknown"),
+    ):
+        with pytest.raises(ValueError, match="engagement policy"):
+            dataclasses.replace(spec, engagement_policies=(policy,))
+    with pytest.raises(ValueError, match="unique"):
+        dataclasses.replace(spec, engagement_policies=(EngagementPolicy(()), EngagementPolicy(())))
