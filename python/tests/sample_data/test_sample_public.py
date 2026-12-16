@@ -37,6 +37,7 @@ def test_exported_names():
         "Story",
         "Treatment",
         "demo_data",
+        "uplus_bank_spec",
     }
     assert SampleSpec() == DEFAULT_SPEC
 

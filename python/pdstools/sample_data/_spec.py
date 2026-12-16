@@ -161,8 +161,21 @@ class SampleSpec:
     """Timed underlying-rate and feedback-measurement events."""
     cases: tuple[ModelCase | SeededCases, ...] = CASES
     """Standing naming and quality defects planted on models."""
+    application: str = "CDHSample"
+    """Application name written to the decision-level views (``pyApplication``)."""
+    application_version: str = "01.01.01"
+    """Application version written next to the application name."""
+    subject_type: str = "CDHSample-Data-Customer"
+    """Class of the subject a decision is made for (``pySubjectType``)."""
 
     def __post_init__(self) -> None:
+        for label, value in (
+            ("application", self.application),
+            ("application version", self.application_version),
+            ("subject type", self.subject_type),
+        ):
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"The {label} must be a non-empty string.")
         _unique(tuple(f"{c.name}/{c.direction}" for c in self.channels), "Channel")
         _unique(tuple(c.name for c in self.configurations), "Configuration")
         _unique(tuple(a.id for a in self.actions), "Action")

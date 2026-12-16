@@ -5,6 +5,7 @@ __all__ = ["Explanations"]
 import logging
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING, Literal
 
 import polars as pl
 
@@ -13,6 +14,9 @@ from .Aggregates import Aggregates
 from .Plots import Plots
 from .Reports import Reports
 from .Schema import apply_schema
+
+if TYPE_CHECKING:
+    from datetime import date
 
 logger = logging.getLogger(__name__)
 
@@ -182,6 +186,70 @@ class Explanations:
             from_date=from_date,
             to_date=to_date,
         )
+
+    @classmethod
+    def from_mock_data(
+        cls,
+        configuration: str | None = None,
+        days: int = 182,
+        n: int = 100000,
+        *,
+        explained: int = 2000,
+        seed: int | None = 42,
+        end: date | Literal["canonical"] | None = None,
+        scale: float = 1.0,
+    ) -> Explanations:
+        """Construct an ``Explanations`` from the shared synthetic sample world.
+
+        Explains offers that an Adaptive Gradient Boost configuration scored
+        in the same world as :meth:`pdstools.ih.IH.from_mock_data` and
+        :meth:`pdstools.adm.ADMDatamart.from_mock_data`: the contexts are
+        models of that configuration in the datamart, the predictors are
+        the configured ones, and a predictor contributes in proportion to
+        its feature importance in the predictor binning of the same model.
+
+        Parameters
+        ----------
+        configuration : str, optional
+            Gradient Boost configuration to explain. Defaults to the first
+            one of the sample world that scores offers.
+        days : int, default 182
+            Number of days in the window.
+        n : int, default 100000
+            Number of decisions simulated, as for the Interaction History.
+        explained : int, default 2000
+            Number of scored offers to explain, evenly spread over the window.
+        seed : int or None, default 42
+            Seed for reproducible data; ``None`` draws a random seed.
+        end : date, "canonical" or None, default None
+            Last day of the window, resolved to the Sunday on or before it.
+            ``None`` uses the most recent completed Sunday, ``"canonical"``
+            pins Sunday 2000-07-02.
+        scale : float, default 1.0
+            Multiplier on world response volumes.
+
+        Returns
+        -------
+        Explanations
+            Aggregates over the whole configuration and per context, with
+            the configuration as model name and the window as date range.
+
+        Raises
+        ------
+        ValueError
+            If ``configuration`` is not a Gradient Boost configuration of
+            the sample world.
+
+        Examples
+        --------
+        >>> exp = Explanations.from_mock_data("Web_Click_Through_Rate_GB")
+        >>> exp.aggregates.predictor_contributions()  # doctest: +SKIP
+        """
+        from ..sample_data._explanations import explanations
+        from ..sample_data._world import sample_world
+
+        world = sample_world(seed=seed, days=days, end=end, scale=scale)
+        return explanations(world, int(n), configuration, int(explained))
 
     def save_data(self, path: str | Path = ".") -> tuple[Path, Path]:
         """Cache ``overall`` and ``contextual`` to parquet files.

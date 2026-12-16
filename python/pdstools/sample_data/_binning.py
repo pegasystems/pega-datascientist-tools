@@ -487,6 +487,52 @@ def _classifier(model_id: str, totals: _Totals, rng: Random, sizes: tuple[int, i
     rows.binned(model_id, totals, "Classifier", "Classifier", "numeric", bins, contents, counts, 0)
 
 
+def _feature_importance(world: SampleWorld, model: AdmModel, active: int, rng: Random) -> dict[str, float]:
+    """Feature importance of the active predictors of one Gradient Boost model, summing to 100."""
+    predictors = {p.id: p for p in world.spec.predictors}
+    mobile = model.context.configuration.startswith("Mobile_")
+    raw = {
+        p: _strength(predictors[p], model.context.channel) ** 2
+        * (_MOBILE_SHARED_AGB_BOOST if mobile and p in _MOBILE_SHARED else 1.0)
+        * (
+            _AGB_CUSTOMER_IMPORTANCE_BOOST
+            if predictors[p].family in ("customer", "clickstream", "external_model")
+            else 1.0
+        )
+        * exp(rng.gauss(0.0, 0.5))
+        for p in _ranking(world, model, rng)[:active]
+    }
+    total = sum(raw.values())
+    return {p: 100 * v / total for p, v in raw.items()} if total else {}
+
+
+@cache
+def feature_importances(world: SampleWorld) -> dict[str, dict[str, float]]:
+    """Feature importance per Gradient Boost model, as the binning view reports it.
+
+    Other views of the same models, such as their explanations, read the
+    importance here so that they agree with the predictor binning.
+
+    Parameters
+    ----------
+    world : SampleWorld
+        Shared latent state.
+
+    Returns
+    -------
+    dict[str, dict[str, float]]
+        Model identifier to the importance of each active predictor.
+    """
+    last = _last_totals(world)
+    return {
+        model.model_id: _feature_importance(
+            world, model, last[model.model_id].active, entity_rng(world.seed, "binning", model.model_id)
+        )
+        for model in adm_models(world.spec)
+        if model.technique == "GradientBoost" and model.model_id in last
+    }
+
+
 def _gradient_boost(
     world: SampleWorld,
     model: AdmModel,
@@ -498,21 +544,7 @@ def _gradient_boost(
     predictors = {p.id: p for p in world.spec.predictors}
     groups = _group_indices(world.spec)
     configuration = next(c for c in world.spec.configurations if c.name == model.context.configuration)
-    ranking = _ranking(world, model, rng)
-    active = ranking[: totals.active]
-    raw = {
-        p: _strength(predictors[p], model.context.channel) ** 2
-        * (_MOBILE_SHARED_AGB_BOOST if configuration.name.startswith("Mobile_") and p in _MOBILE_SHARED else 1.0)
-        * (
-            _AGB_CUSTOMER_IMPORTANCE_BOOST
-            if predictors[p].family in ("customer", "clickstream", "external_model")
-            else 1.0
-        )
-        * exp(rng.gauss(0.0, 0.5))
-        for p in active
-    }
-    total = sum(raw.values())
-    importance = {p: 100 * v / total for p, v in raw.items()} if total else {}
+    importance = _feature_importance(world, model, totals.active, rng)
     responses = totals.positives + totals.negatives
     accumulated = importances.setdefault(configuration.name, {})
     for name in configuration.predictor_ids:
