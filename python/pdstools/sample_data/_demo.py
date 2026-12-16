@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from ..explanations.Explanations import Explanations
     from ..ih.IH import IH
     from ..prediction.Prediction import Prediction
+    from ..valuefinder.ValueFinder import ValueFinder
 
 DEFAULT_INTERACTIONS = 100_000
 
@@ -144,6 +145,35 @@ class DemoData:
         if self.world is None:
             raise ValueError("Only generated demo data has a Decision Analyzer view.")
         return DecisionAnalyzer(decision_funnel(self.world, self.interactions, self.decisions))
+
+    @cached_property
+    def outcome_counts(self) -> pl.LazyFrame:
+        """Daily counts per treatment and outcome, in the shape of the ``actuals`` table.
+
+        :attr:`interaction_counts` with one row per outcome, in the outcome
+        names of :attr:`ih`, as Pega Customer Decision Hub analytics read
+        aggregated outcomes.
+        """
+        from ._actuals import outcome_counts
+
+        if self.world is None:
+            raise ValueError("Only generated demo data has outcome counts.")
+        return outcome_counts(self.world)
+
+    @cached_property
+    def value_finder(self) -> ValueFinder:
+        """The best action each customer of :attr:`ih` keeps at every engagement stage.
+
+        Each customer is taken at its last decision in the window; the
+        ``Arbitration`` row is the offer the Interaction History has for
+        that interaction.
+        """
+        from ..valuefinder.ValueFinder import ValueFinder
+        from ._valuefinder import value_finder
+
+        if self.world is None:
+            raise ValueError("Only generated demo data has a Value Finder view.")
+        return ValueFinder(value_finder(self.world, self.interactions))
 
     @cached_property
     def score_distribution(self) -> pl.LazyFrame:
@@ -271,7 +301,7 @@ class DemoData:
         Returns
         -------
         dict[str, Path]
-            Written file per view: ``decision_analyzer``, ``score_distribution`` and, for every
+            Written file per view: ``decision_analyzer``, ``score_distribution``, ``outcome_counts`` and, for every
             Gradient Boost configuration that scores offers,
             ``explanations/<configuration>/contributions``, ``.../overall``
             and ``.../contextual``.
@@ -279,6 +309,7 @@ class DemoData:
         if self.world is None:
             raise ValueError("Only generated demo data can be written as Parquet files.")
 
+        from ._actuals import outcome_counts
         from ._decisions import decision_funnel
         from ._distribution import score_distributions
         from ._explanations import explanation_aggregates, explanation_rows, gradient_boost_configurations
@@ -291,6 +322,8 @@ class DemoData:
         )
         files["score_distribution"] = folder / "score_distribution.parquet"
         score_distributions(self.world).collect().write_parquet(files["score_distribution"])
+        files["outcome_counts"] = folder / "actuals.parquet"
+        outcome_counts(self.world).collect().write_parquet(files["outcome_counts"])
         for configuration in gradient_boost_configurations(self.world.spec):
             target = folder / "explanations" / configuration
             target.mkdir(parents=True, exist_ok=True)
