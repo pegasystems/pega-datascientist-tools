@@ -125,6 +125,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `ADMDatamart.predictor_data` keeps its row order from one collect to the next;
+  three of its joins had no order guarantee when Polars runs on several threads.
 - Decision Analyzer no longer marks missing or non-finite priority values as
   mandatory, preventing false warnings and stars in the default sample.
 - Sidebar navigation keeps all available pages visible in standalone tools and
