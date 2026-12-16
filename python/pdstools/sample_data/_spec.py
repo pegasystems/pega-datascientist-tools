@@ -17,6 +17,7 @@ from .schema import (
     Action,
     Channel,
     Configuration,
+    ContactPolicy,
     EngagementPolicy,
     ModelCase,
     ModelContext,
@@ -136,6 +137,16 @@ def _probability(value: float, label: str) -> None:
         raise ValueError(f"{label} must be a finite probability between zero and one.")
 
 
+def covered(policies: tuple[ContactPolicy, ...], action: Action, channel: str) -> bool:
+    """Whether one of the contact policies covers the action on the channel."""
+    return any(
+        policy.channel in (None, channel)
+        and (policy.issue is None or (policy.issue, policy.group) == (action.issue, action.group))
+        and policy.action in (None, action.name)
+        for policy in policies
+    )
+
+
 @dataclass(frozen=True)
 class SampleSpec:
     """Keep the approved catalog and its policy constraints together.
@@ -189,6 +200,18 @@ class SampleSpec:
     does not have.
     """
 
+    contact_policies: tuple[ContactPolicy, ...] | None = None
+    """Contact policies of the application.
+
+    ``None`` by default: the contact policies can then hold back every
+    action on every channel. When given, only an action that a policy
+    covers is held back, on the channel of that policy.
+    """
+
+    def suppressible(self, action: Action, channel: str) -> bool:
+        """Whether a contact policy can hold the action back on the channel."""
+        return self.contact_policies is None or covered(self.contact_policies, action, channel)
+
     def policy_criteria(
         self, issue: str | None = None, group: str | None = None, action: str | None = None
     ) -> frozenset[str]:
@@ -201,6 +224,29 @@ class SampleSpec:
             if (policy.issue, policy.group, policy.action) == (issue, group, action)
             for criterion in policy.criteria
         )
+
+    def _check_held_back(self) -> None:
+        """Every action needs a policy that can hold it back, where the contact policies are named."""
+        by_id = {a.id: a for a in self.actions}
+        for story in self.stories:
+            if story.action_id is not None and not self.suppressible(by_id[story.action_id], story.channel):
+                raise ValueError(
+                    f"The story {story.name} holds the action {story.action_id} back on {story.channel}, "
+                    "which needs a contact policy on that action and channel."
+                )
+        for action in self.actions:
+            if (
+                self.policy_criteria(action.issue, action.group, action.name)
+                or self.policy_criteria(action.issue, action.group)
+                or self.policy_criteria()
+            ):
+                continue
+            for channel in dict.fromkeys(m.channel for m in action.channels):
+                if not self.suppressible(action, channel):
+                    raise ValueError(
+                        f"The action {action.name} has no engagement policy and no contact policy on {channel}: "
+                        "nothing says why it is not offered."
+                    )
 
     def __post_init__(self) -> None:
         for label, value in (
@@ -226,6 +272,22 @@ class SampleSpec:
             if policy.action is not None and (policy.issue, policy.group, policy.action) not in names:
                 raise ValueError(f"The engagement policy of the action {policy.action} has no such action.")
         _unique(tuple(f"{p.issue}/{p.group}/{p.action}" for p in self.engagement_policies or ()), "Engagement policy")
+        channel_names = {c.name for c in self.channels}
+        for contact in self.contact_policies or ():
+            if contact.channel is not None and contact.channel not in channel_names:
+                raise ValueError(f"The contact policy on the channel {contact.channel} has no such channel.")
+            if (contact.issue is None) != (contact.group is None):
+                raise ValueError("A contact policy names an issue and a group, or neither.")
+            if contact.issue is not None and (contact.issue, contact.group) not in groups:
+                raise ValueError(f"The contact policy of {contact.issue}/{contact.group} has no actions.")
+            if contact.action is not None and (contact.issue, contact.group, contact.action) not in names:
+                raise ValueError(f"The contact policy of the action {contact.action} has no such action.")
+        _unique(
+            tuple(f"{p.channel}/{p.issue}/{p.group}/{p.action}" for p in self.contact_policies or ()),
+            "Contact policy",
+        )
+        if self.contact_policies is not None:
+            self._check_held_back()
         _unique(tuple(f"{c.name}/{c.direction}" for c in self.channels), "Channel")
         _unique(tuple(c.name for c in self.configurations), "Configuration")
         _unique(tuple(a.id for a in self.actions), "Action")

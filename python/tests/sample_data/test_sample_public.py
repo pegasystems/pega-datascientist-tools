@@ -29,6 +29,7 @@ def test_exported_names():
         "Configuration",
         "DemoData",
         "Distribution",
+        "ContactPolicy",
         "EngagementPolicy",
         "ModelCase",
         "Predictor",
