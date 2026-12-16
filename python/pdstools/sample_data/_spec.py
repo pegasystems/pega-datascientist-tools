@@ -197,7 +197,9 @@ class SampleSpec:
     ``None`` by default: every action, every group and the top level then
     have all three criteria. When given, an offer drops on a criterion only where a policy
     has it, so that the decision funnel names no policy the application
-    does not have.
+    does not have, and a decision in which no action passes its policies
+    has no offer: it is in the decision funnel and not in the Interaction
+    History.
     """
 
     contact_policies: tuple[ContactPolicy, ...] | None = None

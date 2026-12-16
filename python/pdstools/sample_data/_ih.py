@@ -281,15 +281,30 @@ def _noisy(value: float, noise: float, rng: random.Random) -> float:
     return min(0.999, value * exp(noise * rng.gauss(0.0, 1.0) - noise * noise / 2))
 
 
-def arbitration_pool(group: str, offers: Sequence[_Offer]) -> list[_Offer]:
-    """Offers that take part in arbitration under an Impact Analyzer control group."""
+def arbitration_pool(group: str, offers: Sequence[_Offer], strict: bool = False) -> list[_Offer]:
+    """Offers that take part in arbitration under an Impact Analyzer control group.
+
+    When no offer passes its policies, the best of the others stands in, so
+    that every decision has an offer. With ``strict`` the pool is then
+    empty and the decision has no offer.
+    """
     passing = [o for o in offers if o.passes]
     pool = [o for o in offers if o.eligible] if group == "EngagementPolicy" else passing
+    if strict:
+        return pool
     return pool or [o for o in offers if o.eligible] or list(offers)
 
 
-def _rank(group: str, offers: Sequence[_Offer]) -> list[_Offer]:
-    pool = arbitration_pool(group, offers)
+def strict_policies(world: SampleWorld) -> bool:
+    """Whether a decision in which no action passes its policies has no offer.
+
+    That holds for a specification that names its engagement policies.
+    """
+    return world.spec.engagement_policies is not None
+
+
+def _rank(group: str, offers: Sequence[_Offer], strict: bool = False) -> list[_Offer]:
+    pool = arbitration_pool(group, offers, strict)
 
     return sorted(pool, key=lambda o: priority(group, o), reverse=True)
 
@@ -393,6 +408,7 @@ def simulate_decisions(world: SampleWorld, n: int) -> Iterator[Decision]:
         policy_rng, passed = policies[key]
 
         active, volume_weights = active_candidates(world, channel, day, memo)
+        strict = strict_policies(world)
         drawn = {c.action.id: c for c in rng.choices(active, volume_weights, k=_CANDIDATES)}
         challenger_day = challenger_days[channel]
         challenged = challenger_day is not None and day >= challenger_day and rng.choice((False, True))
@@ -445,7 +461,7 @@ def simulate_decisions(world: SampleWorld, n: int) -> Iterator[Decision]:
                 )
             )
         count = 1 + (rng.random() < spec_channel.second_offer_probability)
-        chosen = _rank(group, offers)[:count]
+        chosen = _rank(group, offers, strict)[:count]
         experiment = "Conversion-Control" if rng.random() < _CONVERSION_CONTROL_SHARE else "Conversion-Test"
 
         exposures = []
@@ -493,7 +509,9 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
     world : SampleWorld
         Shared latent state.
     n : int
-        Number of distinct interactions.
+        Number of decisions. Each is one interaction, except that with a
+        specification that names its engagement policies a decision in
+        which no action passes them has no offer and so no interaction.
 
     Returns
     -------

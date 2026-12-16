@@ -9,6 +9,7 @@ import polars as pl
 import pytest
 from pdstools.sample_data import ContactPolicy, EngagementPolicy, demo_data, uplus_bank_spec
 from pdstools.sample_data._decisions import decision_funnel
+from pdstools.sample_data._ih import interaction_history
 from pdstools.sample_data._world import sample_world
 
 INTERACTIONS = 20_000
@@ -368,3 +369,28 @@ def test_contact_policies_are_checked(tmp_path):
         dataclasses.replace(spec, contact_policies=())
     with pytest.raises(ValueError, match="nothing says why"):
         dataclasses.replace(spec, contact_policies=(), engagement_policies=(), stories=())
+
+
+def test_a_decision_without_a_passing_action_has_no_offer(tmp_path):
+    catalog = json.loads(_policy_catalog(tmp_path).read_text())
+    catalog["channels"].append({"name": "Desk", "direction": "Inbound"})
+    catalog["actions"][0]["treatments"]["Desk/Inbound"] = ["Plans0_Desk"]
+    catalog["engagement_policies"] = [{"issue": "Grow", "group": "Plans", "criteria": ["Applicability"]}]
+    path = tmp_path / "desk.json"
+    path.write_text(json.dumps(catalog))
+    spec = uplus_bank_spec(path)
+    world = sample_world(end="canonical", spec=spec)
+    funnel = decision_funnel(world, 2_000, 2_000).collect()
+    desk = funnel.filter(pl.col("Primary_ContainerPayload_Channel") == "Desk")
+    assert set(desk["Stage_pyName"]) == {"Output", "AllActionsApplicability"}
+    dropped = desk.filter(pl.col("Stage_pyName") != "Output")["pxInteractionID"].unique()
+    shown = funnel.filter(pl.col("Stage_pyName") == "Output")["pxInteractionID"].unique()
+    assert 0.05 < len(dropped) / desk["pxInteractionID"].n_unique() < 0.3
+    assert set(dropped).isdisjoint(shown)
+    history = interaction_history(world, 2_000).collect()
+    assert set(history["pxInteractionID"]) == set(shown)
+
+    lenient = dataclasses.replace(spec, engagement_policies=None, contact_policies=None)
+    funnel = decision_funnel(sample_world(end="canonical", spec=lenient), 2_000, 2_000).collect()
+    with_offer = funnel.filter(pl.col("Stage_pyName") == "Output")["pxInteractionID"].n_unique()
+    assert with_offer == funnel["pxInteractionID"].n_unique() == 2_000
