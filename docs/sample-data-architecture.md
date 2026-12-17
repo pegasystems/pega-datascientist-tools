@@ -95,6 +95,11 @@ world of the same seed.
 - `_counts.interaction_counts` draws daily counts per treatment at full volume;
   it agrees with the model snapshots in expectation, not row by row, and takes
   under a second for the built-in world.
+- `_plan.SamplePlan` is an optional field of the world: counts per day,
+  channel and action given by the caller. `resolved_plan(world)` matches it to
+  the models once; `_counts`, `_adm` and `_prediction` take the given counts on
+  covered days. Uncovered days are simulated as without a plan, with other
+  random draws than a world without a plan has.
 - Predictor bin totals reconcile with model snapshots, and stored Performance is
   the AUC of the emitted bins.
 - The `OUTPUT` rows of the decision funnel are exactly the Interaction History

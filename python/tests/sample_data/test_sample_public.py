@@ -32,6 +32,7 @@ def test_exported_names():
         "ModelCase",
         "Predictor",
         "PredictorGroup",
+        "SamplePlan",
         "SampleSpec",
         "SeededCases",
         "Story",

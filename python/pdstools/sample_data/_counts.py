@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from ._adm import _runs_to_end, _weight, adm_models
+from ._plan import resolved_plan
 from ._random import entity_rng
 from ._world import binomial
 
@@ -42,7 +43,9 @@ def interaction_counts(world: SampleWorld) -> pl.LazyFrame:
     treatments active that day, with the same novelty boost for launched
     actions as the model snapshots, and responds at its own probability
     scaled by the channel's rate of the day. Timed stories on the channel or
-    on the action apply. Each treatment has its own random stream, so a
+    on the action apply. On a day that the plan of the world covers for a
+    channel, the impressions are those of the plan, and the positives too
+    when the plan gives them. Each treatment has its own random stream, so a
     story changes the rows it is about and no other.
 
     Parameters
@@ -75,9 +78,11 @@ def interaction_counts(world: SampleWorld) -> pl.LazyFrame:
         for day in range(start, stop):
             totals[day][key] = totals[day].get(key, 0.0) + _weight(model, start, day)
 
+    plan = resolved_plan(world)
     rows: dict[str, list] = {name: [] for name in _SCHEMA}
     for model in models:
         context = model.context
+        plan_key = (context.configuration, context.action_id, context.channel, context.direction, context.treatment_id)
         key = (context.channel, context.direction)
         days = world.channel_days(*key)
         baseline = world.baseline(*key)
@@ -92,6 +97,11 @@ def interaction_counts(world: SampleWorld) -> pl.LazyFrame:
                 rate *= effects[day][1]
             impressions = binomial(round(days[day].volume), share, rng.gauss(0.0, 1.0))
             positives = binomial(impressions, min(1.0, rate), rng.gauss(0.0, 1.0))
+            given = None if plan is None else plan.of(plan_key, day)
+            if given is not None:
+                # The plan gives the count; the draws above keep the random stream of the other days.
+                impressions = given[0]
+                positives = binomial(impressions, min(1.0, rate), rng.gauss(0.0, 1.0)) if given[1] is None else given[1]
             values = (
                 days[day].date,
                 context.action_id,
