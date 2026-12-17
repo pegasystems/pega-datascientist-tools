@@ -17,11 +17,12 @@ from math import exp, floor, sqrt
 from statistics import NormalDist
 from typing import TYPE_CHECKING
 
-from ._calendar import DEFAULT_DAYS, EndDate, SampleCalendar, sample_calendar
+from ._calendar import DEFAULT_DAYS, MINIMUM_DAYS, EndDate, SampleCalendar, sample_calendar
 from ._random import DEFAULT_SEED
 from ._spec import DEFAULT_SPEC, SampleSpec
 
 if TYPE_CHECKING:
+    from ._plan import SamplePlan
     from .schema import Channel, Direction, Story
 
 CANONICAL_WEEKS = DEFAULT_DAYS // 7
@@ -75,18 +76,21 @@ class SampleWorld:
         Exact window and its whole-week date shift.
     scale : float
         Multiplier on all response volumes.
+    plan : SamplePlan or None
+        Counts per day, channel and action that the views take as given.
     """
 
     spec: SampleSpec
     seed: int
     calendar: SampleCalendar
     scale: float = 1.0
+    plan: SamplePlan | None = None
     _hash: int = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if isinstance(self.scale, bool) or not isinstance(self.scale, (int, float)) or not self.scale > 0:
             raise ValueError("scale must be a positive number.")
-        object.__setattr__(self, "_hash", hash((self.spec, self.seed, self.calendar, self.scale)))
+        object.__setattr__(self, "_hash", hash((self.spec, self.seed, self.calendar, self.scale, self.plan)))
 
     def __hash__(self) -> int:
         # Worlds key every per-process cache; rehashing the nested spec on each lookup dominates runtime.
@@ -371,10 +375,11 @@ def binomial(n: int, p: float, z: float) -> int:
 def sample_world(
     *,
     seed: int | None = DEFAULT_SEED,
-    days: int = DEFAULT_DAYS,
+    days: int | None = None,
     end: EndDate = None,
     scale: float = 1.0,
     spec: SampleSpec = DEFAULT_SPEC,
+    plan: SamplePlan | None = None,
 ) -> SampleWorld:
     """Resolve arguments shared by all sample views into one world.
 
@@ -382,14 +387,21 @@ def sample_world(
     ----------
     seed : int or None, default 42
         Root seed; ``None`` draws a fresh random seed.
-    days : int, default 182
-        Window length, at least 56 days.
+    days : int or None, default None
+        Window length, at least 56 days. ``None`` is 182 days, or with a
+        plan the days from the plan's first day to the window end.
     end : date, "canonical" or None, default None
         Window end, resolved to a Sunday (see :func:`sample_calendar`).
+        With a plan, ``None`` is the first Sunday on or after the plan's
+        last day.
     scale : float, default 1.0
         Multiplier on response volumes.
     spec : SampleSpec, default DEFAULT_SPEC
         Catalog specification.
+    plan : SamplePlan or None, default None
+        Counts per day, channel and action that the views take as given.
+        The window must contain every day of the plan; the days that the
+        plan does not cover are simulated as without a plan.
 
     Returns
     -------
@@ -398,4 +410,15 @@ def sample_world(
     """
     if seed is None:
         seed = random.SystemRandom().randrange(2**63)
-    return SampleWorld(spec, seed, sample_calendar(days, end), scale)
+    if plan is not None:
+        if end is None:
+            end = plan.last_day + timedelta(days=6 - plan.last_day.weekday())
+        if days is None and end != "canonical":
+            days = max(MINIMUM_DAYS, (sample_calendar(MINIMUM_DAYS, end).end - plan.first_day).days + 1)
+    calendar = sample_calendar(DEFAULT_DAYS if days is None else days, end)
+    if plan is not None and not calendar.start <= plan.first_day <= plan.last_day <= calendar.end:
+        raise ValueError(
+            f"The window {calendar.start} to {calendar.end} does not contain the plan, "
+            f"which runs from {plan.first_day} to {plan.last_day}."
+        )
+    return SampleWorld(spec, seed, calendar, scale, plan)

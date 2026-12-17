@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Literal
 
 from ._decisions import DEFAULT_DECISIONS
 from ._explanations import DEFAULT_EXPLAINED
+from ._plan import SamplePlan
 from ._spec import DEFAULT_SPEC, SampleSpec
 from ._world import DEFAULT_DAYS, DEFAULT_SEED, EndDate, SampleWorld, sample_world
 
@@ -433,7 +434,7 @@ def _cached_snapshot_demo() -> DemoData:
 
 
 def demo_data(
-    days: int = DEFAULT_DAYS,
+    days: int | None = None,
     *,
     seed: int | None = DEFAULT_SEED,
     end: EndDate = None,
@@ -442,6 +443,7 @@ def demo_data(
     source: Literal["generated", "snapshot"] = "generated",
     spec: SampleSpec = DEFAULT_SPEC,
     decisions: int = DEFAULT_DECISIONS,
+    plan: SamplePlan | pl.DataFrame | pl.LazyFrame | str | Path | None = None,
 ) -> DemoData:
     """Synthetic CDH demo data: datamart, prediction, Interaction History and decisions.
 
@@ -455,8 +457,9 @@ def demo_data(
 
     Parameters
     ----------
-    days : int, default 182
-        Window length in days; at least 56.
+    days : int or None, default None
+        Window length in days; at least 56. ``None`` is 182 days, or with a
+        plan the days from the plan's first day to the window end.
     seed : int or None, default 42
         Seed for reproducible data; ``None`` draws a random seed (not cached).
     end : date, "canonical" or None, default None
@@ -481,6 +484,15 @@ def demo_data(
     decisions : int, default 5000
         Number of the sampled decisions written to the Decision Analyzer
         view, evenly spread over the window.
+    plan : SamplePlan, pl.DataFrame, pl.LazyFrame, str, Path or None, default None
+        Counts per day, channel and action that the data follows instead of
+        its own volumes: a :class:`SamplePlan`, or a frame or file that
+        :meth:`SamplePlan.from_frame` reads. The model snapshots, the
+        prediction snapshots and the aggregated outcome counts take the
+        impressions of the plan as given, and its positives and model
+        performance when it has them. The sampled interactions and
+        decisions do not follow the plan yet. Without ``end``, the window
+        ends on the first Sunday on or after the last day of the plan.
 
     Returns
     -------
@@ -509,7 +521,8 @@ def demo_data(
         raise ValueError("source must be either 'generated' or 'snapshot'.")
     if source == "snapshot":
         if (
-            days != DEFAULT_DAYS
+            days not in (None, DEFAULT_DAYS)
+            or plan is not None
             or seed != DEFAULT_SEED
             or end is not None
             or scale != 1.0
@@ -523,7 +536,9 @@ def demo_data(
             )
         return _cached_snapshot_demo()
 
-    world = sample_world(seed=seed, days=days, end=end, scale=scale, spec=spec)
+    if plan is not None and not isinstance(plan, SamplePlan):
+        plan = SamplePlan.from_frame(plan)
+    world = sample_world(seed=seed, days=days, end=end, scale=scale, spec=spec, plan=plan)
     if seed is None:
         return DemoData(world, int(interactions), decisions=int(decisions))
     return _cached_demo(world, int(interactions), int(decisions))
