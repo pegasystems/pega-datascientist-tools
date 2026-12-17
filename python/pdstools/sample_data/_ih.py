@@ -40,6 +40,8 @@ POSITIVE_OUTCOME = {"Inbound": "Clicked", "Outbound": "Accepted"}
 IMPRESSION_OUTCOME = {"Inbound": "Impression", "Outbound": "Pending"}
 """Outcome recorded per direction when an action is offered."""
 POLICY_PASS = {"eligibility": 0.95, "applicability": 0.85, "suitability": 0.9}
+# Share of the months in which a named contact policy holds a covered action back for a subject.
+CONTACT_HOLD = 0.10
 """Probability that an action passes each synthetic engagement policy for a subject."""
 
 _CANDIDATES = 8
@@ -175,6 +177,7 @@ class _Offer:
     applicable: bool
     suitable: bool
     challenged: bool
+    held_back: bool = False
 
 
 @dataclass
@@ -284,15 +287,17 @@ def _noisy(value: float, noise: float, rng: random.Random) -> float:
 def arbitration_pool(group: str, offers: Sequence[_Offer], strict: bool = False) -> list[_Offer]:
     """Offers that take part in arbitration under an Impact Analyzer control group.
 
-    When no offer passes its policies, the best of the others stands in, so
+    An offer that the contact policies hold back takes no part. When no
+    offer passes its policies, the best of the others stands in, so
     that every decision has an offer. With ``strict`` the pool is then
     empty and the decision has no offer.
     """
-    passing = [o for o in offers if o.passes]
-    pool = [o for o in offers if o.eligible] if group == "EngagementPolicy" else passing
+    free = [o for o in offers if not o.held_back]
+    passing = [o for o in free if o.passes]
+    pool = [o for o in free if o.eligible] if group == "EngagementPolicy" else passing
     if strict:
         return pool
-    return pool or [o for o in offers if o.eligible] or list(offers)
+    return pool or [o for o in free if o.eligible] or free
 
 
 def strict_policies(world: SampleWorld) -> bool:
@@ -385,7 +390,7 @@ def simulate_decisions(world: SampleWorld, n: int) -> Iterator[Decision]:
 
     memo: dict = {}
     groups: dict[tuple[int, str], str] = {}
-    policies: dict[tuple[int, str], tuple[random.Random, dict[str, tuple[bool, bool, bool]]]] = {}
+    policies: dict[tuple[int, str], tuple[random.Random, dict[str, tuple[bool, bool, bool, bool]]]] = {}
     current_period = None
     end = datetime.combine(world.dates[-1], time()) + timedelta(days=1)
 
@@ -409,6 +414,7 @@ def simulate_decisions(world: SampleWorld, n: int) -> Iterator[Decision]:
 
         active, volume_weights = active_candidates(world, channel, day, memo)
         strict = strict_policies(world)
+        named_contacts = world.spec.contact_policies is not None
         drawn = {c.action.id: c for c in rng.choices(active, volume_weights, k=_CANDIDATES)}
         challenger_day = challenger_days[channel]
         challenged = challenger_day is not None and day >= challenger_day and rng.choice((False, True))
@@ -434,8 +440,11 @@ def simulate_decisions(world: SampleWorld, n: int) -> Iterator[Decision]:
                     eligible or "Eligibility" not in criteria,
                     applicable or "Applicability" not in criteria,
                     suitable or "Suitability" not in criteria,
+                    # Only a specification that names its contact policies takes this draw.
+                    named_contacts and policy_rng.random() < CONTACT_HOLD,
                 )
-            eligible, applicable, suitable = passed[action_id]
+            eligible, applicable, suitable, hold = passed[action_id]
+            held_back = hold and world.spec.suppressible(candidate.action, channel[0])
             treatment = rng.choices(candidate.treatments, candidate.shares)[0]
             affinity = exp(sigma * rng.gauss(0.0, 1.0) - sigma * sigma / 2)
             effects = world.action_effects(action_id, *channel) if action_id in storied else None
@@ -458,6 +467,7 @@ def simulate_decisions(world: SampleWorld, n: int) -> Iterator[Decision]:
                     applicable,
                     suitable,
                     bool(challenged and candidate.challenger_technique),
+                    held_back,
                 )
             )
         count = 1 + (rng.random() < spec_channel.second_offer_probability)

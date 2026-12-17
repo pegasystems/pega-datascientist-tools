@@ -52,6 +52,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   decision in which no action passes them has no offer. It shows in the
   decision funnel without an output row and is not in the Interaction
   History, so the only action of a channel can also drop on a policy.
+- Sample data for a specification that names its contact policies: a
+  policy also holds back an action that would otherwise be offered, for
+  about one subject in ten per month. A decision in which every action is
+  held back has no offer, so the only action of a channel is held back too.
 - `SampleSpec.contact_policies` (catalog key `contact_policies`): the
   decision funnel then shows an action as held back by the contact policies
   only where a policy covers it, on the channel of that policy.

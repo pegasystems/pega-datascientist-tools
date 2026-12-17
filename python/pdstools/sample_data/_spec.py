@@ -207,7 +207,9 @@ class SampleSpec:
 
     ``None`` by default: the contact policies can then hold back every
     action on every channel. When given, only an action that a policy
-    covers is held back, on the channel of that policy.
+    covers is held back, on the channel of that policy. A subject for whom
+    every action of a decision is held back then has no offer in that
+    decision, also on a channel with one action.
     """
 
     def suppressible(self, action: Action, channel: str) -> bool:
