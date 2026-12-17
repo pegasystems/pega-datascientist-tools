@@ -260,6 +260,8 @@ class _Funnel:
                     if treatment is not offer.treatment:
                         scores = self._scores(decision, offer, rng.uniform(*_SIBLING_SCORE))
                         self._add(decision, candidate, _ACTION_LIMITS, treatment.name, scores)
+            elif offer.held_back and offer.passes:
+                self._add(decision, candidate, _SUPPRESSION)
             elif id(offer) in pool:
                 stage = _LOSER_STAGE[channel.direction]
                 self._add(decision, candidate, stage, offer.treatment.name, self._scores(decision, offer))

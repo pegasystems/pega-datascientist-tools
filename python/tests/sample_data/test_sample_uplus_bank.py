@@ -398,3 +398,27 @@ def test_a_decision_without_a_passing_action_has_no_offer(tmp_path):
     funnel = decision_funnel(sample_world(end="canonical", spec=lenient), 2_000, 2_000).collect()
     with_offer = funnel.filter(pl.col("Stage_pyName") == "Output")["pxInteractionID"].n_unique()
     assert with_offer == funnel["pxInteractionID"].n_unique() == 2_000
+
+
+def test_a_contact_policy_holds_back_the_only_action_of_a_channel(tmp_path):
+    catalog = json.loads(_policy_catalog(tmp_path).read_text())
+    catalog["channels"].append({"name": "Desk", "direction": "Inbound"})
+    catalog["actions"][0]["treatments"]["Desk/Inbound"] = ["Plans0_Desk"]
+    catalog["engagement_policies"] = [{"criteria": ["Eligibility"]}]
+    path = tmp_path / "desk.json"
+    path.write_text(json.dumps(catalog))
+    spec = uplus_bank_spec(path)
+    held_back = "ContactPoliciesActionSuppressions"
+
+    def desk_stages(spec):
+        world = sample_world(end="canonical", spec=spec)
+        funnel = decision_funnel(world, 2_000, 2_000).collect()
+        shown = funnel.filter(pl.col("Stage_pyName") == "Output")["pxInteractionID"].unique()
+        assert set(interaction_history(world, 2_000).collect()["pxInteractionID"]) == set(shown)
+        return funnel.filter(pl.col("Primary_ContainerPayload_Channel") == "Desk")["Stage_pyName"]
+
+    assert held_back not in set(desk_stages(spec))
+    covered = dataclasses.replace(spec, contact_policies=(ContactPolicy("Desk"),), stories=())
+    stages = desk_stages(covered)
+    assert set(stages) == {"Output", "AllIssuesGroupsEligibility", held_back}
+    assert 0.03 < (stages == held_back).mean() < 0.25
