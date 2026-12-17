@@ -9,6 +9,7 @@ from pdstools.sample_data import SamplePlan
 from pdstools.sample_data._actuals import outcome_counts
 from pdstools.sample_data._adm import model_snapshots
 from pdstools.sample_data._counts import interaction_counts
+from pdstools.sample_data._plan import _split, resolved_plan
 from pdstools.sample_data._prediction import prediction_snapshots, predictions
 from pdstools.sample_data._world import sample_world
 from polars.testing import assert_frame_equal
@@ -193,6 +194,7 @@ def test_the_window_follows_the_plan(counts):
         (lambda f: pl.concat([f, f.head(1)]), "plan row"),
         (lambda f: f.with_columns(Performance=pl.lit(101.0)), "plan row"),
         (lambda f: f.head(0), "at least one row"),
+        (lambda f: f.with_columns(Impressions=pl.lit("many")), "wrong type"),
     ],
 )
 def test_a_plan_that_is_wrong_in_itself_is_refused(counts, change, message):
@@ -213,6 +215,54 @@ def test_a_plan_that_does_not_fit_the_world_is_refused_with_examples(counts, cha
     plan = SamplePlan.from_frame(change(counts.head(50)))
     with pytest.raises(ValueError, match="does not fit the specification and window.*for example"):
         interaction_counts(sample_world(seed=5, days=56, end=END, plan=plan))
+
+
+def test_a_row_on_a_day_before_the_action_starts_is_refused(counts):
+    late = counts.filter(pl.col("Name") == "DeviceInsurance").head(1).with_columns(Day=pl.lit(END - timedelta(days=30)))
+    plan = SamplePlan.from_frame(late)
+    with pytest.raises(ValueError, match="a day on which the model of that action does not run"):
+        interaction_counts(sample_world(seed=5, days=56, end=END, plan=plan))
+
+
+def test_rows_for_a_multi_channel_configuration_are_per_action(counts):
+    rows = counts.head(20).with_columns(Configuration=pl.lit("OmniAdaptiveModel"))
+    with pytest.raises(ValueError, match="a treatment on a multi-channel configuration"):
+        interaction_counts(sample_world(seed=5, days=56, end=END, plan=SamplePlan.from_frame(rows)))
+    row = rows.head(1).drop("Treatment")
+    world = sample_world(seed=5, days=56, end=END, plan=SamplePlan.from_frame(row))
+    given = resolved_plan(world)
+    counts_given = given.counts if given else {}
+    assert [days for key, days in counts_given.items() if key[0] == "OmniAdaptiveModel"] == [
+        {world.dates.index(row["Day"][0]): (row["Impressions"][0], row["Positives"][0], None)}
+    ]
+
+
+def test_an_action_row_and_a_treatment_row_on_the_same_day_add_up(counts):
+    one = counts.filter(pl.col("Impressions") > 0).head(1)
+    action_row = one.drop("Treatment", "Positives").with_columns(Treatment=pl.lit(None, pl.String))
+    world = sample_world(
+        seed=5,
+        days=56,
+        end=END,
+        plan=SamplePlan.from_frame(
+            pl.concat([one.drop("Positives"), action_row.select(one.drop("Positives").columns)])
+        ),
+    )
+    there = (
+        interaction_counts(world)
+        .collect()
+        .filter(
+            (pl.col("Day") == one["Day"][0])
+            & (pl.col("ActionID") == one["ActionID"][0])
+            & (pl.col("Channel") == one["Channel"][0])
+        )
+    )
+    assert there["Impressions"].sum() == 2 * one["Impressions"][0]
+
+
+def test_a_split_stays_under_its_caps():
+    assert _split(3, [1.0, 1.0], [1, 5]) == [1, 2]
+    assert _split(0, [1.0, 1.0]) == [0, 0]
 
 
 def test_demo_data_takes_a_frame_and_a_file(counts, tmp_path):
