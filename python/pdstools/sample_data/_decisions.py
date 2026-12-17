@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from ._adm import APPLIES_TO_CLASS
-from ._ih import arbitration_pool, channel_catalog, priority, simulate_decisions, stable_bucket
+from ._ih import arbitration_pool, channel_catalog, priority, simulate_decisions, stable_bucket, strict_policies
 from ._random import entity_rng
 from ._spec import CRITERIA
 
@@ -204,6 +204,7 @@ class _Funnel:
             for a in world.spec.actions
             for channel in dict.fromkeys(m.channel for m in a.channels)
         }
+        self._strict = strict_policies(world)
         self._storied = {s.action_id for s in world.spec.stories if s.action_id is not None}
 
     def _add(
@@ -245,7 +246,7 @@ class _Funnel:
         rng = entity_rng(self.world.seed, "decisions", decision.interaction_id)
         offers = {o.candidate.action.id: o for o in decision.offers}
         shown = {id(e.offer) for e in decision.exposures}
-        pool = {id(o) for o in arbitration_pool(decision.group, decision.offers)}
+        pool = {id(o) for o in arbitration_pool(decision.group, decision.offers, self._strict)}
         for candidate, start, stop in channel_catalog(self.world)[key]:
             action_id = candidate.action.id
             offer = offers.get(action_id)
@@ -344,7 +345,8 @@ def decision_funnel(world: SampleWorld, n: int, decisions: int = DEFAULT_DECISIO
     weights and priority from arbitration on, as the strategy framework
     sets them. The priority follows the arbitration of the subject's Impact
     Analyzer control group, so ranking a decision by priority gives the
-    offers shown. A story that lowers the volume of an action shows as that
+    offers shown. With a specification that names its engagement policies,
+    a decision in which no action passes them has no ``OUTPUT`` row. A story that lowers the volume of an action shows as that
     action being held back by the contact policies during the event.
 
     Parameters
