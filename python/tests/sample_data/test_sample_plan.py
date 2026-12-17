@@ -275,3 +275,78 @@ def test_demo_data_takes_a_frame_and_a_file(counts, tmp_path):
     assert from_frame.datamart.model_data.select(pl.len()).collect().item() > 0
     with pytest.raises(ValueError, match="fixed settings"):
         demo_data(source="snapshot", plan=counts)
+
+
+# The sampled interactions follow the proportions of the plan.
+
+LATE = date(2026, 11, 16)
+
+
+def _exposures(world, n=20000):
+    from pdstools.sample_data._ih import simulate_decisions
+
+    rows = [
+        (world.dates[d.day], d.channel.name, d.channel.direction, e.offer.candidate.action.name, e.offer.treatment.name)
+        for d in simulate_decisions(world, n)
+        for e in d.exposures
+    ]
+    return pl.DataFrame(rows, schema=["Day", "Channel", "Direction", "Name", "Treatment"], orient="row")
+
+
+@pytest.fixture(scope="module")
+def late(counts):
+    return counts.filter(pl.col("Day") >= LATE)
+
+
+@pytest.fixture(scope="module")
+def free_exposures():
+    return _exposures(sample_world(seed=8, days=56, end=END))
+
+
+def _share(frame, condition):
+    return frame.filter(condition).height / frame.height
+
+
+def test_interactions_shift_to_the_days_the_plan_makes_busy(late, free_exposures):
+    plan = SamplePlan.from_frame(late.with_columns(pl.col("Impressions") * 10, pl.col("Positives") * 10))
+    planned = _exposures(sample_world(seed=8, days=56, end=END, plan=plan))
+    assert 0.2 < _share(free_exposures, pl.col("Day") >= LATE) < 0.3
+    assert _share(planned, pl.col("Day") >= LATE) > 0.7
+
+
+def test_interactions_show_an_action_in_proportion_to_the_plan(late, free_exposures):
+    web = late.filter(pl.col("Channel") == "Web").group_by("Name").agg(pl.col("Impressions").sum()).sort("Impressions")
+    name = web["Name"][5]
+    boosted = late.with_columns(
+        Impressions=pl.when(pl.col("Name") == name).then(pl.col("Impressions") * 20).otherwise(pl.col("Impressions")),
+        Positives=pl.lit(None, pl.Int64),
+    )
+    planned = _exposures(sample_world(seed=8, days=56, end=END, plan=SamplePlan.from_frame(boosted)))
+    on_web = (pl.col("Channel") == "Web") & (pl.col("Day") >= LATE)
+    before = _share(free_exposures.filter(on_web), pl.col("Name") == name)
+    after = _share(planned.filter(on_web), pl.col("Name") == name)
+    assert after > 5 * max(before, 0.0005)
+    early = (pl.col("Channel") == "Web") & (pl.col("Day") < LATE)
+    assert _share(planned.filter(early), pl.col("Name") == name) < 5 * max(before, 0.0005)
+
+
+def test_interactions_do_not_show_what_the_plan_leaves_out(late, free_exposures):
+    busiest = free_exposures.filter(pl.col("Day") >= LATE).group_by("Channel", "Name").len().sort("len")
+    channel, name, _ = busiest.row(-1)
+    without = late.filter((pl.col("Channel") != channel) | (pl.col("Name") != name))
+    planned = _exposures(sample_world(seed=8, days=56, end=END, plan=SamplePlan.from_frame(without)))
+    there = (pl.col("Channel") == channel) & (pl.col("Name") == name)
+    assert planned.filter(there & (pl.col("Day") >= LATE)).height == 0
+    assert planned.filter(there & (pl.col("Day") < LATE)).height > 0
+
+
+def test_interactions_take_the_treatments_of_the_plan(late):
+    per_action = late.group_by("Channel", "Direction", "Name").agg(pl.col("Treatment").n_unique().alias("n"))
+    several = per_action.filter(pl.col("n") > 1)
+    assert several.height > 0
+    first = late.group_by("Channel", "Direction", "Name").agg(pl.col("Treatment").min().alias("Kept"))
+    one_each = late.join(first, on=["Channel", "Direction", "Name"]).filter(pl.col("Treatment") == pl.col("Kept"))
+    planned = _exposures(sample_world(seed=8, days=56, end=END, plan=SamplePlan.from_frame(one_each.drop("Kept"))))
+    shown = planned.filter(pl.col("Day") >= LATE).join(first, on=["Channel", "Direction", "Name"])
+    assert shown.height > 1000
+    assert shown.filter(pl.col("Treatment") != pl.col("Kept")).height == 0

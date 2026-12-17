@@ -203,6 +203,8 @@ class ResolvedPlan:
     covered: dict[tuple[ChannelKey, str], frozenset[int]]
     """Window days for which the plan has rows, per channel and configuration."""
     totals: dict[ChannelKey, dict[int, int]]
+    shown: dict[ChannelKey, dict[int, dict[str, dict[str | None, int]]]]
+    """Impressions per channel, day, action and treatment, for the treatments' own configuration."""
     """Impressions per channel and window day in the configuration of the channel's treatments."""
 
     def of(self, key: ModelKey, day: int) -> tuple[int, int | None, float | None] | None:
@@ -211,6 +213,10 @@ class ResolvedPlan:
         if day not in self.covered.get(((channel, direction), configuration), ()):
             return None
         return self.counts.get(key, {}).get(day, (0, None, None))
+
+    def treatments_shown(self, channel: ChannelKey, day: int) -> dict[str, dict[str | None, int]] | None:
+        """Given impressions per action and treatment; ``None`` when the plan does not cover that day."""
+        return self.shown.get(channel, {}).get(day)
 
     def channel_total(self, channel: ChannelKey, day: int) -> int | None:
         """Given impressions of a channel on a day; ``None`` when the plan does not cover that day."""
@@ -247,6 +253,7 @@ def resolved_plan(world: SampleWorld) -> ResolvedPlan | None:
     counts: dict[ModelKey, DayCounts] = {}
     covered: dict[tuple[ChannelKey, str], set[int]] = {}
     totals: dict[ChannelKey, dict[int, int]] = {}
+    per_day: dict[ChannelKey, dict[int, dict[str, dict[str | None, int]]]] = {}
     unknown: dict[str, list[tuple]] = {}
 
     def refuse(reason: str, row: tuple) -> None:
@@ -305,6 +312,9 @@ def resolved_plan(world: SampleWorld) -> ResolvedPlan | None:
         if configuration == own:
             channel_days = totals.setdefault(key, {})
             channel_days[day] = channel_days.get(day, 0) + impressions
+            per_treatment = per_day.setdefault(key, {}).setdefault(day, {}).setdefault(action.id, {})
+            for treatment_id, shown_count, _ in parts:
+                per_treatment[treatment_id] = per_treatment.get(treatment_id, 0) + shown_count
         for treatment_id, shown_count, accepted_count in parts:
             days = counts.setdefault((configuration, action.id, channel, direction, treatment_id), {})
             earlier = days.get(day)
@@ -324,7 +334,8 @@ def resolved_plan(world: SampleWorld) -> ResolvedPlan | None:
     # A channel that the plan names is covered from the plan's first to its last day:
     # a day without rows in between is a quiet day, not a gap to fill.
     span = frozenset(range(day_index[plan.first_day], day_index[plan.last_day] + 1))
-    for channel_days in totals.values():
+    for channel, channel_days in totals.items():
         for day in span:
             channel_days.setdefault(day, 0)
-    return ResolvedPlan(counts, dict.fromkeys(covered, span), totals)
+            per_day.setdefault(channel, {}).setdefault(day, {})
+    return ResolvedPlan(counts, dict.fromkeys(covered, span), totals, per_day)

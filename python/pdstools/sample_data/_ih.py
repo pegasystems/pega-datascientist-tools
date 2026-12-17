@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from ._adm import _runs_to_end
+from ._plan import resolved_plan
 from ._random import entity_rng, entity_seed
 
 if TYPE_CHECKING:
@@ -254,8 +255,36 @@ def active_candidates(
         for candidate in active:
             effects = world.action_effects(candidate.action.id, *channel)
             weights.append(candidate.membership.volume_weight * (1.0 if effects is None else effects[day][0]))
+        plan = resolved_plan(world)
+        given = None if plan is None else plan.treatments_shown(channel, day)
+        if given is not None:
+            # On a day of the plan the candidates are drawn in proportion to its impressions.
+            planned = [float(sum(given.get(c.action.id, {}).values())) for c in active]
+            if sum(planned) > 0:
+                weights = planned
         memo[key] = (active, weights)
     return memo[key]
+
+
+def _treatment_shares(world: SampleWorld, channel: ChannelKey, day: int, candidate: _Candidate) -> Sequence[float]:
+    """Volume shares of the treatments of a candidate: those of the plan on a day it covers."""
+    plan = resolved_plan(world)
+    given = None if plan is None else plan.treatments_shown(channel, day)
+    if given is not None:
+        planned = [float(given.get(candidate.action.id, {}).get(t.id, 0)) for t in candidate.treatments]
+        if sum(planned) > 0:
+            return planned
+    return candidate.shares
+
+
+def _day_volumes(world: SampleWorld, channel: ChannelKey) -> list[float]:
+    """Volume of a channel per day: the total of the plan on the days it covers."""
+    plan = resolved_plan(world)
+    volumes = [d.volume for d in world.channel_days(*channel)]
+    if plan is None:
+        return volumes
+    given = [plan.channel_total(channel, day) for day in range(world.days)]
+    return [v if g is None else float(g) for v, g in zip(volumes, given, strict=True)]
 
 
 def _channel_shares(world: SampleWorld) -> dict[ChannelKey, float]:
@@ -265,7 +294,7 @@ def _channel_shares(world: SampleWorld) -> dict[ChannelKey, float]:
         (c.name, c.direction): c.interaction_share for c in channels if c.interaction_share is not None
     }
     volumes: dict[ChannelKey, float] = {
-        (c.name, c.direction): sum(d.volume for d in world.channel_days(c.name, c.direction)) for c in channels
+        (c.name, c.direction): sum(_day_volumes(world, (c.name, c.direction))) for c in channels
     }
     others = sum(v for channel, v in volumes.items() if channel not in fixed)
     remainder = 1 - sum(fixed.values())
@@ -354,14 +383,14 @@ def simulate_decisions(world: SampleWorld, n: int) -> Iterator[Decision]:
     storied = {s.action_id for s in world.spec.stories if s.action_id is not None}
     shares = _channel_shares(world)
     names, weights = list(shares), list(shares.values())
+    day_volumes = {key: _day_volumes(world, key) for key in channels}
     subjects = max(1, round(n * _SUBJECTS_PER_INTERACTION))
     start = datetime.combine(world.dates[0], time())
 
     plan = []
     for _ in range(n):
         channel = rng.choices(names, weights)[0]
-        days = channel_days[channel]
-        day = rng.choices(range(world.days), [d.volume for d in days])[0]
+        day = rng.choices(range(world.days), day_volumes[channel] if sum(day_volumes[channel]) > 0 else None)[0]
         second = rng.randrange(_FIRST_SECOND, _LAST_SECOND)
         subject = rng.randrange(subjects)
         plan.append((day, second, channel, subject))
@@ -408,7 +437,7 @@ def simulate_decisions(world: SampleWorld, n: int) -> Iterator[Decision]:
                 suitable = policy_rng.random() < POLICY_PASS["suitability"]
                 passed[action_id] = (eligible, applicable, suitable)
             eligible, applicable, suitable = passed[action_id]
-            treatment = rng.choices(candidate.treatments, candidate.shares)[0]
+            treatment = rng.choices(candidate.treatments, _treatment_shares(world, channel, day, candidate))[0]
             affinity = exp(sigma * rng.gauss(0.0, 1.0) - sigma * sigma / 2)
             effects = world.action_effects(action_id, *channel) if action_id in storied else None
             rate_effect = 1.0 if effects is None else effects[day][1]

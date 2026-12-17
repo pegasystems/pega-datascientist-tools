@@ -413,8 +413,10 @@ last day to compare it with the source of the plan. A model has its first
 snapshot on the first day of the window, with the responses of that day
 added to its earlier history, so daily differences of the cumulative counts
 start on the second day.
-The sampled interactions and decisions and the prediction over all channels
-do not follow the plan. Every action, treatment, channel and configuration in
+The sampled interactions and decisions follow the plan in proportion: the
+channel, the day, the candidate actions and their treatments are drawn by the
+impressions of the plan, and arbitration still decides which candidate is
+shown. The prediction over all channels does not follow the plan. Every action, treatment, channel and configuration in
 the plan must exist in the specification; a plan that does not fit is refused
 with examples of the rows. Without ``end``, the window ends on the first
 Sunday on or after the last day of the plan and is at least 56 days long.
