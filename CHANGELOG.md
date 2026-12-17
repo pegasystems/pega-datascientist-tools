@@ -48,6 +48,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (name, type, and optionally a range or values): the models, the predictor
   binning and the explanations then use the caller's fields in place of the
   built-in customer fields.
+- `SampleSpec.contact_policies` (catalog key `contact_policies`): the
+  decision funnel then shows an action as held back by the contact policies
+  only where a policy covers it, on the channel of that policy.
 - `SampleSpec.engagement_policies` and `SampleSpec.action_context` (catalog
   keys `engagement_policies` and `action_context`): the decision funnel then
   drops an offer on an engagement policy criterion only where the

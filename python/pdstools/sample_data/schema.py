@@ -152,6 +152,20 @@ class EngagementPolicy:
 
 
 @dataclass(frozen=True)
+class ContactPolicy:
+    """Contact policy that holds back one action, the actions of a group, or all actions."""
+
+    channel: str | None = None
+    """Channel the policy holds the actions back on; ``None`` for every channel."""
+    issue: str | None = None
+    """Issue of the group; ``None`` for a policy on all actions."""
+    group: str | None = None
+    """Group the policy applies to; ``None`` for a policy on all actions."""
+    action: str | None = None
+    """Name of the action, for a policy on one action; ``None`` for the whole group."""
+
+
+@dataclass(frozen=True)
 class Distribution:
     """Describe synthetic numeric bins or categorical values."""
 

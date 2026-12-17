@@ -7,7 +7,7 @@ from collections import Counter
 
 import polars as pl
 import pytest
-from pdstools.sample_data import EngagementPolicy, demo_data, uplus_bank_spec
+from pdstools.sample_data import ContactPolicy, EngagementPolicy, demo_data, uplus_bank_spec
 from pdstools.sample_data._decisions import decision_funnel
 from pdstools.sample_data._world import sample_world
 
@@ -310,3 +310,65 @@ def test_engagement_policies_are_checked(tmp_path):
             dataclasses.replace(spec, engagement_policies=(policy,))
     with pytest.raises(ValueError, match="unique"):
         dataclasses.replace(spec, engagement_policies=(EngagementPolicy(()), EngagementPolicy(())))
+
+
+_SUPPRESSED = pl.col("Stage_pyName") == "ContactPoliciesActionSuppressions"
+
+
+def test_only_a_covered_action_is_held_back_by_the_contact_policies(tmp_path):
+    path = _policy_catalog(
+        tmp_path,
+        engagement_policies=[{"criteria": ["Eligibility"]}],
+        contact_policies=[
+            {"channel": "Kiosk", "issue": "Grow", "group": "Plans", "action": "Plans1"},
+            {"issue": "Grow", "group": "Devices"},
+        ],
+    )
+    spec = uplus_bank_spec(path)
+    held_back = decision_funnel(sample_world(end="canonical", spec=spec), 20_000, 2_000).filter(_SUPPRESSED).collect()
+    assert set(held_back["pyName"]) == {"Plans1", "Devices0", "Devices1", "Devices2", "Devices3"}
+    story = next(s for s in spec.stories if s.action_id is not None)
+    assert spec.suppressible(next(a for a in spec.actions if a.id == story.action_id), story.channel)
+
+
+def test_without_contact_policies_no_action_is_held_back(tmp_path):
+    path = _policy_catalog(
+        tmp_path,
+        engagement_policies=[
+            {"issue": "Grow", "group": "Plans", "criteria": ["Eligibility"]},
+            *(
+                {"issue": "Grow", "group": "Devices", "action": f"Devices{i}", "criteria": ["Suitability"]}
+                for i in range(4)
+            ),
+        ],
+        contact_policies=[],
+    )
+    spec = uplus_bank_spec(path)
+    assert all(s.action_id is None for s in spec.stories)
+    funnel = decision_funnel(sample_world(end="canonical", spec=spec), 20_000, 2_000).collect()
+    assert funnel.filter(_SUPPRESSED).is_empty()
+    devices = funnel.filter((pl.col("pyGroup") == "Devices") & (pl.col("Stage_pyStageGroup") == "EngagementPolicies"))
+    assert set(devices["Stage_pyName"]) == {"IssueGroupSuitability"}
+
+
+def test_contact_policies_are_checked(tmp_path):
+    spec = uplus_bank_spec(_policy_catalog(tmp_path))
+    assert spec.contact_policies is None
+    for policy in (
+        ContactPolicy("Unknown"),
+        ContactPolicy(None, "Grow"),
+        ContactPolicy(None, "Grow", "Unknown"),
+        ContactPolicy(None, "Grow", "Plans", "Unknown"),
+    ):
+        with pytest.raises(ValueError, match="contact policy"):
+            dataclasses.replace(spec, contact_policies=(policy,))
+    with pytest.raises(ValueError, match="unique"):
+        dataclasses.replace(spec, contact_policies=(ContactPolicy(), ContactPolicy()))
+    with pytest.raises(ValueError, match="needs a contact policy"):
+        dataclasses.replace(spec, contact_policies=())
+    with pytest.raises(ValueError, match="nothing says why"):
+        dataclasses.replace(spec, contact_policies=(), engagement_policies=(), stories=())
+    unknown = tuple(dataclasses.replace(s, action_id="Unknown") for s in spec.stories if s.action_id is not None)
+    assert unknown
+    with pytest.raises(ValueError, match="needs an action of its channel"):
+        dataclasses.replace(spec, contact_policies=(ContactPolicy(),), stories=unknown)

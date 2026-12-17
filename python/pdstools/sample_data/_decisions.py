@@ -71,6 +71,13 @@ _BACKGROUND = (
     ("AllActionsSuitability", 0.10),
     (_SUPPRESSION, 0.20),
 )
+# The same for the criteria of the action's own engagement policy, where the
+# specification names the policies.
+_OWN_BACKGROUND = (
+    ("IssueGroupEligibility", 0.30),
+    ("IssueGroupApplicability", 0.25),
+    ("IssueGroupSuitability", 0.10),
+)
 _LEANING = 3.0
 _SIBLING_SCORE = (0.4, 0.98)
 
@@ -151,21 +158,24 @@ def _component(stage: str, issue: str, group: str, context: str = ACTION_CONTEXT
     return f"NBA_{scope}_{letter}_{suffix}", "Proposition Filter", f"NBA_{scope}_{strategy}"
 
 
-def _background_stages(spec: SampleSpec, action: Action) -> tuple[tuple[str, ...], tuple[float, ...]]:
-    """Reasons an action is no candidate, leaning towards one reason per action.
+def _background_stages(spec: SampleSpec, action: Action, channel: str) -> tuple[tuple[str, ...], tuple[float, ...]]:
+    """Reasons an action is no candidate on a channel, leaning towards one reason per action.
 
-    Only the criteria that a policy of the action has are a reason; the
-    contact policies always are.
+    Only the criteria that a policy of the action has are a reason, and the
+    contact policies only where one covers the action on the channel.
     """
     leaning = stable_bucket("funnel:", action.id, len(_BACKGROUND))
     own, shared = spec.policy_criteria(action.issue, action.group), spec.policy_criteria()
     weights = {
         stage: weight * (_LEANING if i == leaning else 1.0)
         for i, (stage, weight) in enumerate(_BACKGROUND)
-        if stage == _SUPPRESSION
+        if (stage == _SUPPRESSION and spec.suppressible(action, channel))
         or stage.removeprefix("AllActions") in own
         or stage.removeprefix("AllIssuesGroups") in shared
     }
+    if spec.engagement_policies is not None:
+        named = spec.policy_criteria(action.issue, action.group, action.name)
+        weights |= {stage: weight for stage, weight in _OWN_BACKGROUND if stage.removeprefix("IssueGroup") in named}
     total = sum(weights.values())
     return tuple(weights), tuple(accumulate(w / total for w in weights.values()))
 
@@ -189,7 +199,11 @@ class _Funnel:
         self.rows: list[tuple] = []
         self.decisions: list[tuple] = []
         self._components: dict[tuple[str, str, str], tuple[str, str, str]] = {}
-        self._background = {a.id: _background_stages(world.spec, a) for a in world.spec.actions}
+        self._background = {
+            (a.id, channel): _background_stages(world.spec, a, channel)
+            for a in world.spec.actions
+            for channel in dict.fromkeys(m.channel for m in a.channels)
+        }
         self._storied = {s.action_id for s in world.spec.stories if s.action_id is not None}
 
     def _add(
@@ -259,7 +273,7 @@ class _Funnel:
                 return _SUPPRESSION
             # The draw is uniform on what is left, so the other reasons keep their shares.
             draw = (draw - max(held_back, 0.0)) / (1.0 - max(held_back, 0.0))
-        stages, cumulative = self._background[action_id]
+        stages, cumulative = self._background[action_id, key[0]]
         return stages[min(bisect(cumulative, draw), len(stages) - 1)]
 
     def frame(self) -> pl.LazyFrame:

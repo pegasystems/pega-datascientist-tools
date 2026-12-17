@@ -8,12 +8,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ._ih import stable_bucket
-from ._spec import DEFAULT_SPEC, SampleSpec
+from ._spec import DEFAULT_SPEC, SampleSpec, covered
 from .schema import (
     Action,
     ActionChannel,
     Channel,
     Configuration,
+    ContactPolicy,
     Distribution,
     EngagementPolicy,
     Predictor,
@@ -133,8 +134,14 @@ def _configuration_name(channel: str, direction: str, both: bool) -> str:
     return f"{channel}_{direction}_Click_Through_Rate_GB" if both else f"{channel}_Click_Through_Rate_GB"
 
 
-def _stories(channels: tuple[Channel, ...], actions: list[Action]) -> tuple[Story, ...]:
-    """A channel outage and an action that is shown less, on the largest outbound and inbound channel."""
+def _stories(
+    channels: tuple[Channel, ...], actions: list[Action], contact_policies: tuple[ContactPolicy, ...] | None
+) -> tuple[Story, ...]:
+    """A channel outage and an action that is shown less, on the largest outbound and inbound channel.
+
+    The contact policies hold the action back, so with named contact
+    policies it is an action that one of them covers, or no action.
+    """
     stories = []
     outbound = [c for c in channels if c.direction == "Outbound"]
     if outbound:
@@ -159,8 +166,14 @@ def _stories(channels: tuple[Channel, ...], actions: list[Action]) -> tuple[Stor
     if inbound:
         channel = max(inbound, key=lambda c: c.daily_responses or 0)
         served = [
-            a for a in actions if any((m.channel, m.direction) == (channel.name, channel.direction) for m in a.channels)
+            a
+            for a in actions
+            if any((m.channel, m.direction) == (channel.name, channel.direction) for m in a.channels)
+            and (contact_policies is None or covered(contact_policies, a, channel.name))
         ]
+    else:
+        served = []
+    if served:
         action = max(served, key=lambda a: next(m.volume_weight for m in a.channels if m.channel == channel.name))
         stories.append(
             Story(
@@ -217,7 +230,10 @@ def uplus_bank_spec(catalog: str | os.PathLike | None = None) -> SampleSpec:
         ``Suitability``) of the policy of an ``issue`` and ``group``, of one
         ``action`` of that group, or of all groups when it names none of
         these; an offer then drops on a criterion only where a policy has
-        it.
+        it. An optional ``contact_policies`` list holds what the contact
+        policies cover: each entry a ``channel``, an ``issue`` and
+        ``group``, an ``action`` of that group, or none of these for all;
+        only a covered action is then held back by them.
 
     Returns
     -------
@@ -327,6 +343,14 @@ def _build(source: str | None) -> SampleSpec:
                 )
             )
 
+    contact_policies = (
+        None
+        if "contact_policies" not in data
+        else tuple(
+            ContactPolicy(entry.get("channel"), entry.get("issue"), entry.get("group"), entry.get("action"))
+            for entry in data["contact_policies"]
+        )
+    )
     return SampleSpec(
         channels=channels,
         configurations=configurations,
@@ -336,13 +360,14 @@ def _build(source: str | None) -> SampleSpec:
         predictor_groups=tuple(
             PredictorGroup(g.name, g.rationale, _SERVES) for g in DEFAULT_SPEC.predictor_groups if g.name in families
         ),
-        stories=_stories(channels, actions),
+        stories=_stories(channels, actions, contact_policies),
         cases=(),
         application=data["application"],
         application_version=data["application_version"],
         subject_type=data["subject_type"],
         subject_ids=tuple(data.get("subjects", ())),
         action_context=data.get("action_context", "Customer"),
+        contact_policies=contact_policies,
         engagement_policies=None
         if "engagement_policies" not in data
         else tuple(
