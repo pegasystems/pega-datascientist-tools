@@ -517,14 +517,13 @@ def _respond(
     if channel.open_event:
         if positive is None:
             is_opened = rng.random() < open_probability
-            is_positive = is_opened and rng.random() < accept / open_probability
         else:
-            is_positive = positive
             is_opened = positive or rng.random() < (open_probability - accept) / (1 - accept)
         if is_opened:
             opened = shown + timedelta(minutes=rng.expovariate(1 / 360))
             events.append((opened, "Opened", None))
-            if is_positive:
+            # Drawn after the opening time, so a world without a planted lift keeps its stream.
+            if rng.random() < accept / open_probability if positive is None else positive:
                 positive_time = opened + timedelta(minutes=rng.expovariate(1 / 20))
     elif rng.random() < accept if positive is None else positive:
         delay = rng.expovariate(1 / channel.response_delay_minutes)
