@@ -114,7 +114,9 @@ from that stage on.
 shape of the aggregated ``actuals`` table that Customer Decision Hub analytics
 read: ``demo.interaction_counts`` with one row per outcome (impressions,
 positive responses with their summed value, opens and conversions), in the
-outcome names of the Interaction History. ``demo.write_parquet`` writes it as
+outcome names of the Interaction History. Every row has the average propensity
+of the events it counts: close to the response rate for the impressions, and
+higher for the customers who responded. ``demo.write_parquet`` writes it as
 ``actuals.parquet``.
 
 ``demo.score_distribution`` has the score distributions of the predictions in
