@@ -72,6 +72,7 @@ Test paths are relative to `python/tests/`.
 | Mature Mobile NB `SavingsReview` model with about 30 active predictors, including the week-8 positive-only marker | Default `ModelReport.qmd` render and the docs Model Report example | `showcase` `ModelCase` in `_stories.CASES`, `_adm.default_report_model`, `_DEFAULT_REPORT_ACTIVE` | `test_sample_adm.py::test_default_report_model`, `test_default_model_report_uses_the_generator_default_model` |
 | Conversion-Test converts better than Conversion-Control | Conversion Reporting notebook | `_ih._CONVERSION` | `test_sample_ih.py::test_conversions_favour_test_group` |
 | Five Impact Analyzer experiments, about 1% each, sharing the NBA test arm; assigned per customer per calendar month | Impact Analyzer comparisons | `_ih.IA_GROUPS`, `IA_TARGET_FRACTION`, `_impact` | `test_sample_impact.py::test_reconciles_exactly_with_ih`, `test_sample_ih.py::test_impact_groups_are_shared_and_stable`, `test_shifted_impact_groups_follow_actual_calendar_months` |
+| Optional planted lifts per experiment (`SampleSpec.experiments`, `DEMO_EXPERIMENTS`): only the responses of the steered control arm change | Impact Analyzer demo scenarios | `_ih._steering`, `_spec.DEMO_EXPERIMENTS` | `test_sample_experiment_lifts.py` |
 
 ## Story kinds for other catalogs
 

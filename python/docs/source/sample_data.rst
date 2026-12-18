@@ -365,6 +365,31 @@ aggregates these exposures per day, control group, channel and action, so it
 reconciles exactly with the Interaction History. Arms on small channels or
 short windows can be empty or without accepts; they are never filled in.
 
+By default the lift of each experiment comes out of the simulation. To plant a
+scenario, give the specification the lift you want to see: an
+``ExperimentLift`` names the experiment, the engagement lift and the value lift
+of the test arm over the control arm, and optionally one channel.
+``DEMO_EXPERIMENTS`` holds a ready set in which arbitration and adaptive models
+show a large gain, while propensity-only, lever and engagement-policy
+comparisons show small ones in different directions:
+
+.. code-block:: python
+
+   from dataclasses import replace
+   from pdstools import demo_data
+   from pdstools.sample_data import DEFAULT_SPEC, DEMO_EXPERIMENTS, ExperimentLift
+
+   demo = demo_data(spec=replace(DEFAULT_SPEC, experiments=DEMO_EXPERIMENTS))
+   hurtful_levers = ExperimentLift("LeverPriority", -0.3, -0.4, channel="Web", direction="Inbound")
+
+Only the responses of the steered control arms change: the decisions, the shown
+offers and every other customer's responses are those of the same world without
+planted lifts. The planted lift is the expected one per channel. A control arm
+holds about 1 percent of the customers, so the lift you measure in a small
+sample scatters around it; use more interactions for a steadier figure. A
+planted world takes about twice as long to generate, because the simulation
+runs once to measure and once to steer.
+
 Aggregate interaction counts
 ----------------------------
 
