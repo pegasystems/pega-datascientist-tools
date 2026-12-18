@@ -22,6 +22,7 @@ from .schema import (
     ModelContext,
     Predictor,
     PredictorGroup,
+    Preference,
     SeededCases,
     Story,
     Treatment,
@@ -185,6 +186,8 @@ class SampleSpec:
     """Class of the subject a decision is made for (``pySubjectType``)."""
     experiments: tuple[ExperimentLift, ...] = ()
     """Planted outcomes of Impact Analyzer experiments; empty leaves every lift to the simulation."""
+    preferences: tuple[Preference, ...] = ()
+    """Planted preferences of subjects for offers; empty makes every subject respond alike."""
 
     def __post_init__(self) -> None:
         for label, value in (
@@ -224,6 +227,7 @@ class SampleSpec:
         self._validate_predictors()
         self._validate_actions()
         self._validate_experiments()
+        self._validate_preferences()
         for story in self.stories:
             if not any(c.name == story.channel and story.direction in (None, c.direction) for c in self.channels):
                 raise ValueError(f"{story.name} references an unknown channel.")
@@ -268,6 +272,22 @@ class SampleSpec:
         }
         name = next(iter(names - {None}), None)
         return next((c for c in self.configurations if c.name == name), None)
+
+    def _validate_preferences(self) -> None:
+        predictors = {p.id: p for p in self.predictors}
+        for rule in self.preferences:
+            predictor = predictors.get(rule.predictor)
+            if predictor is None or predictor.family not in ("customer", "account", "external_model"):
+                raise ValueError(f"The preference on {rule.predictor} needs a subject predictor of the specification.")
+            if predictor.distribution is None:
+                raise ValueError(f"The preference on {rule.predictor} needs a predictor with values.")
+            numeric = rule.below is not None or rule.above is not None
+            if numeric == (rule.equals is not None):
+                raise ValueError(f"The preference on {rule.predictor} needs below or above, or equals, not both.")
+            if numeric != (predictor.data_type == "numeric"):
+                raise ValueError(f"The condition of the preference on {rule.predictor} does not fit its data type.")
+            if isinstance(rule.effect, bool) or not isinstance(rule.effect, (int, float)) or not isfinite(rule.effect):
+                raise ValueError(f"The preference on {rule.predictor} needs a finite effect.")
 
     def _validate_experiments(self) -> None:
         seen = set()

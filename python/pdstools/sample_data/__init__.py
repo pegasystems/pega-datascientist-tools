@@ -19,7 +19,7 @@ such a specification on the catalog of the U+ Bank sample application.
 from ._demo import DemoData, demo_data
 from ._plan import SamplePlan
 from ._spec import DEFAULT_SPEC, DEMO_EXPERIMENTS, SampleSpec
-from ._uplus_bank import uplus_bank_spec
+from ._uplus_bank import UPLUS_BANK_PREFERENCES, uplus_bank_spec
 from .schema import (
     Action,
     ActionChannel,
@@ -30,6 +30,7 @@ from .schema import (
     ModelCase,
     Predictor,
     PredictorGroup,
+    Preference,
     SeededCases,
     Story,
     Treatment,
@@ -38,6 +39,7 @@ from .schema import (
 __all__ = [
     "DEFAULT_SPEC",
     "DEMO_EXPERIMENTS",
+    "UPLUS_BANK_PREFERENCES",
     "Action",
     "ActionChannel",
     "Channel",
@@ -48,6 +50,7 @@ __all__ = [
     "ModelCase",
     "Predictor",
     "PredictorGroup",
+    "Preference",
     "SamplePlan",
     "SampleSpec",
     "SeededCases",

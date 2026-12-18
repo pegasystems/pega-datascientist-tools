@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ._ih import stable_bucket
 from ._spec import DEFAULT_SPEC, SampleSpec
-from .schema import Action, ActionChannel, Channel, Configuration, PredictorGroup, Story, Treatment
+from .schema import Action, ActionChannel, Channel, Configuration, PredictorGroup, Preference, Story, Treatment
 
 if TYPE_CHECKING:
     import os
@@ -132,7 +133,54 @@ def _stories(channels: tuple[Channel, ...], actions: list[Action]) -> tuple[Stor
     return tuple(stories)
 
 
-def uplus_bank_spec(catalog: str | os.PathLike | None = None) -> SampleSpec:
+UPLUS_BANK_PREFERENCES = (
+    Preference("Customer.IsStudent", 1.2, equals=True, action_contains="Student", phrase="for students"),
+    Preference("Customer.IsStudent", 0.4, equals=True, group="CreditCard"),
+    Preference("Customer.IsStudent", -0.7, equals=True, group="HomeLoan"),
+    Preference(
+        "Customer.AnnualIncome",
+        0.9,
+        above=100_000,
+        action_contains="Premium",
+        phrase="for customers with a higher income",
+    ),
+    Preference("Customer.NetWealth", 0.7, above=250_000, action_contains="ISA", phrase="for customers who invest"),
+    Preference("Customer.NetWealth", 0.4, above=250_000, group="SavingsAccount"),
+    Preference("Customer.NoOfDependents", 1.0, above=1, action_contains="Junior", phrase="for parents"),
+    Preference("Customer.OwnershipStatus", 0.6, equals="Owner", group="HomeLoan", phrase="for home owners"),
+    Preference("Customer.NumLoanAccount", -0.7, above=3, group="PersonalLoan"),
+    Preference(
+        "Customer.DebtToIncomeRatio",
+        0.9,
+        above=0.5,
+        action_contains="Debt",
+        phrase="for customers who want lower repayments",
+    ),
+    Preference("Customer.DebtToIncomeRatio", -0.3, above=0.5, issue="Acquire"),
+    Preference(
+        "Customer.IsInArrears", 0.6, equals=True, group="Collections", phrase="for customers behind on payments"
+    ),
+    Preference("Customer.IsInArrears", -0.6, equals=True, issue="Grow"),
+    Preference(
+        "Customer.CreditScore", 0.5, above=740, group="CreditCard", phrase="for customers with a good credit score"
+    ),
+    Preference("Customer.CreditScore", -0.6, below=580, group="CreditCard"),
+    Preference("Customer.RelationshipLengthDays", 0.8, below=90, issue="Onboard", phrase="for new customers"),
+    Preference(
+        "Customer.RelationshipLengthDays", 0.5, above=1825, issue="Retain", phrase="for long-standing customers"
+    ),
+    Preference("Customer.CLV", 0.5, equals="High", action_contains="Cashback", phrase="for frequent spenders"),
+    Preference("Customer.NumCreditCardAccount", 0.5, below=1, issue="Acquire", action_contains="Card"),
+)
+"""Plausible preferences of U+ Bank customers, for ``uplus_bank_spec(preferences=True)``.
+
+Every number is made up. They give the adaptive models, and anyone who
+tests a model on the sample data, a pattern between customers and offers
+that is known beforehand.
+"""
+
+
+def uplus_bank_spec(catalog: str | os.PathLike | None = None, *, preferences: bool = False) -> SampleSpec:
     """Sample specification on the catalog of the U+ Bank sample application.
 
     The channels, issues, groups, actions and treatments are those of
@@ -156,6 +204,10 @@ def uplus_bank_spec(catalog: str | os.PathLike | None = None) -> SampleSpec:
         direction) and ``actions`` (issue, group, name and the treatment
         names per ``"<channel>/<direction>"``).
 
+    preferences : bool, default False
+        Plant :data:`UPLUS_BANK_PREFERENCES`: which customers accept which
+        offers more often. Without it every customer responds alike.
+
     Returns
     -------
     SampleSpec
@@ -168,7 +220,8 @@ def uplus_bank_spec(catalog: str | os.PathLike | None = None) -> SampleSpec:
     >>> demo = demo_data(spec=uplus_bank_spec())  # doctest: +SKIP
     >>> demo.decision_analyzer  # doctest: +SKIP
     """
-    return _build(None if catalog is None else str(Path(catalog).resolve()))
+    spec = _build(None if catalog is None else str(Path(catalog).resolve()))
+    return replace(spec, preferences=UPLUS_BANK_PREFERENCES) if preferences else spec
 
 
 @cache

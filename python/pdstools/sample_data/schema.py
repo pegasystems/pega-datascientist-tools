@@ -361,3 +361,44 @@ class ExperimentLift:
     """Channel the lifts hold for; ``None`` is every channel without its own entry."""
     direction: Direction | None = None
     """Direction of that channel; ``None`` is every direction of the channel."""
+
+
+@dataclass(frozen=True)
+class Preference:
+    """Plant a preference of some subjects for some offers.
+
+    Without preferences the chance that an offer is accepted does not depend
+    on who the subject is. A preference says: subjects with this attribute
+    accept offers of this part of the taxonomy more (or less) often. All
+    preferences that match one subject and one offer add up. The average
+    accept rate of an action stays about where it is, so a model, not a
+    report on totals, is what finds the pattern.
+    """
+
+    predictor: str
+    """Subject attribute the preference reads: the identifier of a customer,
+    account or external-model predictor of the specification."""
+    effect: float
+    """Natural logarithm of the factor on the accept rate for matching subjects
+    and offers (``0.7`` about doubles it, ``-0.7`` about halves it)."""
+    below: float | None = None
+    """Matches subjects whose numeric value is below this."""
+    above: float | None = None
+    """Matches subjects whose numeric value is at least this."""
+    equals: str | bool | None = None
+    """Matches subjects whose symbolic value equals this."""
+    issue: str | None = None
+    """Issue of the offers the preference holds for; ``None`` is every issue."""
+    group: str | None = None
+    """Group of those offers; ``None`` is every group."""
+    action: str | None = None
+    """Name of the action; ``None`` is every action."""
+    action_contains: str | None = None
+    """Text the action name contains, case ignored; ``None`` is every action."""
+    channel: str | None = None
+    """Channel of those offers; ``None`` is every channel."""
+    treatment_contains: str | None = None
+    """Text the treatment name contains, case ignored; ``None`` is every treatment."""
+    phrase: str | None = None
+    """Words that the generated descriptions of matching offers carry, such as
+    ``"for students"``; ``None`` adds nothing."""
