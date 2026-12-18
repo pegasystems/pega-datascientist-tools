@@ -116,6 +116,12 @@ world of the same seed.
 - The outcome counts (`_actuals`) are `_counts.interaction_counts` per outcome:
   the impression and positive rows carry exactly its counts
   (`test_sample_actuals.py`).
+  Each row also has the average propensity of its events, from the response
+  probability of the treatment that day (`_counts.counts_with_rate`) on a
+  random stream of its own, so it does not move the counts.
+- An interaction, a customer and an action can be followed across the views:
+  the decision funnel and the explanations are parts of the Interaction
+  History, with the same identifiers (`test_sample_alignment.py`).
 - The Value Finder view (`_valuefinder`) has one row per customer of the
   Interaction History and stage reached; its `Arbitration` row is the first
   offer of the customer's last interaction (`test_sample_valuefinder.py`).
