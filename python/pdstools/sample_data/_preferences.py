@@ -13,7 +13,7 @@ from ._subjects import SUBJECT_FAMILIES, subject_attributes, subject_drawer, sub
 
 if TYPE_CHECKING:
     from ._world import SampleWorld
-    from .schema import Action, Preference, Treatment
+    from .schema import Action, PolicyRule, Preference, Treatment
 
 MINIMUM_REST = 0.25
 """Share of a channel's random offer-to-offer variance that always stays when preferences are planted."""
@@ -30,7 +30,7 @@ def _symbol(value: str | bool) -> str:
     return str(value).lower() if isinstance(value, bool) else str(value)
 
 
-def _subject_matches(rule: Preference, value: str | float | None) -> bool:
+def subject_matches(rule: Preference | PolicyRule, value: str | float | None) -> bool:
     if value is None:
         return False
     if rule.equals is not None:
@@ -74,7 +74,7 @@ class Preferences:
         if mask is None:
             rng = entity_rng(self._seed, "explanations", "subject", subject_label(subject))
             values = self._draw(rng)
-            mask = sum(1 << i for i, rule in enumerate(self._rules) if _subject_matches(rule, values[self._read[i]]))
+            mask = sum(1 << i for i, rule in enumerate(self._rules) if subject_matches(rule, values[self._read[i]]))
             self._subjects[subject] = mask
         return mask
 

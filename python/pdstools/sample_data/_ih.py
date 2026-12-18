@@ -21,6 +21,7 @@ import polars as pl
 
 from ._adm import _runs_to_end
 from ._plan import resolved_plan
+from ._policies import Policies
 from ._preferences import MINIMUM_REST, Preferences
 from ._random import entity_rng, entity_seed
 
@@ -554,6 +555,7 @@ def _simulate(
     subjects = max(1, round(n * _SUBJECTS_PER_INTERACTION))
     start = datetime.combine(world.dates[0], time())
     preferences = Preferences(world, subjects) if world.spec.preferences else None
+    planted = Policies(world) if world.spec.policies else None
 
     plan = []
     for _ in range(n):
@@ -602,6 +604,12 @@ def _simulate(
                 eligible = policy_rng.random() < POLICY_PASS["eligibility"]
                 applicable = policy_rng.random() < POLICY_PASS["applicability"]
                 suitable = policy_rng.random() < POLICY_PASS["suitability"]
+                if planted is not None:
+                    # A planted rule decides its policy; the draws above keep the random stream.
+                    ruled = planted.passes(subject, candidate.action)
+                    eligible = eligible if ruled[0] is None else ruled[0]
+                    applicable = applicable if ruled[1] is None else ruled[1]
+                    suitable = suitable if ruled[2] is None else ruled[2]
                 passed[action_id] = (eligible, applicable, suitable)
             eligible, applicable, suitable = passed[action_id]
             treatment = rng.choices(candidate.treatments, _treatment_shares(world, channel, day, candidate))[0]

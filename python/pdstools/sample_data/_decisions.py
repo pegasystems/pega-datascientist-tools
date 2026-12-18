@@ -18,6 +18,7 @@ import polars as pl
 
 from ._adm import APPLIES_TO_CLASS
 from ._ih import arbitration_pool, channel_catalog, priority, simulate_decisions, stable_bucket
+from ._policies import POLICY_KINDS, Policies
 from ._random import entity_rng
 
 if TYPE_CHECKING:
@@ -173,6 +174,7 @@ class _Funnel:
         self._components: dict[tuple[str, str, str], tuple[str, str, str]] = {}
         self._background = {a.id: _background_stages(a.id) for a in world.spec.actions}
         self._storied = {s.action_id for s in world.spec.stories if s.action_id is not None}
+        self._planted = Policies(world) if world.spec.policies else None
 
     def _add(
         self,
@@ -220,7 +222,13 @@ class _Funnel:
             if not start <= decision.day < stop:
                 self._add(decision, candidate, _AVAILABILITY)
             elif offer is None:
-                self._add(decision, candidate, self._background_stage(action_id, key, decision.day, rng.random()))
+                stage = self._background_stage(action_id, key, decision.day, rng.random())
+                if stage == _SUPPRESSION and self._planted is not None:
+                    # A planted rule that blocks the subject stops the action before suppression.
+                    ruled = self._planted.passes(int(decision.subject_id[5:]), candidate.action)
+                    failed = [kind for kind, ok in zip(POLICY_KINDS, ruled, strict=True) if ok is False]
+                    stage = f"IssueGroup{failed[0].capitalize()}" if failed else stage
+                self._add(decision, candidate, stage)
             elif id(offer) in shown:
                 self._add(decision, candidate, _OUTPUT, offer.treatment.name, self._scores(decision, offer))
                 for treatment in candidate.treatments:

@@ -402,3 +402,33 @@ class Preference:
     phrase: str | None = None
     """Words that the generated descriptions of matching offers carry, such as
     ``"for students"``; ``None`` adds nothing."""
+
+
+@dataclass(frozen=True)
+class PolicyRule:
+    """Plant an engagement policy that reads a subject attribute.
+
+    Without policy rules every engagement policy passes or blocks an action
+    for a subject by chance. A policy rule says: subjects with this attribute
+    do not get the actions of this part of the taxonomy. For those actions
+    the rule decides the policy; chance no longer does. Rules on the same
+    policy add up: one that matches is enough to block.
+    """
+
+    predictor: str
+    """Subject attribute the rule reads: the identifier of a customer, account
+    or external-model predictor of the specification."""
+    policy: Literal["eligibility", "applicability", "suitability"] = "eligibility"
+    """Engagement policy that blocks the action."""
+    below: float | None = None
+    """Blocks subjects whose numeric value is below this."""
+    above: float | None = None
+    """Blocks subjects whose numeric value is at least this."""
+    equals: str | bool | None = None
+    """Blocks subjects whose symbolic value equals this."""
+    issue: str | None = None
+    """Issue of the actions the rule holds for; ``None`` is every issue."""
+    group: str | None = None
+    """Group of those actions; ``None`` is every group."""
+    action: str | None = None
+    """Name of the action; ``None`` is every action."""
