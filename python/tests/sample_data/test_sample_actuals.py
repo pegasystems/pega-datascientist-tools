@@ -159,19 +159,21 @@ def test_demo_bundle_has_the_view():
         _ = demo_data(source="snapshot").outcome_counts
 
 
-def test_every_row_has_an_average_propensity_between_zero_and_one(counts):
+def test_every_row_has_a_summed_propensity_with_an_average_between_zero_and_one(counts):
     assert counts["pyPropensity"].null_count() == 0
-    assert counts["pyPropensity"].is_between(0, 1, closed="none").all()
+    assert (counts["pyPropensity"] / counts["record_count"]).is_between(0, 1, closed="none").all()
+    # A sum over the events of the row: above one where a row counts many events.
+    assert counts["pyPropensity"].max() > 1
     assert_frame_equal(counts.select(p="pyPropensity"), counts.select(p="FinalPropensity"))
 
 
 def test_the_average_propensity_of_the_impressions_is_close_to_the_success_rate(counts):
-    # The KPI of the table: the sum of propensity times record_count over the sum of record_count.
+    # The KPI of the table: the sum of the propensity column over the sum of record_count.
     def total(outcomes, column):
         rows = counts.filter(pl.col("pyOutcome").is_in(outcomes))
         return rows.group_by("pyChannel", "pyDirection").agg(pl.col(column).sum()).sort("pyChannel", "pyDirection")
 
-    weighted = counts.with_columns(weighted=pl.col("pyPropensity") * pl.col("record_count"))
+    weighted = counts.with_columns(weighted=pl.col("pyPropensity"))
     shown = total(["Impression", "Pending"], "record_count")
     positive = total(["Clicked", "Accepted"], "record_count")
     expected = weighted.filter(pl.col("pyOutcome").is_in(["Impression", "Pending"]))
@@ -188,14 +190,17 @@ def test_the_average_propensity_of_the_impressions_is_close_to_the_success_rate(
 
 def test_responders_had_a_higher_propensity_than_the_average_customer(counts):
     keys = ["truncated_timestamp", "pyChannel", "pyDirection", "pyIssue", "pyGroup", "pyName", "pyTreatment"]
-    shown = counts.filter(pl.col("pyOutcome").is_in(["Impression", "Pending"])).select(*keys, shown="pyPropensity")
+    average = pl.col("pyPropensity") / pl.col("record_count")
+    shown = counts.filter(pl.col("pyOutcome").is_in(["Impression", "Pending"])).select(*keys, shown=average)
     for outcomes in (["Clicked", "Accepted"], ["Conversion"], ["Opened"]):
         rows = counts.filter(pl.col("pyOutcome").is_in(outcomes)).join(shown, on=keys, how="left")
+        rows = rows.with_columns(pyPropensity=average)
         assert rows.height > 0
         assert rows["shown"].null_count() == 0
         # An offer can be opened on a day without a response: those openers are average customers.
-        assert (rows["pyPropensity"] >= rows["shown"]).all()
-        assert (rows["pyPropensity"] > rows["shown"]).any()
+        # The averages come from sums, so equal ones can differ in the last digits.
+        assert (rows["pyPropensity"] >= rows["shown"] * (1 - 1e-9)).all()
+        assert (rows["pyPropensity"] > rows["shown"] * 1.01).any()
 
 
 def test_the_propensities_do_not_move_the_counts(counts):

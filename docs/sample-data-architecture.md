@@ -117,7 +117,7 @@ world of the same seed.
 - The outcome counts (`_actuals`) are `_counts.interaction_counts` per outcome:
   the impression and positive rows carry exactly its counts
   (`test_sample_actuals.py`).
-  Each row also has the average propensity of its events, from the response
+  Each row also has the summed propensity of its events, from the response
   probability of the treatment that day (`_counts.counts_with_rate`) on a
   random stream of its own, so it does not move the counts.
 - An interaction, a customer and an action can be followed across the views:

@@ -69,9 +69,9 @@ def outcome_counts(world: SampleWorld) -> pl.LazyFrame:
       accepted, which includes every positive response;
     - ``Conversion``, a part of the positive responses.
 
-    ``pyPropensity`` and ``FinalPropensity`` are the average propensity of
-    the events that a row counts, as in the table: the average over a set
-    of rows is the sum of propensity times ``record_count`` over the sum of
+    ``pyPropensity`` and ``FinalPropensity`` are the propensity summed over
+    the events that a row counts, as ``Value`` is and as in the table: the
+    average over a set of rows is the sum of the column over the sum of
     ``record_count``. The models of the sample world are calibrated, so the
     average over the impressions of a treatment is close to its response
     probability of the day. The customers who responded had a higher
@@ -163,8 +163,8 @@ def outcome_counts(world: SampleWorld) -> pl.LazyFrame:
                 None,
                 None,
                 value,
-                propensity,
-                propensity,
+                propensity * count,
+                propensity * count,
             )
             for outcome, count, value, propensity in outcomes
             if count > 0
