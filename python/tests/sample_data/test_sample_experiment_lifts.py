@@ -6,7 +6,7 @@ from datetime import date
 import polars as pl
 import pytest
 from pdstools.sample_data import DEFAULT_SPEC, DEMO_EXPERIMENTS, ExperimentLift, SampleSpec
-from pdstools.sample_data._ih import interaction_history, simulate_decisions
+from pdstools.sample_data._ih import POSITIVE_OUTCOME, interaction_history, simulate_decisions
 from pdstools.sample_data._world import sample_world
 
 INTERACTIONS = 30_000
@@ -97,3 +97,29 @@ def test_two_lifts_for_the_same_experiment_and_channel_are_refused():
     lift = ExperimentLift("LeverPriority", 0.1, 0.1)
     with pytest.raises(ValueError, match="two lifts"):
         SampleSpec(experiments=(lift, lift))
+
+
+def test_a_planted_arm_gets_its_expected_number_of_positive_outcomes():
+    """The small arms of a planted experiment are evened out, so the lift shows in a small sample."""
+    positives = set(POSITIVE_OUTCOME.values())
+    expected: dict[tuple[str, str], float] = {}
+    realised: dict[tuple[str, str], int] = {}
+    for decision in simulate_decisions(_world(DEMO_EXPERIMENTS), INTERACTIONS):
+        key = (decision.group, decision.channel.name)
+        for exposure in decision.exposures:
+            expected[key] = expected.get(key, 0.0) + exposure.accept
+            realised[key] = realised.get(key, 0) + any(event[1] in positives for event in exposure.events)
+    small_arms = [key for key in expected if key[0] != "NBA"]
+    assert {group for group, _ in small_arms} == {
+        "NBAPrioritization",
+        "PropensityPriority",
+        "LeverPriority",
+        "EngagementPolicy",
+        "ModelControl_1",
+        "ModelControl_2",
+    }
+    for key in small_arms:
+        assert realised[key] == pytest.approx(expected[key], abs=2.0), key
+    # The large test arm stays a plain draw.
+    nba = [key for key in expected if key[0] == "NBA"]
+    assert max(abs(realised[key] - expected[key]) for key in nba) > 2.0

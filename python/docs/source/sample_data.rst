@@ -385,8 +385,12 @@ comparisons show small ones in different directions:
 Only the responses of the steered control arms change: the decisions, the shown
 offers and every other customer's responses are those of the same world without
 planted lifts. The planted lift is the expected one per channel. A control arm
-holds about 1 percent of the customers, so the lift you measure in a small
-sample scatters around it; use more interactions for a steadier figure. A
+holds about 1 percent of the customers, so its positive outcomes are not drawn
+at random: each arm of a planted experiment gets its expected number per
+channel, spread so that the value follows too. The engagement lift you measure
+is then the planted one as closely as whole outcomes allow; the value lift
+needs more interactions to settle, because one accept of a valuable action
+weighs heavily in a small arm. A
 planted world takes about twice as long to generate, because the simulation
 runs once to measure and once to steer.
 

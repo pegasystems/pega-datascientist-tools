@@ -382,6 +382,7 @@ def simulate_decisions(world: SampleWorld, n: int) -> Iterator[Decision]:
 
 
 _TEST_GROUP = {"ModelControl_1": "ModelControl_2"}
+_CONTROL_OF = {test: control for control, test in _TEST_GROUP.items()}
 """Test group an experiment's control group is compared with; the NBA group when not listed."""
 
 
@@ -463,6 +464,34 @@ def _steering(world: SampleWorld, n: int) -> dict[tuple[str, ChannelKey], tuple[
     return steering
 
 
+_EVEN_OUT_PATIENCE = 200
+
+
+def _even_out(state: list[float], accept: float, value: float) -> bool:
+    """Whether this exposure gets a positive outcome, so that an arm gets its expected totals.
+
+    ``state`` holds, for one arm in one channel: the expected positive outcomes not yet handed
+    out (a fraction, then whole ones) and the expected value not yet realised, plus how long a
+    whole one has waited. A positive outcome is due each time the expected number passes a
+    whole one; it goes to the first exposure whose value brings the realised value closer
+    to the expected value, so both the accept rate and the value per impression follow their expectation.
+    """
+    state[0] += accept
+    if state[0] >= 1.0:
+        state[0] -= 1.0
+        state[1] += 1.0
+    state[2] += accept * value
+    if state[1] < 1.0:
+        return False
+    if value > 2 * state[2] and state[3] < _EVEN_OUT_PATIENCE:
+        state[3] += 1.0
+        return False
+    state[1] -= 1.0
+    state[2] -= value
+    state[3] = 0.0
+    return True
+
+
 def _respond(
     rng: random.Random,
     offer: _Offer,
@@ -472,8 +501,12 @@ def _respond(
     auc: float,
     experiment: str,
     end: datetime,
+    positive: bool | None = None,
 ) -> tuple[float | None, list[tuple[datetime, str, float | None]]]:
-    """Draw the outcomes that follow one shown offer, given its probability of the positive outcome."""
+    """Draw the outcomes that follow one shown offer, given its probability of the positive outcome.
+
+    With ``positive`` given, the positive outcome is that and is not drawn.
+    """
     candidate = offer.candidate
     open_probability = min(1.0, max(accept, 0.08 + 4 * accept))
     open_score = None
@@ -482,12 +515,18 @@ def _respond(
     events: list[tuple[datetime, str, float | None]] = [(shown, IMPRESSION_OUTCOME[channel.direction], None)]
     positive_time = None
     if channel.open_event:
-        if rng.random() < open_probability:
+        if positive is None:
+            is_opened = rng.random() < open_probability
+            is_positive = is_opened and rng.random() < accept / open_probability
+        else:
+            is_positive = positive
+            is_opened = positive or rng.random() < (open_probability - accept) / (1 - accept)
+        if is_opened:
             opened = shown + timedelta(minutes=rng.expovariate(1 / 360))
             events.append((opened, "Opened", None))
-            if rng.random() < accept / open_probability:
+            if is_positive:
                 positive_time = opened + timedelta(minutes=rng.expovariate(1 / 20))
-    elif rng.random() < accept:
+    elif rng.random() < accept if positive is None else positive:
         delay = rng.expovariate(1 / channel.response_delay_minutes)
         positive_time = shown + timedelta(minutes=delay)
     if positive_time is not None:
@@ -510,6 +549,7 @@ def _simulate(
     storied = {s.action_id for s in world.spec.stories if s.action_id is not None}
     shares = _channel_shares(world)
     names, weights = list(shares), list(shares.values())
+    levels: dict[tuple[str, ChannelKey], list[float]] = {}
     day_volumes = {key: _day_volumes(world, key) for key in channels}
     subjects = max(1, round(n * _SUBJECTS_PER_INTERACTION))
     start = datetime.combine(world.dates[0], time())
@@ -592,16 +632,27 @@ def _simulate(
         experiment = "Conversion-Control" if rng.random() < _CONVERSION_CONTROL_SHARE else "Conversion-Test"
 
         steer = steering.get((group, channel))
+        # Arms of a planted experiment that hold about 1 percent of the customers get their
+        # expected number of positive outcomes, not a drawn one, so the lift shows in a small sample.
+        level_key = (group, channel)
+        evened = steer is not None or (_CONTROL_OF.get(group), channel) in steering
         exposures = []
         for rank, offer in enumerate(chosen):
             shown = when + timedelta(seconds=rank)
             accept = offer.probability
             open_score, events = _respond(rng, offer, accept, shown, spec_channel, state.auc, experiment, end)
-            if steer is not None:
+            if evened:
                 # The draws above keep the stream of every other decision as it is without a planted lift.
-                accept = min(0.95, accept * steer[0] * offer.candidate.value ** steer[1])
-                steered = entity_rng(world.seed, "ih", "lift", str(n), str(index), str(rank))
-                open_score, events = _respond(steered, offer, accept, shown, spec_channel, state.auc, experiment, end)
+                if steer is not None:
+                    accept = min(0.95, accept * steer[0] * offer.candidate.value ** steer[1])
+                if level_key not in levels:
+                    offset = entity_rng(world.seed, "ih", "lift", str(n), group, *channel).random()
+                    levels[level_key] = [offset, 0.0, 0.0, 0.0]
+                positive = _even_out(levels[level_key], accept, offer.candidate.value)
+                side = entity_rng(world.seed, "ih", "lift", str(n), str(index), str(rank))
+                open_score, events = _respond(
+                    side, offer, accept, shown, spec_channel, state.auc, experiment, end, positive
+                )
             exposures.append(_Exposure(offer, accept, open_score, events))
         yield Decision(
             index, f"{10**17 + index}", subject_id, when, day, spec_channel, group, experiment, offers, exposures
