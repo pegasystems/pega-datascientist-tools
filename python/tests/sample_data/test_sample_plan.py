@@ -174,6 +174,35 @@ def test_positives_and_performance_are_optional_and_performance_is_taken(counts,
     ]
 
 
+def test_a_propensity_of_the_plan_is_carried_by_the_outcome_counts(counts, planned):
+    given = counts.with_columns(Propensity=pl.lit(0.25)).filter(pl.col("Impressions") > 0)
+    world = sample_world(seed=99, days=56, end=END, plan=SamplePlan.from_frame(given))
+    shown = outcome_counts(world).collect().filter(pl.col("pyOutcome").is_in(["Impression", "Pending"]))
+    average = shown["pyPropensity"].sum() / shown["record_count"].sum()
+    assert average == pytest.approx(0.25)
+    assert (shown["pyPropensity"] / shown["record_count"]).is_between(0.2499, 0.2501).all()
+    # The counts stay those of the plan, and a plan without the column gives other propensities.
+    assert_frame_equal(interaction_counts(world).collect().sort(KEY), interaction_counts(planned).collect().sort(KEY))
+    free = outcome_counts(planned).collect().filter(pl.col("pyOutcome").is_in(["Impression", "Pending"]))
+    assert free["pyPropensity"].sum() / free["record_count"].sum() < 0.2
+
+
+def test_rows_that_add_up_average_their_propensity_by_impressions(counts):
+    first = counts.filter(pl.col("Impressions") > 0).head(1)
+    low = first.with_columns(Impressions=pl.lit(300), Positives=pl.lit(3), Propensity=pl.lit(0.1))
+    high = low.with_columns(Treatment=pl.lit(None, pl.Utf8), Impressions=pl.lit(100), Propensity=pl.lit(0.5))
+    rest = counts.join(first, on=KEY, how="anti").with_columns(Propensity=pl.lit(None, pl.Float64))
+    plan = SamplePlan.from_frame(pl.concat([rest, low, high], how="diagonal_relaxed"))
+    resolved = resolved_plan(sample_world(seed=99, days=56, end=END, plan=plan))
+    day = (first["Day"][0] - (END - timedelta(days=55))).days
+    treatment = first["TreatmentID"][0]
+    key = (first["Channel"][0], first["Direction"][0])
+    extra = resolved.treatments_shown(key, day)[first["ActionID"][0]][treatment] - 300
+    assert extra > 0
+    assert resolved.propensity(treatment, day) == pytest.approx((300 * 0.1 + extra * 0.5) / (300 + extra))
+    assert resolved.propensity("no such treatment", day) is None
+
+
 def test_the_window_follows_the_plan(counts):
     month = counts.filter(pl.col("Day") >= date(2026, 11, 3)).filter(pl.col("Day") <= date(2026, 11, 25))
     world = sample_world(seed=5, plan=SamplePlan.from_frame(month))
@@ -195,6 +224,7 @@ def test_the_window_follows_the_plan(counts):
         (lambda f: f.with_columns(Performance=pl.lit(101.0)), "plan row"),
         (lambda f: f.head(0), "at least one row"),
         (lambda f: f.with_columns(Impressions=pl.lit("many")), "wrong type"),
+        (lambda f: f.with_columns(Propensity=pl.lit(1.5)), "Propensity outside 0 to 1"),
     ],
 )
 def test_a_plan_that_is_wrong_in_itself_is_refused(counts, change, message):

@@ -37,6 +37,7 @@ _OPTIONAL = {
     "Configuration": pl.Utf8,
     "Positives": pl.Int64,
     "Performance": pl.Float64,
+    "Propensity": pl.Float64,
 }
 _COLUMNS = (
     "Day",
@@ -50,11 +51,12 @@ _COLUMNS = (
     "Impressions",
     "Positives",
     "Performance",
+    "Propensity",
 )
 _KEY = _COLUMNS[:8]
 _SHOWN = 5
 
-PlanRow = tuple[date, str, str, str, str, str, str | None, str | None, int, int | None, float | None]
+PlanRow = tuple[date, str, str, str, str, str, str | None, str | None, int, int | None, float | None, float | None]
 
 
 @dataclass(frozen=True)
@@ -71,7 +73,8 @@ class SamplePlan:
     rows : tuple of tuple
         One tuple per plan row in the column order ``Day``, ``Channel``,
         ``Direction``, ``Issue``, ``Group``, ``Name``, ``Treatment``,
-        ``Configuration``, ``Impressions``, ``Positives``, ``Performance``.
+        ``Configuration``, ``Impressions``, ``Positives``, ``Performance``,
+        ``Propensity``.
     """
 
     rows: tuple[PlanRow, ...]
@@ -115,7 +118,12 @@ class SamplePlan:
               treatments;
             - ``Positives``: without it, drawn at the rate of the treatment;
             - ``Performance``: AUC of the model on that day, 50 to 100;
-              without it, simulated.
+              without it, simulated;
+            - ``Propensity``: average propensity of the impressions of the
+              row, 0 to 1, for a row in the configuration of the
+              treatment; the outcome counts then carry it for the
+              impressions of that treatment and day. Without it,
+              simulated.
 
             The plan covers every channel it names from its first to its
             last day: a day without rows for that channel is a day
@@ -156,6 +164,7 @@ class SamplePlan:
             "Positives below zero or above Impressions": (pl.col("Positives") < 0)
             | (pl.col("Positives") > pl.col("Impressions")),
             "Performance outside 50 to 100": ~pl.col("Performance").is_between(50, 100),
+            "Propensity outside 0 to 1": ~pl.col("Propensity").is_between(0, 1),
             "the same day, channel, action, treatment and configuration as another row": pl.struct(
                 _KEY
             ).is_duplicated(),
@@ -206,6 +215,12 @@ class ResolvedPlan:
     shown: dict[ChannelKey, dict[int, dict[str, dict[str | None, int]]]]
     """Impressions per channel, day, action and treatment, for the treatments' own configuration."""
     """Impressions per channel and window day in the configuration of the channel's treatments."""
+    propensities: dict[tuple[str, int], float] = field(default_factory=dict)
+    """Given average propensity per treatment and window day, in the treatment's own configuration."""
+
+    def propensity(self, treatment_id: str, day: int) -> float | None:
+        """Given average propensity of a treatment's impressions on a day; ``None`` when the plan has none."""
+        return self.propensities.get((treatment_id, day))
 
     def of(self, key: ModelKey, day: int) -> tuple[int, int | None, float | None] | None:
         """Given counts of a model on a day; ``None`` when the plan does not cover that day."""
@@ -255,12 +270,14 @@ def resolved_plan(world: SampleWorld) -> ResolvedPlan | None:
     totals: dict[ChannelKey, dict[int, int]] = {}
     per_day: dict[ChannelKey, dict[int, dict[str, dict[str | None, int]]]] = {}
     unknown: dict[str, list[tuple]] = {}
+    given: dict[tuple[str, int], list[float]] = {}
 
     def refuse(reason: str, row: tuple) -> None:
         unknown.setdefault(reason, []).append(row)
 
     for row in plan.rows:
-        when, channel, direction, issue, group, name, treatment, configuration, impressions, positives, auc = row
+        when, channel, direction, issue, group, name, treatment, configuration, impressions, positives, auc = row[:11]
+        propensity = row[11]
         key = (channel, direction)
         day = day_index.get(when)
         action = actions.get((issue, group, name))
@@ -315,6 +332,11 @@ def resolved_plan(world: SampleWorld) -> ResolvedPlan | None:
             per_treatment = per_day.setdefault(key, {}).setdefault(day, {}).setdefault(action.id, {})
             for treatment_id, shown_count, _ in parts:
                 per_treatment[treatment_id] = per_treatment.get(treatment_id, 0) + shown_count
+                if propensity is not None and treatment_id is not None and shown_count:
+                    # Rows that add up for a treatment average by their impressions.
+                    weighted = given.setdefault((treatment_id, day), [0.0, 0])
+                    weighted[0] += propensity * shown_count
+                    weighted[1] += shown_count
         for treatment_id, shown_count, accepted_count in parts:
             days = counts.setdefault((configuration, action.id, channel, direction, treatment_id), {})
             earlier = days.get(day)
@@ -338,4 +360,5 @@ def resolved_plan(world: SampleWorld) -> ResolvedPlan | None:
         for day in span:
             channel_days.setdefault(day, 0)
             per_day.setdefault(channel, {}).setdefault(day, {})
-    return ResolvedPlan(counts, dict.fromkeys(covered, span), totals, per_day)
+    propensities = {key: total / shown for key, (total, shown) in given.items()}
+    return ResolvedPlan(counts, dict.fromkeys(covered, span), totals, per_day, propensities)

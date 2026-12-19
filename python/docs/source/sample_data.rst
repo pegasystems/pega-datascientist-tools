@@ -429,7 +429,9 @@ The required columns are ``Day``, ``Channel``, ``Direction``, ``Issue``,
 (without it, the count of the action is divided over its treatments by their
 volume shares), ``Configuration`` (for a model configuration other than that
 of the channel's treatments), ``Positives`` (without it, drawn at the rate of
-the treatment) and ``Performance`` (the AUC of the model on that day).
+the treatment), ``Performance`` (the AUC of the model on that day) and
+``Propensity`` (the average propensity of the row's impressions, which the
+outcome counts then carry for that treatment and day).
 ``demo.interaction_counts`` has these columns, so the counts of one world are
 a plan for another.
 

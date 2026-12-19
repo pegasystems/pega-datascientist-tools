@@ -10,6 +10,7 @@ import polars as pl
 
 from ._counts import counts_with_rate
 from ._ih import _CONVERSION, _CONVERSION_CONTROL_SHARE, IMPRESSION_OUTCOME, POSITIVE_OUTCOME, action_value
+from ._plan import resolved_plan
 from ._random import entity_rng
 from ._world import binomial
 
@@ -102,6 +103,8 @@ def outcome_counts(world: SampleWorld) -> pl.LazyFrame:
     propensity_streams: dict[str, Random] = {}
     rows: list[tuple] = []
     counts = counts_with_rate(world).collect()
+    plan = resolved_plan(world)
+    day_index = {when: day for day, when in enumerate(world.dates)}
     for (
         day,
         action_id,
@@ -125,6 +128,9 @@ def outcome_counts(world: SampleWorld) -> pl.LazyFrame:
             # Its own stream: the propensities do not move the counts drawn below.
             noise = propensity_streams[treatment_id] = entity_rng(world.seed, "actuals", "propensity", treatment_id)
         shown_propensity = min(0.999, rate * exp(_PROPENSITY_NOISE * noise.gauss(0.0, 1.0)))
+        planned = plan.propensity(treatment_id, day_index[day]) if plan is not None else None
+        if planned is not None:
+            shown_propensity = min(0.999, planned)
         # Response probability is the rate times a lognormal affinity, so responders average exp(sigma^2) higher.
         positive_propensity = min(0.999, shown_propensity * exp(channel.affinity_sigma**2))
         outcomes: list[tuple[str, int, float | None, float]] = [
