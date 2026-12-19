@@ -244,6 +244,35 @@ volume or the response probability of one action in that channel and leaves
 every other action as it is. In the model snapshots the action is then shown
 in proportion; in the Interaction History it is a candidate less often.
 
+``preferences`` plants who accepts what. Without them the chance that an offer
+is accepted does not depend on the subject. A ``Preference`` reads one subject
+attribute (a customer, account or external-model predictor of the
+specification) and says that subjects who match accept the offers of a part of
+the taxonomy more or less often: ``effect`` is the natural logarithm of the
+factor on the accept rate, so ``0.7`` about doubles it. The offers are named by
+issue, group, action, channel or a text in the action or treatment name, and
+the preferences that match one subject and one offer add up. The average accept
+rate of an action stays about where it is, so a model finds the pattern and a
+report on totals does not.
+
+.. code-block:: python
+
+    from dataclasses import replace
+
+    from pdstools.sample_data import Preference, SampleSpec, demo_data
+
+    students = Preference("Customer.IsStudent", 0.7, equals=True, group="CreditCards")
+    demo = demo_data(spec=replace(SampleSpec(), preferences=(students,)))
+    rows = demo.training_set().collect()
+
+``demo.training_set()`` has one row per offer shown in the Interaction History, with
+the attributes of the subject, the true accept chance (``Propensity``) and
+whether the offer was accepted, so a model can be trained on it and compared
+with what was planted. A subject has the same attributes in every row. The
+description of an action carries a phrase for a matching preference, such as
+"for students". ``uplus_bank_spec(preferences=True)`` plants a set of
+preferences on the U+ Bank catalog.
+
 Day numbers of actions, configurations and stories refer to the canonical
 182-day window and are rescaled to other window lengths by whole weeks.
 
