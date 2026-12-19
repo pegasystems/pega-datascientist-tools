@@ -273,6 +273,33 @@ description of an action carries a phrase for a matching preference, such as
 "for students". ``uplus_bank_spec(preferences=True)`` plants a set of
 preferences on the U+ Bank catalog.
 
+``policies`` plants engagement policies. Without them every engagement policy
+passes or blocks an action for a subject by chance. A ``PolicyRule`` reads one
+subject attribute and says that subjects who match do not get the actions of a
+part of the taxonomy (issue, group or action), through the ``eligibility``,
+``applicability`` or ``suitability`` policy. For those actions the rule decides
+that policy and chance no longer does; rules on the same policy add up, one
+that matches is enough to block.
+
+.. code-block:: python
+
+    from pdstools.sample_data import PolicyRule
+
+    low_value = PolicyRule("Customer.MKTCLVValue", "eligibility", below=1000, group="Loans")
+    demo = demo_data(spec=replace(SampleSpec(), policies=(low_value,)))
+    funnel = demo.decision_analyzer.decision_data.collect()
+
+In ``demo.decision_analyzer`` a blocked action never gets past the stage of its
+policy for a subject that matches: it leaves the funnel there, or at an earlier
+stage by chance. A subject without a value for the attribute is not blocked. In
+``demo.ih``
+the action is not offered to that subject, with two exceptions that the
+decision logic has without planted rules too: the engagement policy control
+group tests eligibility only, and a decision without any passing action offers
+what it has. The rule reads the same attribute values as
+``demo.training_set()``, so preferences and policies can be planted on one
+attribute and found side by side.
+
 Day numbers of actions, configurations and stories refer to the canonical
 182-day window and are rescaled to other window lengths by whole weeks.
 
