@@ -23,12 +23,14 @@ from pdstools.sample_data import (
 def test_exported_names():
     assert set(sample_data.__all__) == {
         "DEFAULT_SPEC",
+        "DEMO_EXPERIMENTS",
         "Action",
         "ActionChannel",
         "Channel",
         "Configuration",
         "DemoData",
         "Distribution",
+        "ExperimentLift",
         "ModelCase",
         "Predictor",
         "PredictorGroup",

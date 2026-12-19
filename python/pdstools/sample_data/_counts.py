@@ -59,6 +59,11 @@ def interaction_counts(world: SampleWorld) -> pl.LazyFrame:
         One row per treatment and day of its lifetime, keyed by the action
         and treatment identifiers of the specification.
     """
+    return counts_with_rate(world).select(list(_SCHEMA))
+
+
+def counts_with_rate(world: SampleWorld) -> pl.LazyFrame:
+    """The rows of :func:`interaction_counts` with ``Rate``: the response probability of the treatment that day."""
     spec = world.spec
     actions = {a.id: a for a in spec.actions}
     configurations = {t.id: t.configuration for t in spec.treatments}
@@ -79,7 +84,8 @@ def interaction_counts(world: SampleWorld) -> pl.LazyFrame:
             totals[day][key] = totals[day].get(key, 0.0) + _weight(model, start, day)
 
     plan = resolved_plan(world)
-    rows: dict[str, list] = {name: [] for name in _SCHEMA}
+    schema = {**_SCHEMA, "Rate": pl.Float64}
+    rows: dict[str, list] = {name: [] for name in schema}
     for model in models:
         context = model.context
         plan_key = (context.configuration, context.action_id, context.channel, context.direction, context.treatment_id)
@@ -114,7 +120,8 @@ def interaction_counts(world: SampleWorld) -> pl.LazyFrame:
                 model.treatment,
                 impressions,
                 positives,
+                min(1.0, rate),
             )
-            for column, value in zip(_SCHEMA, values, strict=True):
+            for column, value in zip(schema, values, strict=True):
                 rows[column].append(value)
-    return pl.LazyFrame(rows, schema=_SCHEMA)
+    return pl.LazyFrame(rows, schema=schema)

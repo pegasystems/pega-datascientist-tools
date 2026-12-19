@@ -491,7 +491,7 @@ def demo_data(
         prediction snapshots and the aggregated outcome counts take the
         impressions of the plan as given, and its positives and model
         performance when it has them. The sampled interactions and
-        decisions do not follow the plan yet. Without ``end``, the window
+        decisions follow the plan in proportion, not row by row. Without ``end``, the window
         ends on the first Sunday on or after the last day of the plan.
 
     Returns
