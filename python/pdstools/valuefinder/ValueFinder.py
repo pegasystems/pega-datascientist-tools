@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from functools import cached_property
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import polars as pl
 
@@ -16,6 +16,7 @@ from .Plots import Plots
 if TYPE_CHECKING:
     import os
     from collections.abc import Iterable
+    from datetime import date
     from pathlib import Path
 
     from ..utils.types import QUERY
@@ -91,6 +92,55 @@ class ValueFinder:
             n_customers=n_customers,
             threshold=threshold,
         )  # pragma: no cover
+
+    @classmethod
+    def from_mock_data(
+        cls,
+        days: int = 182,
+        n: int = 100000,
+        *,
+        seed: int | None = 42,
+        end: date | Literal["canonical"] | None = None,
+        scale: float = 1.0,
+        query: QUERY | None = None,
+        n_customers: int | None = None,
+        threshold: float | None = None,
+    ):
+        """Create a ValueFinder from the shared synthetic sample world.
+
+        The customers are those of :meth:`pdstools.ih.IH.from_mock_data` for
+        the same arguments, each at its last decision in the window: the
+        best action left after eligibility, applicability and suitability,
+        and the offer shown after arbitration, which is the offer the
+        Interaction History has for that interaction.
+
+        Parameters
+        ----------
+        days : int, default 182
+            Number of days in the window.
+        n : int, default 100000
+            Number of decisions simulated, as for the Interaction History.
+        seed : int or None, default 42
+            Seed for reproducible data; ``None`` draws a random seed.
+        end : date, "canonical" or None, default None
+            Last day of the window, resolved to the Sunday on or before it.
+            ``None`` uses the most recent completed Sunday, ``"canonical"``
+            pins Sunday 2000-07-02.
+        scale : float, default 1.0
+            Multiplier on world response volumes.
+        query, n_customers, threshold
+            See :meth:`__init__` for details.
+
+        Examples
+        --------
+        >>> vf = ValueFinder.from_mock_data(n=20000)
+        >>> vf.plot.funnel_chart()
+        """
+        from ..sample_data._valuefinder import value_finder
+        from ..sample_data._world import sample_world
+
+        world = sample_world(seed=seed, days=days, end=end, scale=scale)
+        return cls(value_finder(world, int(n)), query=query, n_customers=n_customers, threshold=threshold)
 
     def set_threshold(self, new_threshold: float | None = None):
         """Set threshold."""

@@ -7,7 +7,7 @@ from functools import cached_property
 
 # python/pdstools/decision_analyzer/DecisionAnalyzer.py
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, cast
+from typing import TYPE_CHECKING, ClassVar, Literal, cast
 
 import polars as pl
 import polars.selectors as cs
@@ -37,6 +37,7 @@ from .utils import (
 )
 
 if TYPE_CHECKING:
+    import datetime
     import os
     from collections.abc import Callable
 
@@ -271,6 +272,66 @@ class DecisionAnalyzer:
             num_samples=num_samples,
         )
 
+    @classmethod
+    def from_mock_data(
+        cls,
+        days: int = 182,
+        n: int = 100000,
+        *,
+        decisions: int = 5000,
+        seed: int | None = 42,
+        end: datetime.date | Literal["canonical"] | None = None,
+        scale: float = 1.0,
+        level: str = "Stage Group",
+        sample_size: int = DEFAULT_SAMPLE_SIZE,
+    ) -> "DecisionAnalyzer":
+        """Create a DecisionAnalyzer from the shared synthetic sample world.
+
+        Decision Analyzer / EEV2 (v2) data for decisions of the same world as
+        :meth:`pdstools.ih.IH.from_mock_data`,
+        :meth:`pdstools.adm.ADMDatamart.from_mock_data` and
+        :meth:`pdstools.prediction.Prediction.from_mock_data`. The decisions
+        are a part of those the Interaction History samples for the same
+        arguments: the interaction identifiers match, and the ``Output``
+        rows of a decision are its exposures in the Interaction History.
+        Every action of the channel has a row at the stage where it left
+        the funnel, with the stage names of the Next-Best-Action strategy
+        framework.
+
+        Parameters
+        ----------
+        days : int, default 182
+            Number of days in the window.
+        n : int, default 100000
+            Number of decisions simulated, as for the Interaction History.
+        decisions : int, default 5000
+            Number of those decisions to keep, evenly spread over the window.
+        seed : int or None, default 42
+            Seed for reproducible data; ``None`` draws a random seed.
+        end : date, "canonical" or None, default None
+            Last day of the window, resolved to the Sunday on or before it.
+            ``None`` uses the most recent completed Sunday, ``"canonical"``
+            pins Sunday 2000-07-02.
+        scale : float, default 1.0
+            Multiplier on world response volumes.
+        level, sample_size
+            See :meth:`__init__` for details.
+
+        Returns
+        -------
+        DecisionAnalyzer
+
+        Examples
+        --------
+        >>> da = DecisionAnalyzer.from_mock_data(n=20000, decisions=2000)
+        >>> da.plot.decision_funnel(scope="Issue")
+        """
+        from ..sample_data._decisions import decision_funnel
+        from ..sample_data._world import sample_world
+
+        world = sample_world(seed=seed, days=days, end=end, scale=scale)
+        return cls(decision_funnel(world, int(n), int(decisions)), level=level, sample_size=sample_size)
+
     # Preferred fields for data filtering, in display order.
     # Subsetting to actual available columns happens in __init__.
     _default_filter_fields: ClassVar[list[str]] = [
@@ -339,8 +400,10 @@ class DecisionAnalyzer:
 
             When ``None`` (the default), mandatory rows are auto-detected from
             the ``Priority`` column using
-            ``pl.col("Priority") >= MANDATORY_PRIORITY_THRESHOLD`` — mirroring
-            how the arbitration engine treats high-priority actions.
+            finite ``Priority`` values at or above
+            ``MANDATORY_PRIORITY_THRESHOLD`` — mirroring how the arbitration
+            engine treats high-priority actions. Missing and non-finite
+            priorities are not auto-detected as mandatory.
         additional_columns : dict[str, type[pl.DataType]], optional
             Additional columns to include in processing beyond the standard table definition.
             Dictionary mapping column names to their polars data types.
@@ -418,7 +481,11 @@ class DecisionAnalyzer:
             raw_data = raw_data.with_columns(is_mandatory=mandatory_expr)
         elif "Priority" in raw_data.collect_schema().names():
             raw_data = raw_data.with_columns(
-                is_mandatory=(pl.col("Priority").fill_null(0) >= MANDATORY_PRIORITY_THRESHOLD).cast(pl.Int8)
+                is_mandatory=(
+                    (pl.col("Priority").is_finite() & (pl.col("Priority") >= MANDATORY_PRIORITY_THRESHOLD))
+                    .fill_null(False)
+                    .cast(pl.Int8)
+                )
             )
         else:
             raw_data = raw_data.with_columns(is_mandatory=pl.lit(0))
@@ -590,9 +657,12 @@ class DecisionAnalyzer:
     def color_mappings(self) -> dict[str, dict[str, str]]:
         """Compute consistent color mappings for all categorical dimensions.
 
-        Color assignments are based on all unique values in the full dataset
-        (before sampling), sorted alphabetically. This ensures colors remain
-        consistent throughout the session regardless of filtering.
+        Assign colors from the full dataset, before sampling or page filters.
+        The ten actions present in the most decisions receive distinct colors;
+        all other actions are neutral gray. Stage colors follow their stage
+        group's family, with eligibility, applicability, and suitability stages
+        using their respective filter families. Components used in several
+        families are gray. Other dimensions are assigned alphabetically.
 
         Returns
         -------
@@ -609,7 +679,8 @@ class DecisionAnalyzer:
         Notes
         -----
         Uses @cached_property so computation happens once on first access.
-        Colors are assigned from the Pega colorway using modulo indexing.
+        Action popularity uses distinct interaction counts, with alphabetical
+        tie-breaking. Filtering does not change which actions receive colors.
 
         See Also
         --------
@@ -618,6 +689,7 @@ class DecisionAnalyzer:
         """
         from ..utils.color_mapping import create_categorical_color_mappings
         from ..utils.pega_template import colorway
+        from ._constants import ACTION_COLOR_LIMIT, NEUTRAL_COLOR, STAGE_GROUP_COLORS
 
         categorical_columns = [
             "Issue",
@@ -628,9 +700,48 @@ class DecisionAnalyzer:
             "Direction",
             "Stage Group",
             "Stage",
+            "Component Name",
         ]
 
-        return create_categorical_color_mappings(self.decision_data, categorical_columns, colorway)
+        palette = list(dict.fromkeys(color for color in colorway if color not in {"#A7A9B4", "#D0D1DB"}))
+        mappings = create_categorical_color_mappings(self.decision_data, categorical_columns, palette)
+        mappings["Stage Group"].update(STAGE_GROUP_COLORS)
+        if "Stage" in mappings:
+            for stage, group in self.decision_data.select("Stage", "Stage Group").unique().collect().iter_rows():
+                if stage is not None and group is not None:
+                    family = next(
+                        (
+                            family
+                            for family in ("Eligibility", "Applicability", "Suitability")
+                            if family.casefold() in stage.casefold().split()
+                        ),
+                        group,
+                    )
+                    mappings["Stage"][stage] = mappings["Stage Group"][family]
+        if "Component Name" in mappings:
+            component_colors: dict[str, set[str]] = {}
+            for component, stage in self.decision_data.select("Component Name", "Stage").unique().collect().iter_rows():
+                if component is not None and stage is not None:
+                    component_colors.setdefault(component, set()).add(mappings["Stage"][stage])
+            mappings["Component Name"] = {
+                component: next(iter(colors)) if len(colors) == 1 else NEUTRAL_COLOR
+                for component, colors in component_colors.items()
+            }
+
+        popular_actions = (
+            self.decision_data.select(pl.col("Action").cast(pl.String), "Interaction ID")
+            .filter(pl.col("Action").is_not_null())
+            .group_by("Action")
+            .agg(pl.col("Interaction ID").n_unique().alias("Decisions"))
+            .sort(["Decisions", "Action"], descending=[True, False])
+            .head(ACTION_COLOR_LIMIT)
+            .collect()
+            .get_column("Action")
+            .to_list()
+        )
+        mappings["Action"] = dict.fromkeys(mappings["Action"], NEUTRAL_COLOR)
+        mappings["Action"].update(zip(popular_actions, palette[:ACTION_COLOR_LIMIT], strict=False))
+        return mappings
 
     @cached_property
     def stages_from_arbitration_down(self):

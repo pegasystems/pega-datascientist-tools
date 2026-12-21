@@ -79,7 +79,7 @@ def _local_repo_data_path(path: str) -> str | None:
         return None
     relative_path = normalized_path.removeprefix(_RAW_GITHUB_DATA_PREFIX).strip("/")
     local_path = _REPO_DATA_DIR / relative_path if relative_path else _REPO_DATA_DIR
-    return str(local_path) if local_path.is_dir() else None
+    return str(local_path) if local_path.exists() else None
 
 
 def is_url(source: str | Path) -> bool:
@@ -240,9 +240,13 @@ def _scan_by_extension(
     ValueError
         If the extension is not supported.
     """
-    is_bytesio = isinstance(file, BytesIO)
     ext = (extension or "").lower()
     polars_options = dict(read_options or {})
+
+    if not isinstance(file, BytesIO) and is_url(file):
+        local_path = _local_repo_data_path(str(file))
+        if local_path is not None and Path(local_path).is_file():
+            file = local_path
 
     if ext in {".csv", ".tsv", ".txt"}:
         opts: dict = {
@@ -252,14 +256,14 @@ def _scan_by_extension(
         if ext in {".tsv", ".txt"}:
             opts["separator"] = "\t"
         opts.update(polars_options)
-        if is_bytesio:
-            cast(BytesIO, file).seek(0)
+        if isinstance(file, BytesIO):
+            file.seek(0)
             return pl.read_csv(file, **opts).lazy()
         return pl.scan_csv(file, **opts)
 
     if ext in {".json", ".ndjson", ".jsonl"}:
-        if is_bytesio:
-            cast(BytesIO, file).seek(0)
+        if isinstance(file, BytesIO):
+            file.seek(0)
             try:
                 return pl.read_ndjson(file, **polars_options).lazy()
             except (pl.exceptions.ComputeError, pl.exceptions.SchemaError, ValueError) as exc:
@@ -276,20 +280,20 @@ def _scan_by_extension(
                 return _json_pxresults_fallback(file)
 
     if ext == ".parquet":
-        if is_bytesio:
-            cast(BytesIO, file).seek(0)
+        if isinstance(file, BytesIO):
+            file.seek(0)
             return pl.read_parquet(file, **polars_options).lazy()
         return pl.scan_parquet(file, **polars_options)
 
     if ext in {".arrow", ".feather", ".ipc"}:
-        if is_bytesio:
-            cast(BytesIO, file).seek(0)
+        if isinstance(file, BytesIO):
+            file.seek(0)
             return pl.read_ipc(file, **polars_options).lazy()
         return pl.scan_ipc(file, **polars_options)
 
     if ext in {".xlsx", ".xls"}:
-        if is_bytesio:
-            cast(BytesIO, file).seek(0)
+        if isinstance(file, BytesIO):
+            file.seek(0)
         return _read_excel(file, **polars_options).lazy()
 
     raise ValueError(f"Unsupported file type: {extension}")
@@ -727,8 +731,7 @@ def read_ds_export(
         except ImportError:
             warnings.warn(
                 "Unable to import `requests`, so not able to check for remote files. "
-                "If you're trying to read in a file from the internet (or, for "
-                "instance, using the built-in cdh_sample method), install the "
+                "If you're trying to read in a file from the internet, install the "
                 "'requests' package.",
                 ImportWarning,
                 stacklevel=2,
@@ -763,39 +766,6 @@ def read_ds_export(
     )
 
 
-def _fill_context_field_nulls(df: pl.LazyFrame) -> pl.LazyFrame:
-    """Fill nulls in context fields to prevent issues in downstream operations.
-
-    Context fields (Channel, Direction, Issue, Group, Name) often have nulls in
-    source data which can cause errors in group_by, transpose, and concat_str
-    operations. This function fills nulls with "Unknown" to ensure these operations
-    work correctly.
-
-    Note: Treatment is intentionally NOT filled because null Treatment has semantic
-    meaning (no treatment variation exists for that action).
-
-    Parameters
-    ----------
-    df : pl.LazyFrame
-        Input dataframe
-
-    Returns
-    -------
-    pl.LazyFrame
-        Dataframe with nulls filled in context fields
-
-    """
-    context_fields = ["Channel", "Direction", "Issue", "Group", "Name"]
-
-    # Only fill nulls for columns that exist in the dataframe
-    existing_context_fields = [col for col in context_fields if col in df.collect_schema().names()]
-
-    if existing_context_fields:
-        return df.with_columns([pl.col(col).fill_null("Unknown") for col in existing_context_fields])
-
-    return df
-
-
 def _read_pega_export(
     file: str | BytesIO,
     extension: str,
@@ -814,10 +784,12 @@ def _read_pega_export(
       containers,
     * passes ADM-friendly CSV options (``schema_overrides`` for
       ``PYMODELID``, plus the user-supplied
-      ``infer_schema_length`` / ``separator`` / ``ignore_errors``),
-    * applies :func:`_fill_context_field_nulls` so downstream group-by /
-      concat operations don't trip on null Channel / Direction / Issue /
-      Group / Name values.
+      ``infer_schema_length`` / ``separator`` / ``ignore_errors``).
+
+    Values are returned as read: filling null context keys (for example
+    with ``"Unknown"``) is left to the consumer's own validation, such as
+    :class:`~pdstools.adm.ADMDatamart.ADMDatamart`, which first needs the
+    nulls to detect AGB configuration-summary rows (#667).
 
     Generic CSV defaults (``null_values``, ``try_parse_dates``) live in
     :func:`_scan_by_extension` and apply uniformly.
@@ -865,7 +837,7 @@ def _read_pega_export(
             f"Could not import file {file!r} (extension {extension!r}). "
             f"Supported extensions: .csv, .json, .parquet, .feather, .ipc, .arrow, .zip."
         ) from exc
-    return _fill_context_field_nulls(df)
+    return df
 
 
 def read_zipped_file(file: str | BytesIO) -> tuple[BytesIO, str]:

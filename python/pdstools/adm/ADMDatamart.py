@@ -8,7 +8,7 @@ import logging
 import os
 from functools import cached_property
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import polars as pl
 import polars.selectors as cs
@@ -605,6 +605,57 @@ class ADMDatamart:
         )
         return cls(model_df=adm_data, extract_pyname_keys=True)
 
+    @classmethod
+    def from_mock_data(
+        cls,
+        days: int = 182,
+        *,
+        seed: int | None = 42,
+        end: datetime.date | Literal["canonical"] | None = None,
+        scale: float = 1.0,
+    ) -> ADMDatamart:
+        """Create an ADMDatamart from the shared synthetic sample world.
+
+        Daily model snapshots for 864 action-level models in seven model
+        configurations (Web, Mobile, Email, Call Center and Omni; Naive Bayes
+        and AGB), plus the predictor binning of the last snapshot. The data
+        shows the stories of the demo world: Mobile models learning, a Mobile
+        AGB challenger, a specialized Web model for lending offers with a
+        stricter predictor set, action launches and retirements, and a few
+        seeded stuck, weak and overfitting models.
+
+        Parameters
+        ----------
+        days : int, default 182
+            Number of daily snapshots; at least 56.
+        seed : int or None, default 42
+            Seed for reproducible data; ``None`` draws a random seed.
+        end : date, "canonical" or None, default None
+            Last snapshot date, resolved to the Sunday on or before it.
+            ``None`` uses the most recent completed Sunday, ``"canonical"``
+            pins Sunday 2000-07-02.
+        scale : float, default 1.0
+            Multiplier on response volumes.
+
+        Returns
+        -------
+        ADMDatamart
+            Datamart with model and predictor data.
+
+        Examples
+        --------
+        >>> from pdstools import ADMDatamart
+        >>> dm = ADMDatamart.from_mock_data()
+        >>> dm.plot.bubble_chart()
+
+        """
+        from ..sample_data._adm import model_snapshots
+        from ..sample_data._binning import predictor_binning
+        from ..sample_data._world import sample_world
+
+        world = sample_world(seed=seed, days=days, end=end, scale=scale)
+        return cls(model_df=model_snapshots(world), predictor_df=predictor_binning(world))
+
     def _validate_model_data(
         self,
         df: pl.LazyFrame | None,
@@ -653,6 +704,15 @@ class ADMDatamart:
                     df, is_agb, empty_context
                 )
             df = df.filter(~(is_agb & empty_context))
+
+        # After the summary-row filter above, which relies on empty context keys:
+        # missing or null context keys become "Unknown", so every model groups
+        # into a channel, direction, issue, group and action.
+        df = df.with_columns(
+            pl.col(c).fill_null("Unknown")
+            for c in ("Channel", "Direction", "Issue", "Group", "Name")
+            if c in schema.names()
+        )
 
         snapshot_type = schema.get("SnapshotTime")
         if snapshot_type is None or not snapshot_type.is_temporal():  # pl.Datetime
@@ -776,6 +836,7 @@ class ADMDatamart:
             on=["ModelID", "_PredictorName", "SnapshotTime"],
             how="left",
             nulls_equal=True,
+            maintain_order="left",
         ).drop("_PredictorName")
 
     def _validate_predictor_data(
@@ -968,6 +1029,7 @@ class ADMDatamart:
                     predictor_mapping,
                     on="PredictorName",
                     how="left",
+                    maintain_order="left",
                 )
             else:
                 predictor_mapping = (
@@ -975,7 +1037,7 @@ class ADMDatamart:
                     .select(pl.col("PredictorName").unique())
                     .with_columns(PredictorCategory=categorization_expr)
                 )
-                df = df.join(predictor_mapping, on="PredictorName", how="left")
+                df = df.join(predictor_mapping, on="PredictorName", how="left", maintain_order="left")
             return df
 
         if df is not None:

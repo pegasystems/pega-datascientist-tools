@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo as timezone
 import numpy as np
 import polars as pl
 import pytest
-from pdstools import datasets
+from pdstools import demo_data
 from pdstools.utils import cdh_utils
 from pdstools.utils.cdh_utils import _metrics
 from pdstools.utils.cdh_utils._io import (
@@ -21,6 +21,48 @@ def test_safe_range_auc():
     assert cdh_utils.safe_range_auc(0.8) == 0.8
     assert cdh_utils.safe_range_auc(0.4) == 0.6
     assert cdh_utils.safe_range_auc(np.nan) == 0.5
+
+
+@pytest.mark.parametrize(
+    ("span", "expected"),
+    [
+        (datetime.timedelta(days=28), "1d"),
+        (datetime.timedelta(days=29), "1w"),
+        (datetime.timedelta(days=365 * 5), "1w"),
+        (datetime.timedelta(days=365 * 5 + 1), "1mo"),
+    ],
+)
+def test_resolve_trend_interval(span, expected):
+    start = datetime.datetime(2024, 1, 1)
+    data = pl.DataFrame({"SnapshotTime": [start, start + span]}).lazy()
+
+    assert cdh_utils.resolve_trend_interval(data, "auto") == expected
+
+
+def test_resolve_trend_interval_preserves_explicit_interval():
+    data = pl.DataFrame({"SnapshotTime": [datetime.datetime(2024, 1, 1)]}).lazy()
+
+    assert cdh_utils.resolve_trend_interval(data, "2w") == "2w"
+
+
+def test_resolve_trend_interval_requires_valid_snapshot_times():
+    data = pl.DataFrame({"SnapshotTime": [None]}, schema={"SnapshotTime": pl.Datetime}).lazy()
+
+    with pytest.raises(ValueError, match="valid SnapshotTime"):
+        cdh_utils.resolve_trend_interval(data, "auto")
+
+
+@pytest.mark.parametrize(
+    ("interval", "expected"),
+    [("1d", "Daily"), ("1w", "Weekly"), ("1mo", "Monthly")],
+)
+def test_trend_interval_label(interval, expected):
+    assert cdh_utils.trend_interval_label(interval) == expected
+
+
+def test_trend_interval_label_rejects_unknown_interval():
+    with pytest.raises(ValueError, match="Unsupported trend interval"):
+        cdh_utils.trend_interval_label("2w")
 
 
 def test_auc_from_probs():
@@ -868,10 +910,8 @@ def test_feature_importance_edge_cases():
 
 
 def test_feature_importance_with_sample_datamart():
-    """Integration test with actual ADM sample data."""
-    from pdstools import datasets
-
-    dm = datasets.cdh_sample()
+    """Integration test with the synthetic demo datamart."""
+    dm = demo_data(end="canonical").datamart
 
     result = (
         dm.predictor_data.filter(pl.col("EntryType") != "Classifier")
@@ -881,11 +921,11 @@ def test_feature_importance_with_sample_datamart():
         .collect()
     )
 
-    # Verify exact values from the CDH sample dataset (1780 predictor×model rows)
-    assert result.height == 1780
+    # Exact values from the canonical demo datamart (115174 predictor×model rows)
+    assert result.height == 115174
     assert result["FeatureImportance"].null_count() == 0
-    assert result["FeatureImportance"].min() == pytest.approx(0.011369702282117651, rel=1e-6)
-    assert result["FeatureImportance"].max() == pytest.approx(2.6500638337812847, rel=1e-6)
+    assert 0.0 <= result["FeatureImportance"].min() < 1e-6
+    assert result["FeatureImportance"].max() == pytest.approx(3.6958586891952163, rel=1e-6)
 
 
 # Test _capitalize function
@@ -914,7 +954,26 @@ def test_capitalize_configuration():
 
 def test_PredictorCategorization():
     df = (
-        pl.LazyFrame({"PredictorName": ["Customer.Variable", "Variable", "pyChannel", "pyTreatment", "pyOther"]})
+        pl.LazyFrame(
+            {
+                "PredictorName": [
+                    "Customer.Variable",
+                    "Variable",
+                    "pyChannel",
+                    "pyTreatment",
+                    "pyOther",
+                    "ExternalModel.CustomerChurnRiskScore",
+                    "ExternalModel.AnotherScore",
+                    "Customer.ChurnRiskModelScore",
+                    "Customer.MODEL_SCORE",
+                    "IH.Web.PredictionModelScore",
+                    "ExternalModelled.Score",
+                    "Customer.CreditScore",
+                    "Customer.ChurnRiskScore",
+                    "Customer.ChurnRiskModelScoreThreshold",
+                ],
+            }
+        )
         .with_columns(cdh_utils.default_predictor_categorization())
         .collect()
     )
@@ -924,6 +983,15 @@ def test_PredictorCategorization():
         "Context Keys",
         "Context Keys",
         "Primary",
+        "External Model",
+        "External Model",
+        "External Model",
+        "External Model",
+        "External Model",
+        "ExternalModelled",
+        "Customer",
+        "Customer",
+        "Customer",
     ]
 
     df = (
@@ -1105,7 +1173,7 @@ def test_gains_table():
 
 
 def test_legend_color_order():
-    input_fig = datasets.cdh_sample().plot.bubble_chart()
+    input_fig = demo_data(end="canonical").datamart.plot.bubble_chart()
     output_fig = cdh_utils.legend_color_order(input_fig)
 
     assert output_fig.data[0].marker.color == "#001F5F"
