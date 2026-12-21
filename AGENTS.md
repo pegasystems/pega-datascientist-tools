@@ -1015,6 +1015,25 @@ touches the area can file (and resolve) plan entries as part of its
 diff.
 
 ## Contrib and workflow notes
+
+### GitHub issue and pull request labels
+
+Use the repository's existing labels when creating or updating issues and
+pull requests. Do not leave an item unlabeled when a suitable label exists,
+and preserve any correct labels already applied.
+
+- Use `bug`, `enhancement`, or `question` to describe an issue's type; add
+  `Python` or `R` for the relevant tool area. Apply the same type and area
+  labels to a pull request when they clearly describe its changes.
+- Use `demo data` for sample and demo data work, and `report improvements`
+  for changes to stock Health Check reports. Do not create a separate
+  `Sample Data` label.
+- Label dependency pull requests `dependencies`; also add `python:uv` when
+  they update dependencies managed by uv.
+- Use triage labels such as `critical`, `blocked`, `help wanted`, `duplicate`,
+  `invalid`, `old`, and `wontfix` only when their meanings apply. Reuse an
+  existing label rather than inventing one; ask before proposing a new label.
+
 - Main tests are `python/tests`; CI runs multi-OS and multi-Python.
 - Healthcheck tests are separate and require extra deps/tools.
 - Use `uv` to mirror CI; avoid mixing system pip unless necessary.
