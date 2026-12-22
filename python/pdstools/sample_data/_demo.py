@@ -33,11 +33,29 @@ _EXPORT_NAMES = {
     "predictor_data": "Data-Decision-ADM-PredictorBinningSnapshot_pyADMPredictorSnapshots",
     "prediction_data": "Data-DM-Snapshot_pyGetSnapshot",
     "ih_data": "Data-pxStrategyResult_pxInteractionHistory",
+    "actuals_data": "Data-pxStrategyResult_Actuals",
+}
+_ACTUALS_COLUMNS = (
+    "pyApplication",
+    "pyIssue",
+    "pyGroup",
+    "pyName",
+    "pyTreatment",
+    "pyChannel",
+    "pyDirection",
+    "pyOutcome",
+)
+_INSTANCE_KEYS = {
+    "model_data": ("pyModelID", "pySnapshotTime"),
+    "predictor_data": ("pyModelID", "pySnapshotTime", "pyPredictorName", "pyBinIndex"),
+    "prediction_data": ("pyModelId", "pySnapShotTime", "pySnapshotType", "pyName", "pyDataUsage"),
 }
 _SNAPSHOT_SUFFIX = "GeneratedDemoData"
 _SNAPSHOT_END = date(2026, 11, 15)
 _SNAPSHOT_NAMES = {
-    view: f"{prefix}_{_SNAPSHOT_END:%Y%m%d}T235959_GMT_{_SNAPSHOT_SUFFIX}.zip" for view, prefix in _EXPORT_NAMES.items()
+    view: f"{prefix}_{_SNAPSHOT_END:%Y%m%d}T235959_GMT_{_SNAPSHOT_SUFFIX}.zip"
+    for view, prefix in _EXPORT_NAMES.items()
+    if view != "actuals_data"  # the checked-in snapshot has the four views that pdstools reads
 }
 _MODEL_COLUMNS = (
     "ModelID",
@@ -349,7 +367,14 @@ class DemoData:
 
         Each file is a zip holding ``data.json`` in NDJSON format with
         datamart-style field names, named like a Pega dataset export with
-        the last day of the window as timestamp. The files can be read back
+        the last day of the window as timestamp. The snapshot records carry
+        the class and the instance key of a real export (``pxObjClass``,
+        ``pxInsName``, ``pzInsKey``), built from the keys of the record, so
+        the same world writes the same keys. The aggregated outcome counts
+        (:meth:`outcome_counts`) are written as well, one record per
+        treatment, day and outcome with the number of events in
+        ``AggregateCount`` and the summed value in ``Value``. The files of the
+        other views can be read back
         with :meth:`pdstools.ADMDatamart.from_ds_export`,
         :meth:`pdstools.Prediction.from_ds_export`, and
         :meth:`pdstools.IH.from_ds_export`.
@@ -365,7 +390,7 @@ class DemoData:
         -------
         dict[str, Path]
             Written file per view: ``model_data``, ``predictor_data``,
-            ``prediction_data`` and ``ih_data``.
+            ``prediction_data``, ``ih_data`` and ``actuals_data``.
 
         Examples
         --------
@@ -386,11 +411,13 @@ class DemoData:
         ih_frame = interaction_history(self.world, self.interactions).with_columns(
             pxOutcomeTime=pl.col("pxOutcomeTime").dt.strftime("%Y%m%dT%H%M%S%.3f GMT"),
         )
+        application = self.world.spec.application
         frames = {
-            "model_data": model_snapshots(self.world),
-            "predictor_data": predictor_binning(self.world),
-            "prediction_data": prediction_snapshots(self.world),
+            "model_data": _with_instance_key("model_data", model_snapshots(self.world), application),
+            "predictor_data": _with_instance_key("predictor_data", predictor_binning(self.world), application),
+            "prediction_data": _with_instance_key("prediction_data", prediction_snapshots(self.world), application),
             "ih_data": ih_frame,
+            "actuals_data": _actuals_export(self.world),
         }
         stamp = f"{self.world.dates[-1]:%Y%m%d}T235959_GMT"
         target = Path(path)
@@ -416,6 +443,38 @@ def _snapshot_file(view: str) -> Path | str:
     if isinstance(base_path, Path):
         return base_path / _SNAPSHOT_NAMES[view]
     return f"{base_path}/{_SNAPSHOT_NAMES[view]}"
+
+
+def _with_instance_key(view: str, frame: pl.LazyFrame, application: str) -> pl.LazyFrame:
+    """Add the class and instance key that a Pega dataset export has on every record."""
+    import polars as pl
+
+    obj_class = _EXPORT_NAMES[view].split("_", 1)[0]
+    # A missing key part is empty in the key of a real export.
+    parts = [pl.col(column).cast(pl.Utf8).fill_null("") for column in _INSTANCE_KEYS[view]]
+    if view == "model_data":
+        parts.append(pl.lit(application))
+    name = pl.concat_str(parts, separator="!").str.to_uppercase()
+    frame = frame.with_columns(pxObjClass=pl.lit(obj_class), pxInsName=name)
+    if view == "model_data":
+        frame = frame.with_columns(pxApplication=pl.lit(application))
+    return frame.with_columns(pzInsKey=pl.concat_str(pl.lit(obj_class.upper()), pl.col("pxInsName"), separator=" "))
+
+
+def _actuals_export(world: SampleWorld) -> pl.LazyFrame:
+    """Outcome counts as records of an aggregated outcome dataset export."""
+    import polars as pl
+
+    from ._actuals import outcome_counts
+
+    return outcome_counts(world).select(
+        *_ACTUALS_COLUMNS[:1],
+        pl.lit(world.spec.application_version).alias("pyApplicationVersion"),
+        *_ACTUALS_COLUMNS[1:],
+        pl.col("pxDecisionTime").dt.strftime("%Y%m%dT%H%M%S%.3f GMT").alias("pxOutcomeTime"),
+        pl.col("record_count").cast(pl.Int64).alias("AggregateCount"),
+        "Value",
+    )
 
 
 def _ndjson(frame: pl.LazyFrame) -> bytes:
