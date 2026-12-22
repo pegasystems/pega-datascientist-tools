@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
+from ._plan import resolved_plan
 from ._random import entity_rng
 from ._world import OMNI, SampleWorld, binomial
 
@@ -84,6 +85,10 @@ def prediction_snapshots(world: SampleWorld) -> pl.LazyFrame:
     full-population counts, plus ``Test`` and ``Control`` rows (and ``NBA``
     unless the channel has no NBA arm) at midnight, mirroring real exports.
 
+    On a day that the plan of the world covers for a channel, the number of
+    responses of its prediction is the sum of the plan; the positives are
+    drawn. The prediction over all channels does not follow the plan.
+
     Parameters
     ----------
     world : SampleWorld
@@ -94,6 +99,7 @@ def prediction_snapshots(world: SampleWorld) -> pl.LazyFrame:
     pl.LazyFrame
         Raw prediction rows, ready for :class:`pdstools.Prediction`.
     """
+    plan = resolved_plan(world)
     rows: dict[str, list] = {name: [] for name in _SCHEMA}
 
     def emit(when: date, model_id: str, usage: str | None, positives: int, negatives: int, auc=None) -> None:
@@ -120,6 +126,10 @@ def prediction_snapshots(world: SampleWorld) -> pl.LazyFrame:
         days = world.channel_days(OMNI) if channel is None else world.channel_days(channel.name, channel.direction)
         for state in days:
             total = max(0, round(rng.gauss(state.volume, 0.03 * state.volume)))
+            given = None
+            if plan is not None and channel is not None:
+                given = plan.channel_total((channel.name, channel.direction), state.day)
+                total = total if given is None else given
             test = binomial(total, MODEL_CONTROL_SHARE / 2, rng.gauss(0.0, 1.0))
             control = binomial(
                 total - test, MODEL_CONTROL_SHARE / 2 / (1 - MODEL_CONTROL_SHARE / 2), rng.gauss(0.0, 1.0)
@@ -135,7 +145,10 @@ def prediction_snapshots(world: SampleWorld) -> pl.LazyFrame:
             for usage, (size, rate) in arms.items():
                 z = ARM_CORRELATION * shared + sqrt(1 - ARM_CORRELATION**2) * rng.gauss(0.0, 1.0)
                 positives = binomial(size, rate, z)
-                negatives = 0 if state.positive_only else round((size - positives) * state.negative_burst)
+                if given is not None:
+                    negatives = size - positives
+                else:
+                    negatives = 0 if state.positive_only else round((size - positives) * state.negative_burst)
                 counts[usage] = (positives, negatives)
             positives = sum(p for p, _ in counts.values())
             negatives = sum(n for _, n in counts.values())
