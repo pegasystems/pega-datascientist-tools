@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
+from functools import cached_property
 from itertools import pairwise
 from math import isclose, isfinite
 from typing import TYPE_CHECKING
@@ -204,6 +205,14 @@ class SampleSpec:
     """
     experiments: tuple[ExperimentLift, ...] = ()
     """Planted outcomes of Impact Analyzer experiments; empty leaves every lift to the simulation."""
+
+    @cached_property
+    def _hash(self) -> int:
+        return hash(tuple(getattr(self, field.name) for field in fields(self)))
+
+    def __hash__(self) -> int:
+        # As for SampleWorld: a specification keys caches, and hashing a large catalog on each lookup is slow.
+        return self._hash
 
     def __post_init__(self) -> None:
         for label, value in (

@@ -3,7 +3,7 @@ from dataclasses import FrozenInstanceError, replace
 from math import nan
 
 import pytest
-from pdstools.sample_data._spec import DEFAULT_SPEC
+from pdstools.sample_data._spec import DEFAULT_SPEC, SampleSpec
 from pdstools.sample_data.schema import Distribution
 
 
@@ -372,3 +372,11 @@ def test_reject_invalid_story(changes):
     changed = replace(DEFAULT_SPEC.stories[0], **changes)
     with pytest.raises(ValueError):
         replace(DEFAULT_SPEC, stories=(changed, *DEFAULT_SPEC.stories[1:]))
+
+
+def test_equal_specifications_have_one_hash_and_a_change_gives_another():
+    spec = SampleSpec()
+    assert hash(spec) == hash(SampleSpec())
+    changed = replace(spec, application="Other")
+    assert hash(changed) != hash(spec)
+    assert hash(replace(changed, application=spec.application)) == hash(spec)
