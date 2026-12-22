@@ -784,6 +784,43 @@ or the action apply. It agrees with the model snapshots in expectation and has
 its own noise. The built-in world has about 80000 rows and takes under a
 second.</p>
 </section>
+<section id="counts-that-you-give-a-plan">
+<h2>Counts that you give: a plan<a class="headerlink" href="#counts-that-you-give-a-plan" title="Link to this heading">¶</a></h2>
+<p>By default the volumes come from the specification. <code class="docutils literal notranslate"><span class="pre">demo_data(plan=...)</span></code>
+takes them from you instead: a frame or a parquet or CSV file with one row per
+day, channel and action.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">pdstools</span><span class="w"> </span><span class="kn">import</span> <span class="n">demo_data</span>
+
+<span class="n">counts</span> <span class="o">=</span> <span class="n">demo_data</span><span class="p">(</span><span class="n">days</span><span class="o">=</span><span class="mi">56</span><span class="p">)</span><span class="o">.</span><span class="n">interaction_counts</span>
+<span class="n">demo</span> <span class="o">=</span> <span class="n">demo_data</span><span class="p">(</span><span class="n">plan</span><span class="o">=</span><span class="n">counts</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The required columns are <code class="docutils literal notranslate"><span class="pre">Day</span></code>, <code class="docutils literal notranslate"><span class="pre">Channel</span></code>, <code class="docutils literal notranslate"><span class="pre">Direction</span></code>, <code class="docutils literal notranslate"><span class="pre">Issue</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Group</span></code>, <code class="docutils literal notranslate"><span class="pre">Name</span></code> and <code class="docutils literal notranslate"><span class="pre">Impressions</span></code>. Optional columns: <code class="docutils literal notranslate"><span class="pre">Treatment</span></code>
+(without it, the count of the action is divided over its treatments by their
+volume shares), <code class="docutils literal notranslate"><span class="pre">Configuration</span></code> (for a model configuration other than that
+of the channel’s treatments), <code class="docutils literal notranslate"><span class="pre">Positives</span></code> (without it, drawn at the rate of
+the treatment) and <code class="docutils literal notranslate"><span class="pre">Performance</span></code> (the AUC of the model on that day).
+<code class="docutils literal notranslate"><span class="pre">demo.interaction_counts</span></code> has these columns, so the counts of one world are
+a plan for another.</p>
+<p>The plan covers every channel it names from its first to its last day. On
+those days <code class="docutils literal notranslate"><span class="pre">interaction_counts</span></code>, the aggregated outcome counts, the response
+counts of the models and the totals of the channel’s prediction equal the
+plan; an action without a row has no volume that day, a day without any row
+is a day without volume, and the stories that change volume or withhold
+feedback do not apply. Days before and after the plan, and channels that the
+plan does not name, are simulated as without a plan. The window ends on a
+Sunday, so it can run a few days past the plan; cut the data at the plan’s
+last day to compare it with the source of the plan. A model has its first
+snapshot on the first day of the window, with the responses of that day
+added to its earlier history, so daily differences of the cumulative counts
+start on the second day.
+The sampled interactions and decisions and the prediction over all channels
+do not follow the plan. Every action, treatment, channel and configuration in
+the plan must exist in the specification; a plan that does not fit is refused
+with examples of the rows. Without <code class="docutils literal notranslate"><span class="pre">end</span></code>, the window ends on the first
+Sunday on or after the last day of the plan and is at least 56 days long.</p>
+</section>
 <section id="randomness-contract">
 <h2>Randomness contract<a class="headerlink" href="#randomness-contract" title="Link to this heading">¶</a></h2>
 <p>Each entity has a local random stream derived from the root seed and its ordered
@@ -868,6 +905,7 @@ unchanged.</p>
 <li><a class="reference internal" href="#adm-views">ADM views</a></li>
 <li><a class="reference internal" href="#interaction-history-and-impact-analyzer-views">Interaction History and Impact Analyzer views</a></li>
 <li><a class="reference internal" href="#aggregate-interaction-counts">Aggregate interaction counts</a></li>
+<li><a class="reference internal" href="#counts-that-you-give-a-plan">Counts that you give: a plan</a></li>
 <li><a class="reference internal" href="#randomness-contract">Randomness contract</a></li>
 </ul>
 </li>
