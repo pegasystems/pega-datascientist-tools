@@ -120,7 +120,10 @@ unless ``SampleSpec.subject_ids`` names those of an existing customer table.
 shape of the aggregated ``actuals`` table that Customer Decision Hub analytics
 read: ``demo.interaction_counts`` with one row per outcome (impressions,
 positive responses with their summed value, opens and conversions), in the
-outcome names of the Interaction History. ``demo.write_parquet`` writes it as
+outcome names of the Interaction History. Every row has the propensity summed over
+the events it counts, as the table has: divided by the count it is close to
+the response rate for the impressions, and higher for the customers who
+responded. ``demo.write_parquet`` writes it as
 ``actuals.parquet``.
 
 ``demo.score_distribution`` has the score distributions of the predictions in
@@ -369,6 +372,36 @@ aggregates these exposures per day, control group, channel and action, so it
 reconciles exactly with the Interaction History. Arms on small channels or
 short windows can be empty or without accepts; they are never filled in.
 
+By default the lift of each experiment comes out of the simulation. To plant a
+scenario, give the specification the lift you want to see: an
+``ExperimentLift`` names the experiment, the engagement lift and the value lift
+of the test arm over the control arm, and optionally one channel.
+``DEMO_EXPERIMENTS`` holds a ready set in which arbitration and adaptive models
+show a large gain, while propensity-only, lever and engagement-policy
+comparisons show small ones in different directions. The set is provisional: it
+becomes one of the scenario presets once those exist:
+
+.. code-block:: python
+
+   from dataclasses import replace
+   from pdstools import demo_data
+   from pdstools.sample_data import DEFAULT_SPEC, DEMO_EXPERIMENTS, ExperimentLift
+
+   demo = demo_data(spec=replace(DEFAULT_SPEC, experiments=DEMO_EXPERIMENTS))
+   hurtful_levers = ExperimentLift("LeverPriority", -0.3, -0.4, channel="Web", direction="Inbound")
+
+Only the responses of the steered control arms change: the decisions, the shown
+offers and every other customer's responses are those of the same world without
+planted lifts. The planted lift is the expected one per channel. A control arm
+holds about 1 percent of the customers, so its positive outcomes are not drawn
+at random: each arm of a planted experiment gets its expected number per
+channel, spread so that the value follows too. The engagement lift you measure
+is then the planted one as closely as whole outcomes allow; the value lift
+needs more interactions to settle, because one accept of a valuable action
+weighs heavily in a small arm. A
+planted world takes about twice as long to generate, because the simulation
+runs once to measure and once to steer.
+
 Aggregate interaction counts
 ----------------------------
 
@@ -383,6 +416,51 @@ treatments and responds at its own probability; timed stories on the channel
 or the action apply. It agrees with the model snapshots in expectation and has
 its own noise. The built-in world has about 80000 rows and takes under a
 second.
+
+Counts that you give: a plan
+----------------------------
+
+By default the volumes come from the specification. ``demo_data(plan=...)``
+takes them from you instead: a frame or a parquet or CSV file with one row per
+day, channel and action.
+
+.. code-block:: python
+
+   from pdstools import demo_data
+
+   counts = demo_data(days=56).interaction_counts
+   demo = demo_data(plan=counts, seed=7)
+
+The required columns are ``Day``, ``Channel``, ``Direction``, ``Issue``,
+``Group``, ``Name`` and ``Impressions``. Optional columns: ``Treatment``
+(without it, the count of the action is divided over its treatments by their
+volume shares), ``Configuration`` (for a model configuration other than that
+of the channel's treatments), ``Positives`` (without it, drawn at the rate of
+the treatment), ``Performance`` (the AUC of the model on that day) and
+``Propensity`` (the average propensity of the row's impressions, which the
+outcome counts then carry for that treatment and day).
+``demo.interaction_counts`` has these columns, so the counts of one world are
+a plan for another.
+
+The plan covers every channel it names from its first to its last day. On
+those days ``interaction_counts``, the aggregated outcome counts, the response
+counts of the models and the totals of the channel's prediction equal the
+plan; an action without a row has no volume that day, a day without any row
+is a day without volume, and the stories that change volume or withhold
+feedback do not apply. Days before and after the plan, and channels that the
+plan does not name, are simulated as without a plan. The window ends on a
+Sunday, so it can run a few days past the plan; cut the data at the plan's
+last day to compare it with the source of the plan. A model has its first
+snapshot on the first day of the window, with the responses of that day
+added to its earlier history, so daily differences of the cumulative counts
+start on the second day.
+The sampled interactions and decisions follow the plan in proportion: the
+channel, the day, the candidate actions and their treatments are drawn by the
+impressions of the plan, and arbitration still decides which candidate is
+shown. The prediction over all channels does not follow the plan. Every action, treatment, channel and configuration in
+the plan must exist in the specification; a plan that does not fit is refused
+with examples of the rows. Without ``end``, the window ends on the first
+Sunday on or after the last day of the plan and is at least 56 days long.
 
 Randomness contract
 -------------------

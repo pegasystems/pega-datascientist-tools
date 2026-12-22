@@ -331,6 +331,11 @@ def model_snapshots(world: SampleWorld) -> pl.LazyFrame:
     state. Each AGB configuration also emits a daily summary row with empty
     context keys, which pdstools drops on load.
 
+    On a day that the plan of the world covers for a channel and
+    configuration, the responses of a model are those of the plan, and its
+    positives and performance too when the plan gives them. A given
+    performance holds until the plan gives the next one.
+
     Parameters
     ----------
     world : SampleWorld
@@ -341,6 +346,9 @@ def model_snapshots(world: SampleWorld) -> pl.LazyFrame:
     pl.LazyFrame
         Raw model rows, ready for :class:`pdstools.ADMDatamart`.
     """
+    from ._plan import resolved_plan
+
+    plan = resolved_plan(world)
     models = adm_models(world.spec)
     cases = seeded_cases(world)
     report_models = {m.model_id for m in _showcase_models(world.spec)}
@@ -384,6 +392,8 @@ def model_snapshots(world: SampleWorld) -> pl.LazyFrame:
         tau = _LEARNING_POSITIVES[model.technique]
         phase = rng.uniform(0, 2 * pi)
 
+        plan_key = (context.configuration, context.action_id, context.channel, context.direction, context.treatment_id)
+        given_auc = None
         positives = negatives = 0
         if _has_prehistory(world, model):
             pool, pool_share = _pool(world, model, start)
@@ -403,11 +413,23 @@ def model_snapshots(world: SampleWorld) -> pl.LazyFrame:
                     rate *= effects[day][1]
                 responses = binomial(trials, share_of_pool, rng.gauss(0.0, 1.0))
                 new_positives = binomial(responses, min(1.0, rate), rng.gauss(0.0, 1.0))
+                given = None if plan is None else plan.of(plan_key, day)
+                if given is not None:
+                    responses = given[0]
+                    new_positives = (
+                        binomial(responses, min(1.0, rate), rng.gauss(0.0, 1.0)) if given[1] is None else given[1]
+                    )
+                    given_auc = given[2] if given[2] is not None else given_auc
                 withheld, burst = feedback[day]
                 positives += new_positives
-                negatives += 0 if withheld else round((responses - new_positives) * burst)
+                if given is not None:
+                    negatives += responses - new_positives
+                else:
+                    negatives += 0 if withheld else round((responses - new_positives) * burst)
             learning = 1 - exp(-positives / tau)
-            if fixed_auc is not None:
+            if given_auc is not None:
+                auc = given_auc
+            elif fixed_auc is not None:
                 auc = fixed_auc
             else:
                 offset = 0.0 if channel.initial_probability is not None else 0.5 * (days[day].auc - days[0].auc)

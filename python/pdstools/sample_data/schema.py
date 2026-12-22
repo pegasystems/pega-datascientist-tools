@@ -336,3 +336,28 @@ class Story:
     """Restrict the story to one action in the channel: its volume and
     response probability change while every other action stays as it is.
     ``None`` affects the whole channel."""
+
+
+@dataclass(frozen=True)
+class ExperimentLift:
+    """Plant the outcome of one Impact Analyzer experiment.
+
+    Without it the lift of an experiment comes out of the simulation: the
+    control group ranks the same offers by its own rule. With it the
+    responses of the control group are steered so that, on average, the
+    test group beats the control group by the lifts given here. The
+    interactions stay ordinary rows, so every view of them still agrees.
+    """
+
+    control_group: str
+    """Experiment to steer: ``NBAPrioritization``, ``PropensityPriority``,
+    ``LeverPriority``, ``EngagementPolicy`` or ``ModelControl``."""
+    engagement_lift: float
+    """Wanted lift in accept rate of the test group over the control group
+    (``0.25`` is 25% better, ``-0.1`` is 10% worse)."""
+    value_lift: float
+    """Wanted lift in value per impression of the test group over the control group."""
+    channel: str | None = None
+    """Channel the lifts hold for; ``None`` is every channel without its own entry."""
+    direction: Direction | None = None
+    """Direction of that channel; ``None`` is every direction of the channel."""

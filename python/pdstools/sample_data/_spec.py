@@ -17,6 +17,7 @@ from .schema import (
     Action,
     Channel,
     Configuration,
+    ExperimentLift,
     ModelCase,
     ModelContext,
     Predictor,
@@ -132,6 +133,23 @@ def _probability(value: float, label: str) -> None:
         raise ValueError(f"{label} must be a finite probability between zero and one.")
 
 
+EXPERIMENT_GROUPS = ("NBAPrioritization", "PropensityPriority", "LeverPriority", "EngagementPolicy", "ModelControl")
+"""Impact Analyzer experiments whose outcome can be planted."""
+
+DEMO_EXPERIMENTS = (
+    ExperimentLift("NBAPrioritization", 1.7, 1.25),
+    ExperimentLift("ModelControl", 1.9, 0.9),
+    ExperimentLift("PropensityPriority", -0.15, 0.2),
+    ExperimentLift("LeverPriority", -0.15, -0.2),
+    ExperimentLift("EngagementPolicy", -0.1, -0.15),
+)
+"""A demonstration story for the five experiments: arbitration and models win
+clearly, arbitrating on propensity alone gets more accepts but less value,
+and levers and engagement policies cost a little.
+
+Provisional: it becomes one of the scenario presets once those exist."""
+
+
 @dataclass(frozen=True)
 class SampleSpec:
     """Keep the approved catalog and its policy constraints together.
@@ -174,6 +192,8 @@ class SampleSpec:
     interactions. Pass the identifiers of an existing customer table to get
     interactions that join to it.
     """
+    experiments: tuple[ExperimentLift, ...] = ()
+    """Planted outcomes of Impact Analyzer experiments; empty leaves every lift to the simulation."""
 
     def __post_init__(self) -> None:
         for label, value in (
@@ -215,6 +235,7 @@ class SampleSpec:
                 raise ValueError(f"{configuration.name} performance plateau must be between 50 and 100.")
         self._validate_predictors()
         self._validate_actions()
+        self._validate_experiments()
         for story in self.stories:
             if not any(c.name == story.channel and story.direction in (None, c.direction) for c in self.channels):
                 raise ValueError(f"{story.name} references an unknown channel.")
@@ -259,6 +280,27 @@ class SampleSpec:
         }
         name = next(iter(names - {None}), None)
         return next((c for c in self.configurations if c.name == name), None)
+
+    def _validate_experiments(self) -> None:
+        seen = set()
+        for lift in self.experiments:
+            if lift.control_group not in EXPERIMENT_GROUPS:
+                raise ValueError(
+                    f"{lift.control_group} is not an experiment; use one of {', '.join(EXPERIMENT_GROUPS)}."
+                )
+            for label, value in (("engagement", lift.engagement_lift), ("value", lift.value_lift)):
+                if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value) or value <= -1:
+                    raise ValueError(f"The {label} lift of {lift.control_group} must be a number above -1.")
+            if lift.channel is None and lift.direction is not None:
+                raise ValueError(f"The lift of {lift.control_group} names a direction without a channel.")
+            if lift.channel is not None and not any(
+                c.name == lift.channel and lift.direction in (None, c.direction) for c in self.channels
+            ):
+                raise ValueError(f"The lift of {lift.control_group} references an unknown channel.")
+            key = (lift.control_group, lift.channel, lift.direction)
+            if key in seen:
+                raise ValueError(f"{lift.control_group} has two lifts for the same channel.")
+            seen.add(key)
 
     @staticmethod
     def _validate_channel_behaviour(channel: Channel) -> None:

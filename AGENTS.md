@@ -237,3 +237,21 @@ never hand-edit the lockfile.
   plan-files-only PR unless that is explicitly the requested deliverable.
 - Finish with a concise account of changes, verification, and remaining limits.
   Keep temporary scripts, datasets, and session-specific instructions out of Git.
+
+### GitHub issue and pull request labels
+
+Use the repository's existing labels when creating or updating issues and
+pull requests. Do not leave an item unlabeled when a suitable label exists,
+and preserve any correct labels already applied.
+
+- Use `bug`, `enhancement`, or `question` to describe an issue's type; add
+  `Python` or `R` for the relevant tool area. Apply the same type and area
+  labels to a pull request when they clearly describe its changes.
+- Use `demo data` for sample and demo data work, and `report improvements`
+  for changes to stock Health Check reports. Do not create a separate
+  `Sample Data` label.
+- Label dependency pull requests `dependencies`; also add `python:uv` when
+  they update dependencies managed by uv.
+- Use triage labels such as `critical`, `blocked`, `help wanted`, `duplicate`,
+  `invalid`, `old`, and `wontfix` only when their meanings apply. Reuse an
+  existing label rather than inventing one; ask before proposing a new label.

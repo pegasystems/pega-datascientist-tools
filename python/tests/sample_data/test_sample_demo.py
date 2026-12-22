@@ -83,16 +83,57 @@ def test_write_ds_export_round_trip(demo, tmp_path):
         "predictor_data": "Data-Decision-ADM-PredictorBinningSnapshot_pyADMPredictorSnapshots_20000702T235959_GMT.zip",
         "prediction_data": "Data-DM-Snapshot_pyGetSnapshot_20000702T235959_GMT.zip",
         "ih_data": "Data-pxStrategyResult_pxInteractionHistory_20000702T235959_GMT.zip",
+        "actuals_data": "Data-pxStrategyResult_Actuals_20000702T235959_GMT.zip",
     }
     for file in files.values():
         assert zipfile.ZipFile(file).namelist() == ["data.json"]
 
     raw = pl.read_ndjson(zipfile.ZipFile(files["model_data"]).read("data.json"))
-    assert_frame_equal(raw, model_snapshots(demo.world).collect())
+    export_columns = ["pxObjClass", "pxInsName", "pxApplication", "pzInsKey"]
+    assert_frame_equal(raw.drop(export_columns), model_snapshots(demo.world).collect())
+    first = raw.row(0, named=True)
+    assert first["pxObjClass"] == "Data-Decision-ADM-ModelSnapshot"
+    assert (
+        first["pzInsKey"]
+        == (
+            f"DATA-DECISION-ADM-MODELSNAPSHOT {first['pyModelID']}!{first['pySnapshotTime']}!{first['pxApplication']}"
+        ).upper()
+    )
+    actuals = pl.read_ndjson(zipfile.ZipFile(files["actuals_data"]).read("data.json"), infer_schema_length=None)
+    counts = demo.outcome_counts.collect()
+    assert actuals.height == counts.height
+    assert actuals["AggregateCount"].dtype == pl.Int64
+    assert actuals["AggregateCount"].min() > 0
+    assert actuals["AggregateCount"].sum() == counts["record_count"].sum()
+    for column in ("Value", "pyPropensity", "FinalPropensity"):
+        assert actuals[column].dtype == pl.Float64
+        assert actuals[column].null_count() == counts[column].null_count()
+        assert actuals[column].sum() == pytest.approx(counts[column].sum())
+    assert actuals["pyPropensity"].sum() > 0
+    assert actuals["pyApplication"].unique().to_list() == [demo.world.spec.application]
+    assert actuals["pxOutcomeTime"].str.contains(r"^\d{8}T\d{6}\.\d{3} GMT$").all()
+    assert set(actuals["pyOutcome"].unique()) == set(counts["pyOutcome"].unique())
+
+    classes = {
+        "model_data": "Data-Decision-ADM-ModelSnapshot",
+        "predictor_data": "Data-Decision-ADM-PredictorBinningSnapshot",
+        "prediction_data": "Data-DM-Snapshot",
+    }
+    for view, obj_class in classes.items():
+        records = pl.read_ndjson(zipfile.ZipFile(files[view]).read("data.json"), infer_schema_length=None)
+        assert records["pxObjClass"].unique().to_list() == [obj_class]
+        assert records["pzInsKey"].null_count() == 0
+        assert records["pzInsKey"].n_unique() == records.height
+        assert records["pzInsKey"].str.starts_with(obj_class.upper() + " ").all()
+        assert records["pzInsKey"].str.len_chars().max() <= 255
 
     dm = ADMDatamart.from_ds_export(files["model_data"].name, files["predictor_data"].name, tmp_path / "exports")
-    assert_frame_equal(dm.model_data.collect(), demo.datamart.model_data.collect())
-    assert_frame_equal(dm.predictor_data.collect(), demo.datamart.predictor_data.collect())
+    # The readers keep the export's own columns, as they do for an export of a Pega system.
+    read_columns = ["ObjClass", "InsName", "Application", "InsKey"]
+    assert_frame_equal(dm.model_data.collect().drop(read_columns, strict=False), demo.datamart.model_data.collect())
+    assert_frame_equal(
+        dm.predictor_data.collect().drop(read_columns, strict=False), demo.datamart.predictor_data.collect()
+    )
     score_categories = (
         dm.predictor_data.filter(pl.col("PredictorName") == "Customer.ChurnRiskModelScore")
         .select(pl.col("PredictorCategory").unique())
@@ -102,7 +143,9 @@ def test_write_ds_export_round_trip(demo, tmp_path):
     assert score_categories == ["External Model"]
 
     pred = Prediction.from_ds_export(files["prediction_data"].name, tmp_path / "exports")
-    assert_frame_equal(pred.predictions.collect(), demo.prediction.predictions.collect())
+    assert_frame_equal(
+        pred.predictions.collect().drop(read_columns, strict=False), demo.prediction.predictions.collect()
+    )
     ih = IH.from_ds_export(files["ih_data"])
     ih_expected = demo.ih.data.collect().with_columns(pl.col("OutcomeTime").dt.truncate("1ms"))
     assert_frame_equal(

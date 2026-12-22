@@ -73,6 +73,7 @@ Test paths are relative to `python/tests/`.
 | Mature Mobile NB `SavingsReview` model with about 30 active predictors, including the week-8 positive-only marker | Default `ModelReport.qmd` render and the docs Model Report example | `showcase` `ModelCase` in `_stories.CASES`, `_adm.default_report_model`, `_DEFAULT_REPORT_ACTIVE` | `test_sample_adm.py::test_default_report_model`, `test_default_model_report_uses_the_generator_default_model` |
 | Conversion-Test converts better than Conversion-Control | Conversion Reporting notebook | `_ih._CONVERSION` | `test_sample_ih.py::test_conversions_favour_test_group` |
 | Five Impact Analyzer experiments, about 1% each, sharing the NBA test arm; assigned per customer per calendar month | Impact Analyzer comparisons | `_ih.IA_GROUPS`, `IA_TARGET_FRACTION`, `_impact` | `test_sample_impact.py::test_reconciles_exactly_with_ih`, `test_sample_ih.py::test_impact_groups_are_shared_and_stable`, `test_shifted_impact_groups_follow_actual_calendar_months` |
+| Optional planted lifts per experiment (`SampleSpec.experiments`, `DEMO_EXPERIMENTS`): only the responses of the steered control arm change | Impact Analyzer demo scenarios | `_ih._steering`, `_spec.DEMO_EXPERIMENTS` | `test_sample_experiment_lifts.py` |
 
 ## Story kinds for other catalogs
 
@@ -96,6 +97,11 @@ world of the same seed.
 - `_counts.interaction_counts` draws daily counts per treatment at full volume;
   it agrees with the model snapshots in expectation, not row by row, and takes
   under a second for the built-in world.
+- `_plan.SamplePlan` is an optional field of the world: counts per day,
+  channel and action given by the caller. `resolved_plan(world)` matches it to
+  the models once; `_counts`, `_adm` and `_prediction` take the given counts on
+  covered days. Uncovered days are simulated as without a plan, with other
+  random draws than a world without a plan has.
 - Predictor bin totals reconcile with model snapshots, and stored Performance is
   the AUC of the emitted bins.
 - The `OUTPUT` rows of the decision funnel are exactly the Interaction History
@@ -112,6 +118,12 @@ world of the same seed.
 - The outcome counts (`_actuals`) are `_counts.interaction_counts` per outcome:
   the impression and positive rows carry exactly its counts
   (`test_sample_actuals.py`).
+  Each row also has the summed propensity of its events, from the response
+  probability of the treatment that day (`_counts.counts_with_rate`) on a
+  random stream of its own, so it does not move the counts.
+- An interaction, a customer and an action can be followed across the views:
+  the decision funnel and the explanations are parts of the Interaction
+  History, with the same identifiers (`test_sample_alignment.py`).
 - The Value Finder view (`_valuefinder`) has one row per customer of the
   Interaction History and stage reached; its `Arbitration` row is the first
   offer of the customer's last interaction (`test_sample_valuefinder.py`).

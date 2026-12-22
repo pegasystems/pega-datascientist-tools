@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from ._adm import _runs_to_end
+from ._plan import resolved_plan
 from ._random import entity_rng, entity_seed
 from ._subjects import subject_population
 
@@ -182,6 +183,8 @@ class _Exposure:
     """One offer shown to the subject, with the outcomes that followed."""
 
     offer: _Offer
+    accept: float
+    """Probability of the positive outcome; the offer's own unless an experiment lift steers it."""
     open_score: float | None
     events: list[tuple[datetime, str, float | None]]
 
@@ -254,8 +257,36 @@ def active_candidates(
         for candidate in active:
             effects = world.action_effects(candidate.action.id, *channel)
             weights.append(candidate.membership.volume_weight * (1.0 if effects is None else effects[day][0]))
+        plan = resolved_plan(world)
+        given = None if plan is None else plan.treatments_shown(channel, day)
+        if given is not None:
+            # On a day of the plan the candidates are drawn in proportion to its impressions.
+            planned = [float(sum(given.get(c.action.id, {}).values())) for c in active]
+            if sum(planned) > 0:
+                weights = planned
         memo[key] = (active, weights)
     return memo[key]
+
+
+def _treatment_shares(world: SampleWorld, channel: ChannelKey, day: int, candidate: _Candidate) -> Sequence[float]:
+    """Volume shares of the treatments of a candidate: those of the plan on a day it covers."""
+    plan = resolved_plan(world)
+    given = None if plan is None else plan.treatments_shown(channel, day)
+    if given is not None:
+        planned = [float(given.get(candidate.action.id, {}).get(t.id, 0)) for t in candidate.treatments]
+        if sum(planned) > 0:
+            return planned
+    return candidate.shares
+
+
+def _day_volumes(world: SampleWorld, channel: ChannelKey) -> list[float]:
+    """Volume of a channel per day: the total of the plan on the days it covers."""
+    plan = resolved_plan(world)
+    volumes = [d.volume for d in world.channel_days(*channel)]
+    if plan is None:
+        return volumes
+    given = [plan.channel_total(channel, day) for day in range(world.days)]
+    return [v if g is None else float(g) for v, g in zip(volumes, given, strict=True)]
 
 
 def _channel_shares(world: SampleWorld) -> dict[ChannelKey, float]:
@@ -265,7 +296,7 @@ def _channel_shares(world: SampleWorld) -> dict[ChannelKey, float]:
         (c.name, c.direction): c.interaction_share for c in channels if c.interaction_share is not None
     }
     volumes: dict[ChannelKey, float] = {
-        (c.name, c.direction): sum(d.volume for d in world.channel_days(c.name, c.direction)) for c in channels
+        (c.name, c.direction): sum(_day_volumes(world, (c.name, c.direction))) for c in channels
     }
     others = sum(v for channel, v in volumes.items() if channel not in fixed)
     remainder = 1 - sum(fixed.values())
@@ -346,6 +377,169 @@ def simulate_decisions(world: SampleWorld, n: int) -> Iterator[Decision]:
         Decisions in chronological order.
     """
     _positive_integer(n)
+    steering = _steering(world, n) if world.spec.experiments else {}
+    return _simulate(world, n, steering)
+
+
+_TEST_GROUP = {"ModelControl_1": "ModelControl_2"}
+_CONTROL_OF = {test: control for control, test in _TEST_GROUP.items()}
+"""Test group an experiment's control group is compared with; the NBA group when not listed."""
+
+
+def _wanted_lift(world: SampleWorld, group: str, channel: ChannelKey) -> tuple[float, float] | None:
+    """Planted lifts of a control group in a channel: the most specific entry wins."""
+    experiment = "ModelControl" if group == "ModelControl_1" else group
+    best = None
+    for lift in world.spec.experiments:
+        if lift.control_group != experiment or lift.channel not in (None, channel[0]):
+            continue
+        if lift.direction not in (None, channel[1]):
+            continue
+        rank = (lift.channel is not None) + (lift.direction is not None)
+        if best is None or rank > best[0]:
+            best = (rank, (lift.engagement_lift, lift.value_lift))
+    return None if best is None else best[1]
+
+
+_TILT_LIMIT = 8.0
+"""Largest exponent of the value tilt; beyond it the wanted value lift is out of reach."""
+
+
+def _tilt(by_value: dict[float, float], mean_value: float) -> float:
+    """Exponent ``t`` for which accepts weighted by ``value ** t`` have the wanted mean value."""
+
+    def mean(t: float) -> float:
+        weights = [(p * v**t, v) for v, p in by_value.items()]
+        return sum(w * v for w, v in weights) / sum(w for w, _ in weights)
+
+    low, high = -_TILT_LIMIT, _TILT_LIMIT
+    if mean_value <= mean(low):
+        return low
+    if mean_value >= mean(high):
+        return high
+    for _ in range(60):
+        middle = (low + high) / 2
+        if mean(middle) < mean_value:
+            low = middle
+        else:
+            high = middle
+    return (low + high) / 2
+
+
+@cache
+def _steering(world: SampleWorld, n: int) -> dict[tuple[str, ChannelKey], tuple[float, float]]:
+    """Factors that steer the responses of each control group to its planted lifts.
+
+    A first, unsteered run of the same decisions gives the expected accept
+    rate and value per impression of every group in every channel. For a
+    control group with planted lifts, the response probability of an offer
+    with value ``v`` becomes ``probability * a * v ** t``. The tilt ``t``
+    moves accepts between cheap and valuable actions until the value of an
+    average accept fits both lifts; ``a`` then sets the accept rate. A value
+    lift that no tilt can reach (the offers of the group are all cheaper or
+    all dearer than it needs) is approached as far as the tilt limit goes.
+    """
+    counts: dict[tuple[str, ChannelKey], int] = {}
+    sums: dict[tuple[str, ChannelKey], dict[float, float]] = {}
+    for decision in _simulate(world, n, {}):
+        key: tuple[str, ChannelKey] = (decision.group, (decision.channel.name, decision.channel.direction))
+        by_value = sums.setdefault(key, {})
+        counts[key] = counts.get(key, 0) + len(decision.exposures)
+        for exposure in decision.exposures:
+            value = exposure.offer.candidate.value
+            by_value[value] = by_value.get(value, 0.0) + exposure.offer.probability
+    steering = {}
+    for (group, channel), by_value in sums.items():
+        wanted = _wanted_lift(world, group, channel)
+        test_key = (_TEST_GROUP.get(group, "NBA"), channel)
+        accepts = sum(by_value.values())
+        test_accepts = sum(sums.get(test_key, {}).values())
+        if wanted is None or test_accepts == 0 or accepts == 0:
+            continue
+        test_value = sum(p * v for v, p in sums[test_key].items())
+        wanted_accepts = counts[(group, channel)] * test_accepts / counts[test_key] / (1 + wanted[0])
+        wanted_value = counts[(group, channel)] * test_value / counts[test_key] / (1 + wanted[1])
+        tilt = _tilt(by_value, wanted_value / wanted_accepts) if min(by_value) > 0 else 0.0
+        steering[(group, channel)] = (wanted_accepts / sum(p * v**tilt for v, p in by_value.items()), tilt)
+    return steering
+
+
+_EVEN_OUT_PATIENCE = 200
+
+
+def _even_out(state: list[float], accept: float, value: float) -> bool:
+    """Whether this exposure gets a positive outcome, so that an arm gets its expected totals.
+
+    ``state`` holds, for one arm in one channel: the expected positive outcomes not yet handed
+    out (a fraction, then whole ones) and the expected value not yet realised, plus how long a
+    whole one has waited. A positive outcome is due each time the expected number passes a
+    whole one; it goes to the first exposure whose value brings the realised value closer
+    to the expected value, so both the accept rate and the value per impression follow their expectation.
+    """
+    state[0] += accept
+    if state[0] >= 1.0:
+        state[0] -= 1.0
+        state[1] += 1.0
+    state[2] += accept * value
+    if state[1] < 1.0:
+        return False
+    if value > 2 * state[2] and state[3] < _EVEN_OUT_PATIENCE:
+        state[3] += 1.0
+        return False
+    state[1] -= 1.0
+    state[2] -= value
+    state[3] = 0.0
+    return True
+
+
+def _respond(
+    rng: random.Random,
+    offer: _Offer,
+    accept: float,
+    shown: datetime,
+    channel: Channel,
+    auc: float,
+    experiment: str,
+    end: datetime,
+    positive: bool | None = None,
+) -> tuple[float | None, list[tuple[datetime, str, float | None]]]:
+    """Draw the outcomes that follow one shown offer, given its probability of the positive outcome.
+
+    With ``positive`` given, the positive outcome is that and is not drawn.
+    """
+    candidate = offer.candidate
+    open_probability = min(1.0, max(accept, 0.08 + 4 * accept))
+    open_score = None
+    if channel.open_event:
+        open_score = _noisy(open_probability, _score_noise(auc, candidate.technique), rng)
+    events: list[tuple[datetime, str, float | None]] = [(shown, IMPRESSION_OUTCOME[channel.direction], None)]
+    positive_time = None
+    if channel.open_event:
+        if positive is None:
+            is_opened = rng.random() < open_probability
+        else:
+            is_opened = positive or rng.random() < (open_probability - accept) / (1 - accept)
+        if is_opened:
+            opened = shown + timedelta(minutes=rng.expovariate(1 / 360))
+            events.append((opened, "Opened", None))
+            # Drawn after the opening time, so a world without a planted lift keeps its stream.
+            if rng.random() < accept / open_probability if positive is None else positive:
+                positive_time = opened + timedelta(minutes=rng.expovariate(1 / 20))
+    elif rng.random() < accept if positive is None else positive:
+        delay = rng.expovariate(1 / channel.response_delay_minutes)
+        positive_time = shown + timedelta(minutes=delay)
+    if positive_time is not None:
+        events.append((positive_time, POSITIVE_OUTCOME[channel.direction], candidate.value))
+        if rng.random() < _CONVERSION[experiment]:
+            converted = positive_time + timedelta(hours=rng.expovariate(1 / 30))
+            if converted < end:
+                events.append((converted, "Conversion", None))
+    return open_score, events
+
+
+def _simulate(
+    world: SampleWorld, n: int, steering: dict[tuple[str, ChannelKey], tuple[float, float]]
+) -> Iterator[Decision]:
     rng = entity_rng(world.seed, "ih", "interactions", str(n))
     channels: dict[ChannelKey, Channel] = {(c.name, c.direction): c for c in world.spec.channels}
     channel_days = {key: world.channel_days(*key) for key in channels}
@@ -355,13 +549,14 @@ def simulate_decisions(world: SampleWorld, n: int) -> Iterator[Decision]:
     shares = _channel_shares(world)
     names, weights = list(shares), list(shares.values())
     subject_ids = subject_population(world.spec, n)
+    levels: dict[tuple[str, ChannelKey], list[float]] = {}
+    day_volumes = {key: _day_volumes(world, key) for key in channels}
     start = datetime.combine(world.dates[0], time())
 
     plan = []
     for _ in range(n):
         channel = rng.choices(names, weights)[0]
-        days = channel_days[channel]
-        day = rng.choices(range(world.days), [d.volume for d in days])[0]
+        day = rng.choices(range(world.days), day_volumes[channel] if sum(day_volumes[channel]) > 0 else None)[0]
         second = rng.randrange(_FIRST_SECOND, _LAST_SECOND)
         subject = rng.randrange(len(subject_ids))
         plan.append((day, second, channel, subject))
@@ -398,7 +593,6 @@ def simulate_decisions(world: SampleWorld, n: int) -> Iterator[Decision]:
         scale = state.ctr / (1 + state.lift) / baselines[channel]
         spec_channel = channels[channel]
         sigma = spec_channel.affinity_sigma
-        positive = POSITIVE_OUTCOME[spec_channel.direction]
         offers = []
         for candidate in drawn.values():
             action_id = candidate.action.id
@@ -408,7 +602,7 @@ def simulate_decisions(world: SampleWorld, n: int) -> Iterator[Decision]:
                 suitable = policy_rng.random() < POLICY_PASS["suitability"]
                 passed[action_id] = (eligible, applicable, suitable)
             eligible, applicable, suitable = passed[action_id]
-            treatment = rng.choices(candidate.treatments, candidate.shares)[0]
+            treatment = rng.choices(candidate.treatments, _treatment_shares(world, channel, day, candidate))[0]
             affinity = exp(sigma * rng.gauss(0.0, 1.0) - sigma * sigma / 2)
             effects = world.action_effects(action_id, *channel) if action_id in storied else None
             rate_effect = 1.0 if effects is None else effects[day][1]
@@ -436,34 +630,29 @@ def simulate_decisions(world: SampleWorld, n: int) -> Iterator[Decision]:
         chosen = _rank(group, offers)[:count]
         experiment = "Conversion-Control" if rng.random() < _CONVERSION_CONTROL_SHARE else "Conversion-Test"
 
+        steer = steering.get((group, channel))
+        # Arms of a planted experiment that hold about 1 percent of the customers get their
+        # expected number of positive outcomes, not a drawn one, so the lift shows in a small sample.
+        level_key = (group, channel)
+        evened = steer is not None or (_CONTROL_OF.get(group), channel) in steering
         exposures = []
         for rank, offer in enumerate(chosen):
-            candidate = offer.candidate
-            open_probability = min(1.0, max(offer.probability, 0.08 + 4 * offer.probability))
-            open_score = None
-            if spec_channel.open_event:
-                open_score = _noisy(open_probability, _score_noise(state.auc, candidate.technique), rng)
             shown = when + timedelta(seconds=rank)
-            events: list[tuple[datetime, str, float | None]] = [
-                (shown, IMPRESSION_OUTCOME[spec_channel.direction], None)
-            ]
-            positive_time = None
-            if spec_channel.open_event:
-                if rng.random() < open_probability:
-                    opened = shown + timedelta(minutes=rng.expovariate(1 / 360))
-                    events.append((opened, "Opened", None))
-                    if rng.random() < offer.probability / open_probability:
-                        positive_time = opened + timedelta(minutes=rng.expovariate(1 / 20))
-            elif rng.random() < offer.probability:
-                delay = rng.expovariate(1 / spec_channel.response_delay_minutes)
-                positive_time = shown + timedelta(minutes=delay)
-            if positive_time is not None:
-                events.append((positive_time, positive, candidate.value))
-                if rng.random() < _CONVERSION[experiment]:
-                    converted = positive_time + timedelta(hours=rng.expovariate(1 / 30))
-                    if converted < end:
-                        events.append((converted, "Conversion", None))
-            exposures.append(_Exposure(offer, open_score, events))
+            accept = offer.probability
+            open_score, events = _respond(rng, offer, accept, shown, spec_channel, state.auc, experiment, end)
+            if evened:
+                # The draws above keep the stream of every other decision as it is without a planted lift.
+                if steer is not None:
+                    accept = min(0.95, accept * steer[0] * offer.candidate.value ** steer[1])
+                if level_key not in levels:
+                    offset = entity_rng(world.seed, "ih", "lift", str(n), group, *channel).random()
+                    levels[level_key] = [offset, 0.0, 0.0, 0.0]
+                positive = _even_out(levels[level_key], accept, offer.candidate.value)
+                side = entity_rng(world.seed, "ih", "lift", str(n), str(index), str(rank))
+                open_score, events = _respond(
+                    side, offer, accept, shown, spec_channel, state.auc, experiment, end, positive
+                )
+            exposures.append(_Exposure(offer, accept, open_score, events))
         yield Decision(
             index, f"{10**17 + index}", subject_id, when, day, spec_channel, group, experiment, offers, exposures
         )
