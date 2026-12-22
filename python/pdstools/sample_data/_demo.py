@@ -176,6 +176,20 @@ class DemoData:
         return ValueFinder(value_finder(self.world, self.interactions))
 
     @cached_property
+    def subject_profiles(self) -> pl.LazyFrame:
+        """The attributes of every customer the decisions of :attr:`ih` are drawn for.
+
+        One row per customer, keyed by ``pySubjectID``, with the values the
+        customer has in :meth:`explanation_rows`. It also holds the
+        customers without an interaction.
+        """
+        from ._subjects import subject_profiles
+
+        if self.world is None:
+            raise ValueError("Only generated demo data has subject profiles.")
+        return subject_profiles(self.world, self.interactions)
+
+    @cached_property
     def score_distribution(self) -> pl.LazyFrame:
         """Score distributions of the predictions, in the ``Data-DM-Distribution`` shape.
 
@@ -284,9 +298,10 @@ class DemoData:
         return pl.DataFrame(rows, schema=_MODEL_COLUMNS, orient="row")
 
     def write_parquet(self, path: str | os.PathLike = ".", *, explained: int = DEFAULT_EXPLAINED) -> dict[str, Path]:
-        """Write the decision funnel, the explanations and the score distribution as Parquet files.
+        """Write the views without a Pega dataset export as Parquet files.
 
-        These views have no Pega dataset export here; :meth:`write_ds_export`
+        The decision funnel, the explanations, the score distribution, the
+        outcome counts and the subject profiles; :meth:`write_ds_export`
         writes the other views. The files can be read back with
         :meth:`pdstools.decision_analyzer.DecisionAnalyzer.from_decision_analyzer` and, per
         configuration folder, :meth:`pdstools.explanations.Explanations.from_aggregates`.
@@ -301,7 +316,8 @@ class DemoData:
         Returns
         -------
         dict[str, Path]
-            Written file per view: ``decision_analyzer``, ``score_distribution``, ``outcome_counts`` and, for every
+            Written file per view: ``decision_analyzer``, ``score_distribution``, ``outcome_counts``,
+            ``subject_profiles`` and, for every
             Gradient Boost configuration that scores offers,
             ``explanations/<configuration>/contributions``, ``.../overall``
             and ``.../contextual``.
@@ -313,6 +329,7 @@ class DemoData:
         from ._decisions import decision_funnel
         from ._distribution import score_distributions
         from ._explanations import explanation_aggregates, explanation_rows, gradient_boost_configurations
+        from ._subjects import subject_profiles
 
         folder = Path(path)
         folder.mkdir(parents=True, exist_ok=True)
@@ -324,6 +341,8 @@ class DemoData:
         score_distributions(self.world).collect().write_parquet(files["score_distribution"])
         files["outcome_counts"] = folder / "actuals.parquet"
         outcome_counts(self.world).collect().write_parquet(files["outcome_counts"])
+        files["subject_profiles"] = folder / "subject_profiles.parquet"
+        subject_profiles(self.world, self.interactions).collect().write_parquet(files["subject_profiles"])
         for configuration in gradient_boost_configurations(self.world.spec):
             target = folder / "explanations" / configuration
             target.mkdir(parents=True, exist_ok=True)

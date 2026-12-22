@@ -21,6 +21,7 @@ import polars as pl
 
 from ._adm import _runs_to_end
 from ._random import entity_rng, entity_seed
+from ._subjects import subject_population
 
 if TYPE_CHECKING:
     import random
@@ -46,7 +47,6 @@ _CANDIDATES = 8
 _CHALLENGER_NOISE_FACTOR = 0.55
 _CONVERSION = {"Conversion-Test": 0.3, "Conversion-Control": 0.2}
 _CONVERSION_CONTROL_SHARE = 0.2
-_SUBJECTS_PER_INTERACTION = 1 / 3
 _FIRST_SECOND = 6 * 3600
 _LAST_SECOND = 23 * 3600
 
@@ -354,7 +354,7 @@ def simulate_decisions(world: SampleWorld, n: int) -> Iterator[Decision]:
     storied = {s.action_id for s in world.spec.stories if s.action_id is not None}
     shares = _channel_shares(world)
     names, weights = list(shares), list(shares.values())
-    subjects = max(1, round(n * _SUBJECTS_PER_INTERACTION))
+    subject_ids = subject_population(world.spec, n)
     start = datetime.combine(world.dates[0], time())
 
     plan = []
@@ -363,7 +363,7 @@ def simulate_decisions(world: SampleWorld, n: int) -> Iterator[Decision]:
         days = channel_days[channel]
         day = rng.choices(range(world.days), [d.volume for d in days])[0]
         second = rng.randrange(_FIRST_SECOND, _LAST_SECOND)
-        subject = rng.randrange(subjects)
+        subject = rng.randrange(len(subject_ids))
         plan.append((day, second, channel, subject))
     plan.sort()
 
@@ -382,7 +382,7 @@ def simulate_decisions(world: SampleWorld, n: int) -> Iterator[Decision]:
             groups.clear()
             policies.clear()
             current_period = period
-        subject_id = f"CUST-{subject:07d}"
+        subject_id = subject_ids[subject]
         group = groups.get((subject, period))
         if group is None:
             group = groups[(subject, period)] = ia_group(world.seed, subject_id, period)

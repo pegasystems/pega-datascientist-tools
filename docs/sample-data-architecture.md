@@ -22,7 +22,8 @@ spec (immutable catalog)  →  world (noise-free truth per channel-day)  →  vi
 _spec, _actions, _treatments,   _world                                   _prediction, _adm, _binning,
 _predictors, _configurations,                                            _ih, _impact, _counts,
 _stories, _calendar, _random                                             _decisions, _explanations,
-                                                                         _distribution, _valuefinder, _actuals
+                                                                         _distribution, _valuefinder, _actuals,
+                                                                         _subjects
                                                                          → _demo.demo_data()
 ```
 
@@ -114,6 +115,10 @@ world of the same seed.
 - The Value Finder view (`_valuefinder`) has one row per customer of the
   Interaction History and stage reached; its `Arbitration` row is the first
   offer of the customer's last interaction (`test_sample_valuefinder.py`).
+- The subjects (`_subjects`) are the population the decisions are drawn for.
+  Their attributes come from one random stream per subject identifier, so the
+  Subject Profile view and the explanations have the same values
+  (`test_sample_subjects.py`).
 - The score distribution (`_distribution`) counts, per prediction and day, the
   responses of the prediction snapshots: the labels of an output add up to the
   snapshot total, and the `Control` group is the Control arm

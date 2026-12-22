@@ -11,13 +11,14 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from ._adm import APPLIES_TO_CLASS, AdmModel, adm_models
-from ._binning import _cdf, _decimals, _symbols, feature_importances
+from ._binning import _cdf, _symbols, feature_importances
 from ._ih import simulate_decisions
 from ._random import entity_rng
+from ._subjects import SUBJECT_FAMILIES as _SUBJECT_FAMILIES
+from ._subjects import predictor_value as _value
+from ._subjects import subject_attributes
 
 if TYPE_CHECKING:
-    from random import Random
-
     from ..explanations.Explanations import Explanations
     from ._spec import SampleSpec
     from ._world import SampleWorld
@@ -34,7 +35,6 @@ _AMPLITUDE = 0.05
 _NOISE = 0.25
 _MISSING_EFFECT_SD = 0.6
 _MODEL_VARIATION = 0.3
-_SUBJECT_FAMILIES = ("customer", "account", "external_model")
 _DECILES = 10
 _SCORE_RANGE = (1e-6, 1 - 1e-6)
 
@@ -176,18 +176,6 @@ def _effects(world: SampleWorld, model: AdmModel, predictors: dict[str, Predicto
     return effects
 
 
-def _value(predictor: Predictor, rng: Random) -> str | float | None:
-    """One value of a predictor; ``None`` when it is missing."""
-    distribution = predictor.distribution
-    missing = predictor.missing_probability or 0.0
-    if distribution is None or missing >= 1.0 or rng.random() < missing:
-        return None
-    if predictor.data_type == "symbolic":
-        return rng.choices(_symbols(predictor), distribution.weights)[0]
-    i = rng.choices(range(len(distribution.weights)), distribution.weights)[0]
-    return round(rng.uniform(distribution.edges[i], distribution.edges[i + 1]), _decimals(predictor))
-
-
 def _unit_effect(effect: _Effect, predictor: Predictor, value: str | float | None) -> float:
     """Effect of a value with a mean size of about one over the predictor's values."""
     if value is None:
@@ -281,12 +269,7 @@ def explanation_rows(
             effects[model.model_id] = _effects(world, model, predictors)
         active = effects[model.model_id]
         if offer.subject_id not in attributes:
-            # Drawn for every predictor of the specification, so that a subject
-            # has the same attributes whichever configuration is explained.
-            rng = entity_rng(world.seed, "explanations", "subject", offer.subject_id)
-            attributes[offer.subject_id] = {
-                p.id: _value(p, rng) for p in spec.predictors if p.family in _SUBJECT_FAMILIES
-            }
+            attributes[offer.subject_id] = subject_attributes(world, offer.subject_id)
         subject = attributes[offer.subject_id]
         rng = entity_rng(world.seed, "explanations", "offer", offer.interaction_id, model.model_id)
 

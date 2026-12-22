@@ -110,6 +110,12 @@ the best action left after eligibility, applicability and suitability, and the
 offer shown after arbitration. A customer for whom no action is left drops out
 from that stage on.
 
+``demo.subject_profiles`` has one row per customer, with ``pySubjectID`` and
+the customer, account and external-model predictors of the specification. A
+customer has the same values in the explanations. The identifiers are invented
+unless ``SampleSpec.subject_ids`` names those of an existing customer table.
+``demo.write_parquet`` writes it as ``subject_profiles.parquet``.
+
 ``demo.outcome_counts`` has the daily counts per treatment and outcome in the
 shape of the aggregated ``actuals`` table that Customer Decision Hub analytics
 read: ``demo.interaction_counts`` with one row per outcome (impressions,

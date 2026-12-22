@@ -31,6 +31,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   sample world in the shape of the aggregated `actuals` table of Customer
   Decision Hub analytics; `DemoData.write_parquet` writes it as
   `actuals.parquet`.
+- `DemoData.subject_profiles`: the attributes of the customers of the sample
+  world, one row per customer, equal to the values in the explanations;
+  `DemoData.write_parquet` writes them as `subject_profiles.parquet`.
+  `SampleSpec.subject_ids` generates the sample data for the customers of an
+  existing table instead of invented ones.
 - `ValueFinder.from_mock_data` and `DemoData.value_finder`: a Value Finder
   view of the sample world, for the customers of the Interaction History.
 - `DemoData.score_distribution`: score distributions of the sample
