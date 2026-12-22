@@ -32,7 +32,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Decision Hub analytics; `DemoData.write_parquet` writes it as
   `actuals.parquet`.
 - `DemoData.subject_profiles`: the attributes of the customers of the sample
-  world, one row per customer, equal to the values in the explanations;
+  world, one row per customer, equal to the values in the explanations, and
+  with values for the fields that are no model input (age, gender, opt-ins,
+  vulnerability flags, account terms). The built-in specification no longer
+  has 28 unused name, address, contact and identity fields;
   `DemoData.write_parquet` writes them as `subject_profiles.parquet`.
   `SampleSpec.subject_ids` generates the sample data for the customers of an
   existing table instead of invented ones.

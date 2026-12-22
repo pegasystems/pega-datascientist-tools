@@ -163,7 +163,13 @@ def test_versioned_snapshot_source_matches_generated_data():
     assert snapshot.source == "snapshot"
     assert snapshot.world is None
     assert_frame_equal(snapshot.datamart.model_data.collect(), generated.datamart.model_data.collect())
-    assert_frame_equal(snapshot.datamart.predictor_data.collect(), generated.datamart.predictor_data.collect())
+    # Groups are numbered over every predictor of the specification, which has fewer unused ones
+    # than when the archives were written: the same groups in the same order, with other numbers.
+    same_groups = pl.col("GroupIndex").rank("dense")
+    assert_frame_equal(
+        snapshot.datamart.predictor_data.with_columns(same_groups).collect(),
+        generated.datamart.predictor_data.with_columns(same_groups).collect(),
+    )
     assert_frame_equal(snapshot.prediction.predictions.collect(), generated.prediction.predictions.collect())
     snapshot_ih = snapshot.ih.data.collect()
     generated_ih = generated.ih.data.collect().with_columns(pl.col("OutcomeTime").dt.truncate("1ms"))
