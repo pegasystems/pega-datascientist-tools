@@ -24,6 +24,7 @@ def test_exported_names():
     assert set(sample_data.__all__) == {
         "DEFAULT_SPEC",
         "DEMO_EXPERIMENTS",
+        "UPLUS_BANK_PREFERENCES",
         "Action",
         "ActionChannel",
         "Channel",
@@ -34,6 +35,7 @@ def test_exported_names():
         "ModelCase",
         "Predictor",
         "PredictorGroup",
+        "Preference",
         "SamplePlan",
         "SampleSpec",
         "SeededCases",

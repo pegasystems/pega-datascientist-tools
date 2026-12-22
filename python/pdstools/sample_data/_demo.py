@@ -149,6 +149,19 @@ class DemoData:
         ih.outcome_labels_used = outcome_labels(self.world)
         return ih
 
+    def training_set(self) -> pl.LazyFrame:
+        """One row per offer shown, with the subject's attributes and the outcome.
+
+        The rows are the exposures behind :attr:`ih`. Train a model on them
+        to find the preferences planted with ``SampleSpec.preferences``; the
+        specification is the truth to check the model against.
+        """
+        from ._preferences import training_set
+
+        if self.world is None or self.source != "generated":
+            raise ValueError("Only generated demo data has a training set.")
+        return training_set(self.world, self.interactions)
+
     @cached_property
     def decision_analyzer(self) -> DecisionAnalyzer:
         """Decision funnel of a part of the Interaction History decisions.

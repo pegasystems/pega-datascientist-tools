@@ -14,13 +14,14 @@ import hashlib
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from functools import cache
-from math import exp
+from math import exp, sqrt
 from typing import TYPE_CHECKING
 
 import polars as pl
 
 from ._adm import _runs_to_end
 from ._plan import resolved_plan
+from ._preferences import MINIMUM_REST, Preferences
 from ._random import entity_rng, entity_seed
 
 if TYPE_CHECKING:
@@ -552,6 +553,7 @@ def _simulate(
     day_volumes = {key: _day_volumes(world, key) for key in channels}
     subjects = max(1, round(n * _SUBJECTS_PER_INTERACTION))
     start = datetime.combine(world.dates[0], time())
+    preferences = Preferences(world, subjects) if world.spec.preferences else None
 
     plan = []
     for _ in range(n):
@@ -603,7 +605,15 @@ def _simulate(
                 passed[action_id] = (eligible, applicable, suitable)
             eligible, applicable, suitable = passed[action_id]
             treatment = rng.choices(candidate.treatments, _treatment_shares(world, channel, day, candidate))[0]
-            affinity = exp(sigma * rng.gauss(0.0, 1.0) - sigma * sigma / 2)
+            spread = rng.gauss(0.0, 1.0)
+            if preferences is None:
+                affinity = exp(sigma * spread - sigma * sigma / 2)
+            else:
+                # The preferences replace as much of the random spread as they explain,
+                # so the offers vary about as much as they do without preferences.
+                factor, explained = preferences.factor(subject, candidate.action, channel[0], treatment)
+                rest = sqrt(max(MINIMUM_REST * sigma * sigma, sigma * sigma - explained))
+                affinity = factor * exp(rest * spread - rest * rest / 2)
             effects = world.action_effects(action_id, *channel) if action_id in storied else None
             rate_effect = 1.0 if effects is None else effects[day][1]
             probability = min(0.95, treatment.baseline_probability * scale * affinity * rate_effect)
