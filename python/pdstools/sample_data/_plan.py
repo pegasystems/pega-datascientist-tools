@@ -54,7 +54,7 @@ _COLUMNS = (
 _KEY = _COLUMNS[:8]
 _SHOWN = 5
 
-PlanRow = tuple[date, str, str, str, str, str, str | None, str | None, int, int | None, float | None]
+_PlanRow = tuple[date, str, str, str, str, str, str | None, str | None, int, int | None, float | None]
 
 
 @dataclass(frozen=True)
@@ -65,38 +65,31 @@ class SamplePlan:
     counts of the models and the totals of the predictions then equal the
     plan on the days it covers; everything the plan does not hold is
     simulated as without a plan.
-
-    Parameters
-    ----------
-    rows : tuple of tuple
-        One tuple per plan row in the column order ``Day``, ``Channel``,
-        ``Direction``, ``Issue``, ``Group``, ``Name``, ``Treatment``,
-        ``Configuration``, ``Impressions``, ``Positives``, ``Performance``.
     """
 
-    rows: tuple[PlanRow, ...]
+    _rows: tuple[_PlanRow, ...]
     _hash: int = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
-        if not self.rows:
+        if not self._rows:
             raise ValueError("A plan needs at least one row.")
-        object.__setattr__(self, "_hash", hash(self.rows))
+        object.__setattr__(self, "_hash", hash(self._rows))
 
     def __hash__(self) -> int:
         return self._hash
 
     def __repr__(self) -> str:
-        return f"SamplePlan({len(self.rows)} rows, {self.first_day} to {self.last_day})"
+        return f"SamplePlan({len(self._rows)} rows, {self.first_day} to {self.last_day})"
 
     @property
     def first_day(self) -> date:
         """Earliest day of the plan."""
-        return min(row[0] for row in self.rows)
+        return min(row[0] for row in self._rows)
 
     @property
     def last_day(self) -> date:
         """Latest day of the plan."""
-        return max(row[0] for row in self.rows)
+        return max(row[0] for row in self._rows)
 
     @classmethod
     def from_frame(cls, frame: pl.DataFrame | pl.LazyFrame | str | os.PathLike) -> SamplePlan:
@@ -252,7 +245,7 @@ def resolved_plan(world: SampleWorld) -> ResolvedPlan | None:
     def refuse(reason: str, row: tuple) -> None:
         unknown.setdefault(reason, []).append(row)
 
-    for row in plan.rows:
+    for row in plan._rows:
         when, channel, direction, issue, group, name, treatment, configuration, impressions, positives, auc = row
         key = (channel, direction)
         day = day_index.get(when)
