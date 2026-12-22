@@ -105,7 +105,11 @@ def test_write_ds_export_round_trip(demo, tmp_path):
     assert actuals["AggregateCount"].dtype == pl.Int64
     assert actuals["AggregateCount"].min() > 0
     assert actuals["AggregateCount"].sum() == counts["record_count"].sum()
-    assert actuals["Value"].sum() == pytest.approx(counts["Value"].sum())
+    for column in ("Value", "pyPropensity", "FinalPropensity"):
+        assert actuals[column].dtype == pl.Float64
+        assert actuals[column].null_count() == counts[column].null_count()
+        assert actuals[column].sum() == pytest.approx(counts[column].sum())
+    assert actuals["pyPropensity"].sum() > 0
     assert actuals["pyApplication"].unique().to_list() == [demo.world.spec.application]
     assert actuals["pxOutcomeTime"].str.contains(r"^\d{8}T\d{6}\.\d{3} GMT$").all()
     assert set(actuals["pyOutcome"].unique()) == set(counts["pyOutcome"].unique())

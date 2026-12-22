@@ -348,9 +348,9 @@ def resolved_plan(world: SampleWorld) -> ResolvedPlan | None:
     # A channel that the plan names is covered from the plan's first to its last day:
     # a day without rows in between is a quiet day, not a gap to fill.
     span = frozenset(range(day_index[plan.first_day], day_index[plan.last_day] + 1))
-    for channel, channel_days in totals.items():
+    for channel_key, channel_days in totals.items():
         for day in span:
             channel_days.setdefault(day, 0)
-            per_day.setdefault(channel, {}).setdefault(day, {})
+            per_day.setdefault(channel_key, {}).setdefault(day, {})
     propensities = {key: total / shown for key, (total, shown) in given.items()}
     return ResolvedPlan(counts, dict.fromkeys(covered, span), totals, per_day, propensities)

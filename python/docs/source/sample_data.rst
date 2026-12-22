@@ -372,7 +372,8 @@ scenario, give the specification the lift you want to see: an
 of the test arm over the control arm, and optionally one channel.
 ``DEMO_EXPERIMENTS`` holds a ready set in which arbitration and adaptive models
 show a large gain, while propensity-only, lever and engagement-policy
-comparisons show small ones in different directions:
+comparisons show small ones in different directions. The set is provisional: it
+becomes one of the scenario presets once those exist:
 
 .. code-block:: python
 

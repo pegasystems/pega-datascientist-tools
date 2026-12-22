@@ -145,7 +145,9 @@ DEMO_EXPERIMENTS = (
 )
 """A demonstration story for the five experiments: arbitration and models win
 clearly, arbitrating on propensity alone gets more accepts but less value,
-and levers and engagement policies cost a little."""
+and levers and engagement policies cost a little.
+
+Provisional: it becomes one of the scenario presets once those exist."""
 
 
 @dataclass(frozen=True)
