@@ -41,6 +41,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   channels, issues, groups, actions and treatments of the U+ Bank sample
   application, as a worked example of `demo_data(spec=...)` that gives every
   view. The names are read from `data/sample_catalogs/uplus_bank.json`.
+- `SampleSpec.subject_ids`: the sample data can be generated for the
+  customers of an existing table instead of invented ones. A catalog file
+  for `uplus_bank_spec(catalog=...)` passes them as `subjects`.
+- A catalog file for `uplus_bank_spec(catalog=...)` can list `predictors`
+  (name, type, and optionally a range or values): the models, the predictor
+  binning and the explanations then use the caller's fields in place of the
+  built-in customer fields.
+- `SampleSpec.engagement_policies` and `SampleSpec.action_context` (catalog
+  keys `engagement_policies` and `action_context`): the decision funnel then
+  drops an offer on an engagement policy criterion only where the
+  application has one (for all groups, for a group or for an action), and names the components after the caller's context.
 - Sample data stories for a caller's catalog: `Story.volume_multiplier` plants
   a volume outage or surge on a channel and `Story.action_id` restricts a
   story to one action.

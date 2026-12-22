@@ -354,7 +354,8 @@ def simulate_decisions(world: SampleWorld, n: int) -> Iterator[Decision]:
     storied = {s.action_id for s in world.spec.stories if s.action_id is not None}
     shares = _channel_shares(world)
     names, weights = list(shares), list(shares.values())
-    subjects = max(1, round(n * _SUBJECTS_PER_INTERACTION))
+    subject_ids = world.spec.subject_ids
+    subjects = len(subject_ids) or max(1, round(n * _SUBJECTS_PER_INTERACTION))
     start = datetime.combine(world.dates[0], time())
 
     plan = []
@@ -382,7 +383,7 @@ def simulate_decisions(world: SampleWorld, n: int) -> Iterator[Decision]:
             groups.clear()
             policies.clear()
             current_period = period
-        subject_id = f"CUST-{subject:07d}"
+        subject_id = subject_ids[subject] if subject_ids else f"CUST-{subject:07d}"
         group = groups.get((subject, period))
         if group is None:
             group = groups[(subject, period)] = ia_group(world.seed, subject_id, period)
@@ -406,7 +407,18 @@ def simulate_decisions(world: SampleWorld, n: int) -> Iterator[Decision]:
                 eligible = policy_rng.random() < POLICY_PASS["eligibility"]
                 applicable = policy_rng.random() < POLICY_PASS["applicability"]
                 suitable = policy_rng.random() < POLICY_PASS["suitability"]
-                passed[action_id] = (eligible, applicable, suitable)
+                # A criterion that no policy of the action has cannot drop it.
+                action = candidate.action
+                criteria = (
+                    world.spec.policy_criteria(action.issue, action.group, action.name)
+                    | world.spec.policy_criteria(action.issue, action.group)
+                    | world.spec.policy_criteria()
+                )
+                passed[action_id] = (
+                    eligible or "Eligibility" not in criteria,
+                    applicable or "Applicability" not in criteria,
+                    suitable or "Suitability" not in criteria,
+                )
             eligible, applicable, suitable = passed[action_id]
             treatment = rng.choices(candidate.treatments, candidate.shares)[0]
             affinity = exp(sigma * rng.gauss(0.0, 1.0) - sigma * sigma / 2)
