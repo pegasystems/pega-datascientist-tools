@@ -112,7 +112,11 @@ from that stage on.
 
 ``demo.subject_profiles`` has one row per customer, with ``pySubjectID`` and
 the predictors of the specification that describe the subject. A
-customer has the same values in the explanations. The identifiers are invented
+customer has the same values in the explanations. It also has the fields that
+are deliberately no model input, such as age, gender, the contact opt-ins and
+the vulnerability flags, for engagement policies and fairness checks. Birth,
+start and account opening dates agree with the age and the relationship
+lengths. There are no names, addresses or contact details. The identifiers are invented
 unless ``SampleSpec.subject_ids`` names those of an existing customer table.
 ``demo.write_parquet`` writes it as ``subject_profiles.parquet``.
 

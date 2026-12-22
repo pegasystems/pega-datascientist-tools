@@ -16,7 +16,8 @@ from dataclasses import MISSING, fields, is_dataclass
 from functools import cache
 from pathlib import Path
 from types import UnionType
-from typing import TYPE_CHECKING, Any, Literal, Union, get_args, get_origin, get_type_hints
+from typing import TYPE_CHECKING, Any, Literal, get_args, get_origin, get_type_hints
+from typing import Union as TypingUnion  # noqa: TID251 - what ``Literal[...] | None`` is before Python 3.14
 
 from ..utils.namespaces import MissingDependenciesException
 from ._spec import SampleSpec
@@ -102,10 +103,14 @@ def _expected(where: str, what: str, value: object) -> ValueError:
     return ValueError(f"{where}: expected {what}, got {_describe(value)}.")
 
 
+def _is_record(hint: Any) -> bool:
+    return isinstance(hint, type) and is_dataclass(hint)
+
+
 def _convert(hint: Any, value: Any, where: str) -> Any:
     """Return a value of the file as the type of its field, or say where and why it is not one."""
     origin, arguments = get_origin(hint), get_args(hint)
-    if origin in (Union, UnionType):
+    if origin in (TypingUnion, UnionType):
         return _convert(_member(arguments, value), value, where)
     if origin is Literal:
         if value not in arguments:
@@ -124,7 +129,7 @@ def _convert(hint: Any, value: Any, where: str) -> Any:
         )
     if origin is Mapping:
         return {name: _convert(arguments[1], item, f"{where}.{name}") for name, item in value.items()}
-    if is_dataclass(hint):
+    if _is_record(hint):
         return _record(hint, value, where)
     accepted = (int, float) if hint is float else hint
     if not isinstance(value, accepted) or (isinstance(value, bool) and hint is not bool):
@@ -135,8 +140,8 @@ def _convert(hint: Any, value: Any, where: str) -> Any:
 def _member(members: tuple[Any, ...], value: Any) -> Any:
     """The member of a union that a value of the file is meant for."""
     if isinstance(value, Mapping):
-        records = [m for m in members if get_origin(m) is Mapping or is_dataclass(m)]
-        candidates = sorted(records, key=lambda m: -len(value.keys() & _hints(m).keys()) if is_dataclass(m) else 0)
+        records = [m for m in members if get_origin(m) is Mapping or _is_record(m)]
+        candidates = sorted(records, key=lambda m: -len(value.keys() & _hints(m).keys()) if _is_record(m) else 0)
     elif isinstance(value, list):
         candidates = [m for m in members if get_origin(m) is tuple]
     else:
@@ -174,9 +179,8 @@ def _items(data: Mapping[str, Any], name: str, where: str) -> list[Any]:
     return value
 
 
-def _read_action(data: object, where: str, channels: Mapping[tuple[str, str], Channel]) -> tuple[Action, list]:
+def _read_action(data: Any, where: str, channels: Mapping[tuple[str, str], Channel]) -> tuple[Action, list]:
     head = _values(Action, data, where, ("channels",))
-    assert isinstance(data, Mapping)
     action_id = head.get("id", _action_id(head))
     rate = head.get("rate_multiplier", _defaults(Action)["rate_multiplier"])
     memberships, treatments = [], []
@@ -238,8 +242,9 @@ def parse(data: object) -> SampleSpec:
         action, owned = _read_action(item, f"actions[{i}]", channels)
         actions.append(action)
         treatments.extend(owned)
-    nothing: dict[str, Any] = dict.fromkeys(_NOTHING_BY_DEFAULT, ())
-    return SampleSpec(**{**nothing, **values, "actions": tuple(actions), "treatments": tuple(treatments)})
+    complete: dict[str, Any] = {**dict.fromkeys(_NOTHING_BY_DEFAULT, ()), **values}
+    complete |= {"actions": tuple(actions), "treatments": tuple(treatments)}
+    return SampleSpec(**complete)
 
 
 # Writing
@@ -258,7 +263,7 @@ def _same(left: object, right: object) -> bool:
 
 def _fields(record: Any, derived: Mapping[str, Any]) -> dict[str, Any]:
     """The fields of a record that a reader cannot fill in."""
-    cls = type(record)
+    cls: type = type(record)
     known = {**_defaults(cls), **derived}
     written = {}
     for field in fields(cls):

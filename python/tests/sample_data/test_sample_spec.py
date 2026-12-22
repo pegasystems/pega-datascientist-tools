@@ -13,7 +13,7 @@ def test_approved_catalog_manifest():
         "groups": 14,
         "actions": 110,
         "treatments": 532,
-        "predictors": 267,
+        "predictors": 239,
         "configurations": 7,
         "stories": 4,
         "model_contexts": 864,
@@ -131,7 +131,7 @@ def test_configured_predictor_counts_and_loans_subset():
     }
     assert loans < set(configurations["Web_Click_Through_Rate_GB"].predictor_ids)
     excluded = {p.id for p in DEFAULT_SPEC.predictors if not p.baseline_eligible}
-    assert len(excluded) == 57
+    assert len(excluded) == 29
     assert {"Customer.Age", "Customer.Gender", "Customer.HasCriticalIllness"} <= excluded
     assert all(not excluded.intersection(c.predictor_ids) for c in DEFAULT_SPEC.configurations)
 

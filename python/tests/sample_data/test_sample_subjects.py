@@ -5,7 +5,8 @@ import dataclasses
 import polars as pl
 import pytest
 from pdstools.sample_data import demo_data
-from pdstools.sample_data._subjects import subject_profiles
+from pdstools.sample_data._random import entity_rng
+from pdstools.sample_data._subjects import predictor_value, subject_predictors, subject_profiles
 from pdstools.sample_data._world import sample_world
 from polars.testing import assert_frame_equal
 
@@ -65,6 +66,62 @@ def test_attributes_do_not_depend_on_the_other_subjects(custom_spec):
     some = sample_world(end="canonical", spec=dataclasses.replace(custom_spec, subject_ids=NAMED[5:9]))
     every = sample_world(end="canonical", spec=dataclasses.replace(custom_spec, subject_ids=NAMED))
     assert_frame_equal(subject_profiles(some, 10), subject_profiles(every, 10).slice(5, 4))
+
+
+@pytest.fixture(scope="module")
+def bank():
+    return sample_world(end="canonical")
+
+
+@pytest.fixture(scope="module")
+def bank_profiles(bank):
+    return subject_profiles(bank, 9_000).collect()
+
+
+def test_every_field_of_the_built_in_specification_has_values(bank, bank_profiles):
+    share = {p.id: p.missing_probability or 0.0 for p in bank.spec.predictors}
+    share["Customer.RelationshipStartDate"] = share["Customer.RelationshipLengthDays"]
+    share["Account.AccountOpenDate"] = share["Account.RelationshipLengthDays"]
+    for name in bank_profiles.columns[2:]:
+        assert bank_profiles[name].null_count() / bank_profiles.height == pytest.approx(share[name], abs=0.04), name
+
+
+def test_fields_that_are_no_model_input_do_not_change_the_model_inputs(bank, bank_profiles):
+    inputs = [p for p in bank.spec.predictors if p.baseline_eligible]
+    without = sample_world(end="canonical", spec=dataclasses.replace(bank.spec, predictors=tuple(inputs)))
+    expected = subject_profiles(without, 9_000).collect()
+    assert len(expected.columns) < len(bank_profiles.columns)
+    assert_frame_equal(bank_profiles.select(expected.columns), expected)
+
+
+def test_values_are_those_of_a_single_draw(bank, bank_profiles):
+    inputs = [p for p in subject_predictors(bank.spec) if p.baseline_eligible]
+    for row in bank_profiles.head(50).iter_rows(named=True):
+        rng = entity_rng(bank.seed, "explanations", "subject", row["pySubjectID"])
+        assert {p.id: row[p.id] for p in inputs} == {p.id: predictor_value(p, rng) for p in inputs}
+
+
+def test_identifiers_and_dates_agree_with_the_other_fields(bank, bank_profiles):
+    end = bank.dates[-1]
+    dates = bank_profiles.with_columns(
+        pl.col("^.*(Date)$").str.to_date("%Y%m%d"),
+        updated=pl.col("Customer.CreditScoreUpdatedTime").str.slice(0, 8).str.to_date("%Y%m%d"),
+    )
+    assert (dates["Customer.CustomerID"] == dates["pySubjectID"]).all()
+    assert dates["Account.AccountID"].n_unique() == dates.height
+    birthday = pl.col("Customer.BirthDate")
+    age = end.year - birthday.dt.year() - (pl.lit(end) < birthday.dt.replace(year=end.year)).cast(int)
+    assert dates.select((age == pl.col("Customer.Age")).all()).item()
+    for start, length in (
+        ("Customer.RelationshipStartDate", "Customer.RelationshipLengthDays"),
+        ("Account.AccountOpenDate", "Account.RelationshipLengthDays"),
+    ):
+        assert dates.select(((pl.lit(end) - pl.col(start)).dt.total_days() == pl.col(length)).all()).item()
+        assert dates[start].is_null().equals(dates[length].is_null(), check_names=False)
+    assert dates.select((birthday <= pl.col("Customer.RelationshipStartDate")).all()).item()
+    assert dates.select((pl.col("Account.DueDate") > end).all() & (pl.col("Account.MaturityDate") > end).all()).item()
+    old = (pl.lit(end) - pl.col("updated")).dt.total_days() > 90
+    assert dates.select((old == (pl.col("Customer.IsCreditScoreStale") == "true")).all()).item()
 
 
 @pytest.mark.parametrize("subjects", [("A", "A"), ("A", " "), ("A", 1)])
