@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
 Direction = Literal["Inbound", "Outbound"]
 Technique = Literal["NaiveBayes", "GradientBoost"]
-Family = Literal["customer", "account", "clickstream", "ih", "param", "external_model"]
+AttributeValue = str | int | float | bool | tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -28,9 +29,9 @@ class Channel:
     """Daily opportunity target, absent for a window-total target."""
     window_responses: int | None
     """Total opportunity target for the canonical window, if applicable."""
-    rationale: str
+    rationale: str = ""
     """Reason this channel is in the demo."""
-    serves: tuple[str, ...]
+    serves: tuple[str, ...] = ()
     """Report sections or demonstrations exercised."""
     target_lift: float = 0.4
     """Mature model lift over random selection."""
@@ -106,10 +107,12 @@ class Action:
     """Native model-category proposal for the specialized route."""
     channels: tuple[ActionChannel, ...]
     """Explicit channel memberships."""
-    rationale: str
+    rationale: str = ""
     """Reason for this catalog row."""
-    serves: tuple[str, ...]
+    serves: tuple[str, ...] = ()
     """Demonstrations exercised by this action."""
+    description: str | None = None
+    """What the action offers, in plain text."""
 
 
 @dataclass(frozen=True)
@@ -134,6 +137,20 @@ class Treatment:
     """Share within the action/channel; sibling shares total one."""
     baseline_probability: float
     """Literal mature response probability."""
+    description: str | None = None
+    """The text of the offer, as a customer reads it."""
+    attributes: Mapping[str, AttributeValue] | tuple[tuple[str, AttributeValue], ...] = ()
+    """What the treatment is about, for example its theme and tone: one value
+    or several strings per attribute. Pass a mapping; it is stored as pairs
+    ordered by name, so that the record stays immutable. Attributes describe
+    the treatment and are not predictors."""
+
+    def __post_init__(self) -> None:
+        pairs = self.attributes.items() if isinstance(self.attributes, Mapping) else self.attributes
+        frozen = {name: tuple(value) if isinstance(value, list) else value for name, value in pairs}
+        if len(frozen) != len(self.attributes):
+            raise ValueError(f"{self.id} has two values for the same attribute.")
+        object.__setattr__(self, "attributes", tuple(sorted(frozen.items(), key=lambda pair: pair[0])))
 
 
 @dataclass(frozen=True)
@@ -156,16 +173,14 @@ class Predictor:
 
     id: str
     """Python/export-facing predictor name."""
-    family: Family
-    """Predictor family with shared rationale and latent drivers."""
+    family: str
+    """Name of the :class:`PredictorGroup` the predictor belongs to."""
     data_type: Literal["numeric", "symbolic"]
     """Predictor data type."""
     baseline_eligible: bool
     """Whether general configurations may use this field."""
     exclusion_reason: str | None
     """Why the field is excluded from the general baseline."""
-    loan_allowed: bool
-    """Membership in the stricter neutral Web Loans allowlist."""
     distribution: Distribution | None
     """Synthetic marginal shape; correlations are modeled separately."""
     missing_probability: float | None
@@ -182,12 +197,17 @@ class Predictor:
 class PredictorGroup:
     """Explain a predictor family's contribution to the demo."""
 
-    name: Family
-    """Family identifier."""
-    rationale: str
+    name: str
+    """Family identifier. The families ``customer``, ``clickstream``, ``ih``,
+    ``param`` and ``external_model`` have their own weight in the generated
+    predictor importance; every other name is neutral."""
+    rationale: str = ""
     """Why this family is configured."""
-    serves: tuple[str, ...]
+    serves: tuple[str, ...] = ()
     """Demonstrations exercised."""
+    level: Literal["subject", "interaction"] = "subject"
+    """What the predictors describe: the subject, with one value per subject
+    in every view, or the single interaction."""
 
 
 @dataclass(frozen=True)
@@ -208,9 +228,9 @@ class Configuration:
     """Whether day-zero actions may have pre-window feedback."""
     role: str
     """Standard, specialized or champion/challenger purpose."""
-    rationale: str
+    rationale: str = ""
     """Why this configuration exists."""
-    serves: tuple[str, ...]
+    serves: tuple[str, ...] = ()
     """Report sections or demonstrations exercised."""
     performance_plateau: float = 62.0
     """Mean AUC at which mature models of this configuration settle."""
@@ -322,9 +342,9 @@ class Story:
     """Multiplier on underlying response probability during the event."""
     positive_only: bool
     """Whether negative outcomes are delayed while positives continue."""
-    rationale: str
+    rationale: str = ""
     """Why the story is included."""
-    serves: tuple[str, ...]
+    serves: tuple[str, ...] = ()
     """Report sections or demonstrations exercised."""
     direction: Direction | None = None
     """Direction of the affected channel; ``None`` affects the channel name

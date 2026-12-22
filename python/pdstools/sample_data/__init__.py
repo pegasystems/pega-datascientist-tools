@@ -12,8 +12,9 @@ same world.
 By default the world is the built-in retail-banking catalog. Pass a
 :class:`SampleSpec` built from the records exported here to
 ``demo_data(spec=...)`` for the same views of your own channels, actions,
-treatments, model configurations and predictors. :func:`uplus_bank_spec` is
-such a specification on the catalog of the U+ Bank sample application.
+treatments, model configurations and predictors, or read one from a JSON or
+YAML file with :meth:`SampleSpec.load`. :func:`uplus_bank_spec` is such a
+specification on the catalog of the U+ Bank sample application.
 """
 
 from ._demo import DemoData, demo_data

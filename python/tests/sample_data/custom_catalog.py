@@ -60,7 +60,6 @@ CUSTOM_PREDICTORS = tuple(
         data_type,
         True,
         None,
-        False,
         _NUMERIC if data_type == "numeric" else _SYMBOLIC,
         0.02,
         "relationship",
@@ -80,7 +79,13 @@ CUSTOM_PREDICTORS = tuple(
 )
 
 CUSTOM_GROUPS = tuple(
-    PredictorGroup(family, f"Invented {family} fields.", SERVES) for family in ("customer", "account", "ih", "param")
+    PredictorGroup(family, f"Invented {family} fields.", SERVES, level)
+    for family, level in (
+        ("customer", "subject"),
+        ("account", "subject"),
+        ("ih", "interaction"),
+        ("param", "interaction"),
+    )
 )
 
 _CONTEXT_KEYS = ("Issue", "Group", "Name", "Direction", "Channel", "Treatment")

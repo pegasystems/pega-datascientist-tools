@@ -54,7 +54,6 @@ def test_documented_example_gives_every_view():
         "numeric",
         True,
         None,
-        False,
         Distribution("binned_numeric", (0.5, 0.3, 0.2), (0, 12, 36, 120)),
         0.02,
         "relationship",

@@ -1,4 +1,4 @@
-"""Validated, immutable specification of the synthetic retail-banking catalog."""
+"""Validated, immutable specification of a synthetic world."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from collections import Counter
 from dataclasses import dataclass
 from itertools import pairwise
 from math import isclose, isfinite
+from typing import TYPE_CHECKING
 
 from ._actions import ACTIONS
 from ._calendar import DEFAULT_DAYS
@@ -26,6 +27,9 @@ from .schema import (
     Story,
     Treatment,
 )
+
+if TYPE_CHECKING:
+    import os
 
 CHANNELS = (
     Channel(
@@ -104,16 +108,19 @@ PREDICTOR_GROUPS = (
         "clickstream",
         "Correlated engagement windows; only neutral own-Web activity is permitted for Loans.",
         ("engagement", "correlation_groups", "specialized_models"),
+        level="interaction",
     ),
     PredictorGroup(
         "ih",
         "Channel-specific historical response summaries and recency drivers.",
         ("predictor_importance", "champion_challenger", "specialized_models"),
+        level="interaction",
     ),
     PredictorGroup(
         "param",
         "Synthetic creative and placement attributes, shared across modeling techniques.",
         ("predictor_importance", "symbolic_binning", "specialized_models"),
+        level="interaction",
     ),
     PredictorGroup(
         "external_model",
@@ -152,7 +159,7 @@ Provisional: it becomes one of the scenario presets once those exist."""
 
 @dataclass(frozen=True)
 class SampleSpec:
-    """Keep the approved catalog and its policy constraints together.
+    """The configuration of a synthetic world: its catalog and what is planted in it.
 
     All nested records contain tuples rather than mutable dictionaries or lists.
     Constructing a modified specification validates cross-references immediately.
@@ -161,6 +168,9 @@ class SampleSpec:
     Every field defaults to the built-in retail-banking catalog. A caller
     with their own catalog passes every field; ``stories=()`` and
     ``cases=()`` give a control world in which nothing is planted.
+
+    A specification is also a file: :meth:`save` writes one and :meth:`load`
+    reads it.
     """
 
     channels: tuple[Channel, ...] = CHANNELS
@@ -213,10 +223,6 @@ class SampleSpec:
         _unique(tuple(p.id for p in self.predictors), "Predictor")
         _unique(tuple(p.name for p in self.predictor_groups), "Predictor group")
         _unique(tuple(s.name for s in self.stories), "Story")
-        for records in (self.channels, self.configurations, self.actions, self.predictor_groups, self.stories):
-            for record in records:
-                if not record.rationale.strip() or not record.serves or any(not tag.strip() for tag in record.serves):
-                    raise ValueError(f"{record.name} must have a rationale and non-empty serves tags.")
         for channel in self.channels:
             _probability(channel.baseline_probability, channel.name)
             targets = (channel.daily_responses, channel.window_responses)
@@ -259,6 +265,53 @@ class SampleSpec:
             ):
                 raise ValueError(f"{story.name} needs an action of its channel and cannot be positive-only.")
         self._validate_cases()
+
+    @staticmethod
+    def load(path: str | os.PathLike) -> SampleSpec:
+        """Read a specification from a configuration file.
+
+        The file holds the catalog as a hierarchy: actions with their channels,
+        and in each channel the treatments. Only what differs from the defaults
+        has to be there. Nothing is taken from the built-in catalog, and
+        without ``stories`` and ``cases`` nothing is planted.
+
+        Parameters
+        ----------
+        path : str or os.PathLike
+            A JSON file, or a YAML file when the name ends in ``.yaml`` or
+            ``.yml`` (this needs ``pyyaml``).
+
+        Returns
+        -------
+        SampleSpec
+            Pass it to ``demo_data(spec=...)``.
+
+        Raises
+        ------
+        ValueError
+            If the file has an unknown or missing field or a value of the
+            wrong type, with its place in the file; or if the specification
+            is not consistent.
+        """
+        from ._configuration_file import read
+
+        return read(path)
+
+    def save(self, path: str | os.PathLike) -> None:
+        """Write the specification to a configuration file.
+
+        :meth:`load` gives an equal specification back. Values that follow
+        from other values, or equal the default, are left out.
+
+        Parameters
+        ----------
+        path : str or os.PathLike
+            The file to write: YAML when the name ends in ``.yaml`` or
+            ``.yml``, JSON otherwise.
+        """
+        from ._configuration_file import write
+
+        write(self, path)
 
     def _validate_cases(self) -> None:
         channels = {c.name for c in self.channels}
@@ -334,15 +387,13 @@ class SampleSpec:
         families = {p.name for p in self.predictor_groups}
         for predictor in self.predictors:
             if predictor.family not in families:
-                raise ValueError(f"{predictor.id} has no predictor-group rationale.")
+                raise ValueError(f"{predictor.id} has no predictor group: {predictor.family}.")
             if predictor.baseline_eligible:
                 if predictor.distribution is None or predictor.missing_probability is None:
                     raise ValueError(f"{predictor.id} needs a distribution and missing probability.")
                 _probability(predictor.missing_probability, f"{predictor.id} missingness")
             elif not predictor.exclusion_reason:
                 raise ValueError(f"{predictor.id} needs an exclusion reason.")
-            if predictor.loan_allowed and not predictor.baseline_eligible:
-                raise ValueError(f"{predictor.id} cannot be allowed for Loans but excluded from the baseline.")
             if predictor.latent_effect_size is not None and not isfinite(predictor.latent_effect_size):
                 raise ValueError(f"{predictor.id} must have a finite latent effect.")
             self._validate_distribution(predictor)
@@ -353,8 +404,6 @@ class SampleSpec:
             for predictor_id in configuration.predictor_ids:
                 if predictor_id not in predictors or not predictors[predictor_id].baseline_eligible:
                     raise ValueError(f"{configuration.name} uses an unknown or excluded predictor: {predictor_id}.")
-                if configuration.role == "single-group specialization" and not predictors[predictor_id].loan_allowed:
-                    raise ValueError(f"{configuration.name} violates the Loans allowlist: {predictor_id}.")
 
     @staticmethod
     def _validate_distribution(predictor: Predictor) -> None:

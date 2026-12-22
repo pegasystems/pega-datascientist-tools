@@ -111,7 +111,7 @@ offer shown after arbitration. A customer for whom no action is left drops out
 from that stage on.
 
 ``demo.subject_profiles`` has one row per customer, with ``pySubjectID`` and
-the customer, account and external-model predictors of the specification. A
+the predictors of the specification that describe the subject. A
 customer has the same values in the explanations. The identifiers are invented
 unless ``SampleSpec.subject_ids`` names those of an existing customer table.
 ``demo.write_parquet`` writes it as ``subject_profiles.parquet``.
@@ -148,12 +148,67 @@ Your own catalog
 ----------------
 
 ``demo_data(spec=...)`` generates the same views for another catalog: your
-own channels, actions, treatments, model configurations and predictors. A
-:class:`pdstools.sample_data.SampleSpec` is built from the immutable records
-exported by :mod:`pdstools.sample_data`. Identifiers are yours and pass
-through: ``DemoData.models`` lists every model with its ``ModelID`` in the
-datamart view next to the action and treatment identifiers of the
-specification.
+own channels, actions, treatments, model configurations and predictors.
+Identifiers are yours and pass through: ``DemoData.models`` lists every model
+with its ``ModelID`` in the datamart view next to the action and treatment
+identifiers of the specification.
+
+The catalog can be a configuration file:
+
+.. code-block:: yaml
+
+    application: Invented
+    application_version: 01.01.01
+    subject_type: Invented-Data-Subscriber
+    channels:
+      - {name: Kiosk, direction: Inbound, baseline_probability: 0.05, daily_responses: 4000}
+    configurations:
+      - {name: Kiosk_Accept, technique: NaiveBayes, predictor_ids: [Subscriber.TenureMonths]}
+    predictor_groups:
+      - {name: subscription}
+    predictors:
+      - id: Subscriber.TenureMonths
+        family: subscription
+        data_type: numeric
+        latent_effect_size: 0.3
+        distribution: {kind: binned_numeric, weights: [0.5, 0.3, 0.2], edges: [0, 12, 36, 120]}
+    actions:
+      - issue: Grow
+        group: Plans
+        name: FamilyPlan
+        rate_multiplier: 1.2
+        channels:
+          - channel: Kiosk
+            direction: Inbound
+            configuration: Kiosk_Accept
+            treatments:
+              - name: FamilyPlan_Hero
+                description: Everybody at home on one plan.
+                attributes: {tone: warm, keywords: [family, saving]}
+              - {name: FamilyPlan_Tile, rate_multiplier: 0.9}
+
+.. code-block:: python
+
+    from pdstools.sample_data import SampleSpec
+
+    demo = demo_data(spec=SampleSpec.load("world.yaml"))
+
+A name that ends in ``.json`` is read as JSON with the same fields; YAML needs
+the package ``pyyaml``. What can be derived can be left out: identifiers, the
+baselines of actions and treatments, and equal volume shares. Nothing is taken
+from the built-in catalog, and without ``stories`` and ``cases`` nothing is
+planted. An unknown field or a wrong value is an error that names its place in
+the file. ``SampleSpec.save`` writes the file, so
+``uplus_bank_spec().save("world.json")`` is a full example to start from.
+
+The name of a predictor group is free. Its ``level`` says whether the
+predictors describe the ``subject`` (the default: one value per subject in
+every view) or the single ``interaction``. The ``description`` of an action or
+treatment and the ``attributes`` of a treatment say what the offer is about;
+they are not predictors and do not change the generated data.
+
+The same catalog can be built in Python from the immutable records exported by
+:mod:`pdstools.sample_data`:
 
 .. code-block:: python
 
@@ -173,7 +228,7 @@ specification.
     tags = ("example",)
     kiosk = Channel("Kiosk", "Inbound", 0.05, 4_000, None, "In-store screen.", tags)
     tenure = Predictor(
-        "Subscriber.TenureMonths", "customer", "numeric", True, None, False,
+        "Subscriber.TenureMonths", "customer", "numeric", True, None,
         Distribution("binned_numeric", (0.5, 0.3, 0.2), (0, 12, 36, 120)),
         0.02, "relationship", "tenure", 0.3,
     )
@@ -208,9 +263,8 @@ A worked example is :func:`pdstools.sample_data.uplus_bank_spec`: the channels,
 issues, groups, actions and treatments of U+ Bank, the sample application of
 Pega Customer Decision Hub, with one Gradient Boost configuration per channel
 and two planted stories (a week of outage on the Push channel and one Web
-action that is shown less in the last four weeks). The names come from a
-catalog file in ``data/sample_catalogs`` of the repository, which is read
-from a source checkout and downloaded otherwise; every number is synthetic.
+action that is shown less in the last four weeks). It is a configuration file
+that comes with pdstools; every number is synthetic.
 
 .. code-block:: python
 
@@ -221,8 +275,8 @@ from a source checkout and downloaded otherwise; every number is synthetic.
     demo.datamart, demo.prediction, demo.ih
     demo.decision_analyzer, demo.explanations
 
-Every field of the specification defaults to the built-in catalog, so pass all
-of them with your own. Construction validates the references between the
+In Python, every field of the specification defaults to the built-in catalog,
+so pass all of them with your own. Construction validates the references between the
 records; a membership's baseline is the channel baseline times the action's
 rate multiplier, and a treatment's baseline is that times its own multiplier.
 

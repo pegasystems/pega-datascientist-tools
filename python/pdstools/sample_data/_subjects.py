@@ -16,8 +16,6 @@ if TYPE_CHECKING:
     from ._world import SampleWorld
     from .schema import Predictor
 
-SUBJECT_FAMILIES = ("customer", "account", "external_model")
-"""Predictor families that describe the subject, not one offer."""
 _SUBJECTS_PER_INTERACTION = 1 / 3
 
 
@@ -28,6 +26,12 @@ def subject_population(spec: SampleSpec, n: int) -> tuple[str, ...]:
     three decisions.
     """
     return spec.subject_ids or tuple(f"CUST-{i:07d}" for i in range(max(1, round(n * _SUBJECTS_PER_INTERACTION))))
+
+
+def subject_predictors(spec: SampleSpec) -> tuple[Predictor, ...]:
+    """The predictors that describe the subject, not the single interaction."""
+    families = {g.name for g in spec.predictor_groups if g.level == "subject"}
+    return tuple(p for p in spec.predictors if p.family in families)
 
 
 def predictor_value(predictor: Predictor, rng: Random) -> str | float | None:
@@ -50,7 +54,7 @@ def subject_attributes(world: SampleWorld, subject_id: str) -> dict[str, str | f
     every view and whichever configuration is explained.
     """
     rng = entity_rng(world.seed, "explanations", "subject", subject_id)
-    return {p.id: predictor_value(p, rng) for p in world.spec.predictors if p.family in SUBJECT_FAMILIES}
+    return {p.id: predictor_value(p, rng) for p in subject_predictors(world.spec)}
 
 
 def subject_profiles(world: SampleWorld, n: int) -> pl.LazyFrame:
@@ -71,11 +75,11 @@ def subject_profiles(world: SampleWorld, n: int) -> pl.LazyFrame:
     -------
     pl.LazyFrame
         One row per subject, in the order of the population:
-        ``pySubjectID``, ``pySubjectType`` and one column per customer,
-        account and external-model predictor of the specification. A
+        ``pySubjectID``, ``pySubjectType`` and one column per predictor
+        that describes the subject. A
         predictor without a distribution has no values.
     """
-    predictors = [p for p in world.spec.predictors if p.family in SUBJECT_FAMILIES]
+    predictors = subject_predictors(world.spec)
     schema = {
         "pySubjectID": pl.Utf8(),
         "pySubjectType": pl.Utf8(),

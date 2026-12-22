@@ -14,7 +14,6 @@ from ._adm import APPLIES_TO_CLASS, AdmModel, adm_models
 from ._binning import _cdf, _symbols, feature_importances
 from ._ih import simulate_decisions
 from ._random import entity_rng
-from ._subjects import SUBJECT_FAMILIES as _SUBJECT_FAMILIES
 from ._subjects import predictor_value as _value
 from ._subjects import subject_attributes
 
@@ -273,7 +272,7 @@ def explanation_rows(
         subject = attributes[offer.subject_id]
         rng = entity_rng(world.seed, "explanations", "offer", offer.interaction_id, model.model_id)
 
-        values = [subject[p.id] if p.family in _SUBJECT_FAMILIES else _value(p, rng) for p in configured]
+        values = [subject[p.id] if p.id in subject else _value(p, rng) for p in configured]
         contributions = [0.0] * len(configured)
         for i, (predictor, value) in enumerate(zip(configured, values, strict=True)):
             effect = active.get(predictor.id)
