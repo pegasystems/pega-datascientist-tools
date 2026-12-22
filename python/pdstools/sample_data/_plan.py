@@ -204,9 +204,9 @@ class ResolvedPlan:
     covered: dict[tuple[ChannelKey, str], frozenset[int]]
     """Window days for which the plan has rows, per channel and configuration."""
     totals: dict[ChannelKey, dict[int, int]]
+    """Impressions per channel and window day in the configuration of the channel's treatments."""
     shown: dict[ChannelKey, dict[int, dict[str, dict[str | None, int]]]]
     """Impressions per channel, day, action and treatment, for the treatments' own configuration."""
-    """Impressions per channel and window day in the configuration of the channel's treatments."""
     propensities: dict[tuple[str, int], float] = field(default_factory=dict)
     """Given average propensity per treatment and window day, in the treatment's own configuration."""
 
