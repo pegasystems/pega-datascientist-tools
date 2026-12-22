@@ -37,6 +37,7 @@ Classes
    pdstools.sample_data.schema.ModelCase
    pdstools.sample_data.schema.SeededCases
    pdstools.sample_data.schema.Story
+   pdstools.sample_data.schema.ExperimentLift
 
 
 Module Contents
@@ -836,5 +837,54 @@ Module Contents
       ``None`` affects the whole channel.
 
       :type: Restrict the story to one action in the channel
+
+
+.. py:class:: ExperimentLift
+
+   Plant the outcome of one Impact Analyzer experiment.
+
+   Without it the lift of an experiment comes out of the simulation: the
+   control group ranks the same offers by its own rule. With it the
+   responses of the control group are steered so that, on average, the
+   test group beats the control group by the lifts given here. The
+   interactions stay ordinary rows, so every view of them still agrees.
+
+
+   .. py:attribute:: control_group
+      :type:  str
+
+      ``NBAPrioritization``, ``PropensityPriority``,
+      ``LeverPriority``, ``EngagementPolicy`` or ``ModelControl``.
+
+      :type: Experiment to steer
+
+
+   .. py:attribute:: engagement_lift
+      :type:  float
+
+      Wanted lift in accept rate of the test group over the control group
+      (``0.25`` is 25% better, ``-0.1`` is 10% worse).
+
+
+   .. py:attribute:: value_lift
+      :type:  float
+
+      Wanted lift in value per impression of the test group over the control group.
+
+
+   .. py:attribute:: channel
+      :type:  str | None
+      :value: None
+
+
+      Channel the lifts hold for; ``None`` is every channel without its own entry.
+
+
+   .. py:attribute:: direction
+      :type:  Direction | None
+      :value: None
+
+
+      Direction of that channel; ``None`` is every direction of the channel.
 
 

@@ -546,7 +546,10 @@ from that stage on.</p>
 shape of the aggregated <code class="docutils literal notranslate"><span class="pre">actuals</span></code> table that Customer Decision Hub analytics
 read: <code class="docutils literal notranslate"><span class="pre">demo.interaction_counts</span></code> with one row per outcome (impressions,
 positive responses with their summed value, opens and conversions), in the
-outcome names of the Interaction History. <code class="docutils literal notranslate"><span class="pre">demo.write_parquet</span></code> writes it as
+outcome names of the Interaction History. Every row has the propensity summed over
+the events it counts, as the table has: divided by the count it is close to
+the response rate for the impressions, and higher for the customers who
+responded. <code class="docutils literal notranslate"><span class="pre">demo.write_parquet</span></code> writes it as
 <code class="docutils literal notranslate"><span class="pre">actuals.parquet</span></code>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">demo.score_distribution</span></code> has the score distributions of the predictions in
 the shape of the <code class="docutils literal notranslate"><span class="pre">Data-DM-Distribution</span></code> table of Prediction Studio: per
@@ -769,6 +772,33 @@ random instead of a model propensity in the model-control arm. The Impact Analyz
 aggregates these exposures per day, control group, channel and action, so it
 reconciles exactly with the Interaction History. Arms on small channels or
 short windows can be empty or without accepts; they are never filled in.</p>
+<p>By default the lift of each experiment comes out of the simulation. To plant a
+scenario, give the specification the lift you want to see: an
+<code class="docutils literal notranslate"><span class="pre">ExperimentLift</span></code> names the experiment, the engagement lift and the value lift
+of the test arm over the control arm, and optionally one channel.
+<code class="docutils literal notranslate"><span class="pre">DEMO_EXPERIMENTS</span></code> holds a ready set in which arbitration and adaptive models
+show a large gain, while propensity-only, lever and engagement-policy
+comparisons show small ones in different directions. The set is provisional: it
+becomes one of the scenario presets once those exist:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">replace</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pdstools</span><span class="w"> </span><span class="kn">import</span> <span class="n">demo_data</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pdstools.sample_data</span><span class="w"> </span><span class="kn">import</span> <span class="n">DEFAULT_SPEC</span><span class="p">,</span> <span class="n">DEMO_EXPERIMENTS</span><span class="p">,</span> <span class="n">ExperimentLift</span>
+
+<span class="n">demo</span> <span class="o">=</span> <span class="n">demo_data</span><span class="p">(</span><span class="n">spec</span><span class="o">=</span><span class="n">replace</span><span class="p">(</span><span class="n">DEFAULT_SPEC</span><span class="p">,</span> <span class="n">experiments</span><span class="o">=</span><span class="n">DEMO_EXPERIMENTS</span><span class="p">))</span>
+<span class="n">hurtful_levers</span> <span class="o">=</span> <span class="n">ExperimentLift</span><span class="p">(</span><span class="s2">&quot;LeverPriority&quot;</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.3</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.4</span><span class="p">,</span> <span class="n">channel</span><span class="o">=</span><span class="s2">&quot;Web&quot;</span><span class="p">,</span> <span class="n">direction</span><span class="o">=</span><span class="s2">&quot;Inbound&quot;</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Only the responses of the steered control arms change: the decisions, the shown
+offers and every other customer’s responses are those of the same world without
+planted lifts. The planted lift is the expected one per channel. A control arm
+holds about 1 percent of the customers, so its positive outcomes are not drawn
+at random: each arm of a planted experiment gets its expected number per
+channel, spread so that the value follows too. The engagement lift you measure
+is then the planted one as closely as whole outcomes allow; the value lift
+needs more interactions to settle, because one accept of a valuable action
+weighs heavily in a small arm. A
+planted world takes about twice as long to generate, because the simulation
+runs once to measure and once to steer.</p>
 </section>
 <section id="aggregate-interaction-counts">
 <h2>Aggregate interaction counts<a class="headerlink" href="#aggregate-interaction-counts" title="Link to this heading">¶</a></h2>
@@ -800,7 +830,9 @@ day, channel and action.</p>
 (without it, the count of the action is divided over its treatments by their
 volume shares), <code class="docutils literal notranslate"><span class="pre">Configuration</span></code> (for a model configuration other than that
 of the channel’s treatments), <code class="docutils literal notranslate"><span class="pre">Positives</span></code> (without it, drawn at the rate of
-the treatment) and <code class="docutils literal notranslate"><span class="pre">Performance</span></code> (the AUC of the model on that day).
+the treatment), <code class="docutils literal notranslate"><span class="pre">Performance</span></code> (the AUC of the model on that day) and
+<code class="docutils literal notranslate"><span class="pre">Propensity</span></code> (the average propensity of the row’s impressions, which the
+outcome counts then carry for that treatment and day).
 <code class="docutils literal notranslate"><span class="pre">demo.interaction_counts</span></code> has these columns, so the counts of one world are
 a plan for another.</p>
 <p>The plan covers every channel it names from its first to its last day. On
@@ -815,8 +847,10 @@ last day to compare it with the source of the plan. A model has its first
 snapshot on the first day of the window, with the responses of that day
 added to its earlier history, so daily differences of the cumulative counts
 start on the second day.
-The sampled interactions and decisions and the prediction over all channels
-do not follow the plan. Every action, treatment, channel and configuration in
+The sampled interactions and decisions follow the plan in proportion: the
+channel, the day, the candidate actions and their treatments are drawn by the
+impressions of the plan, and arbitration still decides which candidate is
+shown. The prediction over all channels does not follow the plan. Every action, treatment, channel and configuration in
 the plan must exist in the specification; a plan that does not fit is refused
 with examples of the rows. Without <code class="docutils literal notranslate"><span class="pre">end</span></code>, the window ends on the first
 Sunday on or after the last day of the plan and is at least 56 days long.</p>

@@ -514,6 +514,9 @@
 <tr class="row-even"><td><p><a class="reference internal" href="#pdstools.sample_data.schema.Story" title="pdstools.sample_data.schema.Story"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Story</span></code></a></p></td>
 <td><p>Define one timed effect on the canonical opportunity stream.</p></td>
 </tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pdstools.sample_data.schema.ExperimentLift" title="pdstools.sample_data.schema.ExperimentLift"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ExperimentLift</span></code></a></p></td>
+<td><p>Plant the outcome of one Impact Analyzer experiment.</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -1305,6 +1308,54 @@ response probability change while every other action stays as it is.
 
 </dd></dl>
 
+<dl class="py class">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.ExperimentLift">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">ExperimentLift</span></span><a class="headerlink" href="#pdstools.sample_data.schema.ExperimentLift" title="Link to this definition">¶</a></dt>
+<dd><p>Plant the outcome of one Impact Analyzer experiment.</p>
+<p>Without it the lift of an experiment comes out of the simulation: the
+control group ranks the same offers by its own rule. With it the
+responses of the control group are steered so that, on average, the
+test group beats the control group by the lifts given here. The
+interactions stay ordinary rows, so every view of them still agrees.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.ExperimentLift.control_group">
+<span class="sig-name descname"><span class="pre">control_group</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><a class="headerlink" href="#pdstools.sample_data.schema.ExperimentLift.control_group" title="Link to this definition">¶</a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">NBAPrioritization</span></code>, <code class="docutils literal notranslate"><span class="pre">PropensityPriority</span></code>,
+<code class="docutils literal notranslate"><span class="pre">LeverPriority</span></code>, <code class="docutils literal notranslate"><span class="pre">EngagementPolicy</span></code> or <code class="docutils literal notranslate"><span class="pre">ModelControl</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Experiment to steer</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.ExperimentLift.engagement_lift">
+<span class="sig-name descname"><span class="pre">engagement_lift</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><a class="headerlink" href="#pdstools.sample_data.schema.ExperimentLift.engagement_lift" title="Link to this definition">¶</a></dt>
+<dd><p>Wanted lift in accept rate of the test group over the control group
+(<code class="docutils literal notranslate"><span class="pre">0.25</span></code> is 25% better, <code class="docutils literal notranslate"><span class="pre">-0.1</span></code> is 10% worse).</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.ExperimentLift.value_lift">
+<span class="sig-name descname"><span class="pre">value_lift</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><a class="headerlink" href="#pdstools.sample_data.schema.ExperimentLift.value_lift" title="Link to this definition">¶</a></dt>
+<dd><p>Wanted lift in value per impression of the test group over the control group.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.ExperimentLift.channel">
+<span class="sig-name descname"><span class="pre">channel</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#pdstools.sample_data.schema.ExperimentLift.channel" title="Link to this definition">¶</a></dt>
+<dd><p>Channel the lifts hold for; <code class="docutils literal notranslate"><span class="pre">None</span></code> is every channel without its own entry.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pdstools.sample_data.schema.ExperimentLift.direction">
+<span class="sig-name descname"><span class="pre">direction</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#pdstools.sample_data.schema.Direction" title="pdstools.sample_data.schema.Direction"><span class="pre">Direction</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#pdstools.sample_data.schema.ExperimentLift.direction" title="Link to this definition">¶</a></dt>
+<dd><p>Direction of that channel; <code class="docutils literal notranslate"><span class="pre">None</span></code> is every direction of the channel.</p>
+</dd></dl>
+
+</dd></dl>
+
 </section>
 </section>
 
@@ -1521,6 +1572,14 @@ response probability change while every other action stays as it is.
 <li><a class="reference internal" href="#pdstools.sample_data.schema.Story.direction"><code class="docutils literal notranslate"><span class="pre">direction</span></code></a></li>
 <li><a class="reference internal" href="#pdstools.sample_data.schema.Story.volume_multiplier"><code class="docutils literal notranslate"><span class="pre">volume_multiplier</span></code></a></li>
 <li><a class="reference internal" href="#pdstools.sample_data.schema.Story.action_id"><code class="docutils literal notranslate"><span class="pre">action_id</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.ExperimentLift"><code class="docutils literal notranslate"><span class="pre">ExperimentLift</span></code></a><ul>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.ExperimentLift.control_group"><code class="docutils literal notranslate"><span class="pre">control_group</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.ExperimentLift.engagement_lift"><code class="docutils literal notranslate"><span class="pre">engagement_lift</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.ExperimentLift.value_lift"><code class="docutils literal notranslate"><span class="pre">value_lift</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.ExperimentLift.channel"><code class="docutils literal notranslate"><span class="pre">channel</span></code></a></li>
+<li><a class="reference internal" href="#pdstools.sample_data.schema.ExperimentLift.direction"><code class="docutils literal notranslate"><span class="pre">direction</span></code></a></li>
 </ul>
 </li>
 </ul>
