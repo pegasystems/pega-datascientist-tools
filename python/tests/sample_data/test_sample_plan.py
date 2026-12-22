@@ -174,6 +174,35 @@ def test_positives_and_performance_are_optional_and_performance_is_taken(counts,
     ]
 
 
+def test_a_propensity_of_the_plan_is_carried_by_the_outcome_counts(counts, planned):
+    given = counts.with_columns(Propensity=pl.lit(0.25)).filter(pl.col("Impressions") > 0)
+    world = sample_world(seed=99, days=56, end=END, plan=SamplePlan.from_frame(given))
+    shown = outcome_counts(world).collect().filter(pl.col("pyOutcome").is_in(["Impression", "Pending"]))
+    average = shown["pyPropensity"].sum() / shown["record_count"].sum()
+    assert average == pytest.approx(0.25)
+    assert (shown["pyPropensity"] / shown["record_count"]).is_between(0.2499, 0.2501).all()
+    # The counts stay those of the plan, and a plan without the column gives other propensities.
+    assert_frame_equal(interaction_counts(world).collect().sort(KEY), interaction_counts(planned).collect().sort(KEY))
+    free = outcome_counts(planned).collect().filter(pl.col("pyOutcome").is_in(["Impression", "Pending"]))
+    assert free["pyPropensity"].sum() / free["record_count"].sum() < 0.2
+
+
+def test_rows_that_add_up_average_their_propensity_by_impressions(counts):
+    first = counts.filter(pl.col("Impressions") > 0).head(1)
+    low = first.with_columns(Impressions=pl.lit(300), Positives=pl.lit(3), Propensity=pl.lit(0.1))
+    high = low.with_columns(Treatment=pl.lit(None, pl.Utf8), Impressions=pl.lit(100), Propensity=pl.lit(0.5))
+    rest = counts.join(first, on=KEY, how="anti").with_columns(Propensity=pl.lit(None, pl.Float64))
+    plan = SamplePlan.from_frame(pl.concat([rest, low, high], how="diagonal_relaxed"))
+    resolved = resolved_plan(sample_world(seed=99, days=56, end=END, plan=plan))
+    day = (first["Day"][0] - (END - timedelta(days=55))).days
+    treatment = first["TreatmentID"][0]
+    key = (first["Channel"][0], first["Direction"][0])
+    extra = resolved.treatments_shown(key, day)[first["ActionID"][0]][treatment] - 300
+    assert extra > 0
+    assert resolved.propensity(treatment, day) == pytest.approx((300 * 0.1 + extra * 0.5) / (300 + extra))
+    assert resolved.propensity("no such treatment", day) is None
+
+
 def test_the_window_follows_the_plan(counts):
     month = counts.filter(pl.col("Day") >= date(2026, 11, 3)).filter(pl.col("Day") <= date(2026, 11, 25))
     world = sample_world(seed=5, plan=SamplePlan.from_frame(month))
@@ -195,6 +224,7 @@ def test_the_window_follows_the_plan(counts):
         (lambda f: f.with_columns(Performance=pl.lit(101.0)), "plan row"),
         (lambda f: f.head(0), "at least one row"),
         (lambda f: f.with_columns(Impressions=pl.lit("many")), "wrong type"),
+        (lambda f: f.with_columns(Propensity=pl.lit(1.5)), "Propensity outside 0 to 1"),
     ],
 )
 def test_a_plan_that_is_wrong_in_itself_is_refused(counts, change, message):
@@ -275,3 +305,78 @@ def test_demo_data_takes_a_frame_and_a_file(counts, tmp_path):
     assert from_frame.datamart.model_data.select(pl.len()).collect().item() > 0
     with pytest.raises(ValueError, match="fixed settings"):
         demo_data(source="snapshot", plan=counts)
+
+
+# The sampled interactions follow the proportions of the plan.
+
+LATE = date(2026, 11, 16)
+
+
+def _exposures(world, n=20000):
+    from pdstools.sample_data._ih import simulate_decisions
+
+    rows = [
+        (world.dates[d.day], d.channel.name, d.channel.direction, e.offer.candidate.action.name, e.offer.treatment.name)
+        for d in simulate_decisions(world, n)
+        for e in d.exposures
+    ]
+    return pl.DataFrame(rows, schema=["Day", "Channel", "Direction", "Name", "Treatment"], orient="row")
+
+
+@pytest.fixture(scope="module")
+def late(counts):
+    return counts.filter(pl.col("Day") >= LATE)
+
+
+@pytest.fixture(scope="module")
+def free_exposures():
+    return _exposures(sample_world(seed=8, days=56, end=END))
+
+
+def _share(frame, condition):
+    return frame.filter(condition).height / frame.height
+
+
+def test_interactions_shift_to_the_days_the_plan_makes_busy(late, free_exposures):
+    plan = SamplePlan.from_frame(late.with_columns(pl.col("Impressions") * 10, pl.col("Positives") * 10))
+    planned = _exposures(sample_world(seed=8, days=56, end=END, plan=plan))
+    assert 0.2 < _share(free_exposures, pl.col("Day") >= LATE) < 0.3
+    assert _share(planned, pl.col("Day") >= LATE) > 0.7
+
+
+def test_interactions_show_an_action_in_proportion_to_the_plan(late, free_exposures):
+    web = late.filter(pl.col("Channel") == "Web").group_by("Name").agg(pl.col("Impressions").sum()).sort("Impressions")
+    name = web["Name"][5]
+    boosted = late.with_columns(
+        Impressions=pl.when(pl.col("Name") == name).then(pl.col("Impressions") * 20).otherwise(pl.col("Impressions")),
+        Positives=pl.lit(None, pl.Int64),
+    )
+    planned = _exposures(sample_world(seed=8, days=56, end=END, plan=SamplePlan.from_frame(boosted)))
+    on_web = (pl.col("Channel") == "Web") & (pl.col("Day") >= LATE)
+    before = _share(free_exposures.filter(on_web), pl.col("Name") == name)
+    after = _share(planned.filter(on_web), pl.col("Name") == name)
+    assert after > 5 * max(before, 0.0005)
+    early = (pl.col("Channel") == "Web") & (pl.col("Day") < LATE)
+    assert _share(planned.filter(early), pl.col("Name") == name) < 5 * max(before, 0.0005)
+
+
+def test_interactions_do_not_show_what_the_plan_leaves_out(late, free_exposures):
+    busiest = free_exposures.filter(pl.col("Day") >= LATE).group_by("Channel", "Name").len().sort("len")
+    channel, name, _ = busiest.row(-1)
+    without = late.filter((pl.col("Channel") != channel) | (pl.col("Name") != name))
+    planned = _exposures(sample_world(seed=8, days=56, end=END, plan=SamplePlan.from_frame(without)))
+    there = (pl.col("Channel") == channel) & (pl.col("Name") == name)
+    assert planned.filter(there & (pl.col("Day") >= LATE)).height == 0
+    assert planned.filter(there & (pl.col("Day") < LATE)).height > 0
+
+
+def test_interactions_take_the_treatments_of_the_plan(late):
+    per_action = late.group_by("Channel", "Direction", "Name").agg(pl.col("Treatment").n_unique().alias("n"))
+    several = per_action.filter(pl.col("n") > 1)
+    assert several.height > 0
+    first = late.group_by("Channel", "Direction", "Name").agg(pl.col("Treatment").min().alias("Kept"))
+    one_each = late.join(first, on=["Channel", "Direction", "Name"]).filter(pl.col("Treatment") == pl.col("Kept"))
+    planned = _exposures(sample_world(seed=8, days=56, end=END, plan=SamplePlan.from_frame(one_each.drop("Kept"))))
+    shown = planned.filter(pl.col("Day") >= LATE).join(first, on=["Channel", "Direction", "Name"])
+    assert shown.height > 1000
+    assert shown.filter(pl.col("Treatment") != pl.col("Kept")).height == 0

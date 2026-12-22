@@ -373,7 +373,8 @@ class DemoData:
         the same world writes the same keys. The aggregated outcome counts
         (:meth:`outcome_counts`) are written as well, one record per
         treatment, day and outcome with the number of events in
-        ``AggregateCount`` and the summed value in ``Value``. The files of the
+        ``AggregateCount``, the summed value in ``Value`` and the summed
+        propensities in ``pyPropensity`` and ``FinalPropensity``. The files of the
         other views can be read back
         with :meth:`pdstools.ADMDatamart.from_ds_export`,
         :meth:`pdstools.Prediction.from_ds_export`, and
@@ -474,6 +475,8 @@ def _actuals_export(world: SampleWorld) -> pl.LazyFrame:
         pl.col("pxDecisionTime").dt.strftime("%Y%m%dT%H%M%S%.3f GMT").alias("pxOutcomeTime"),
         pl.col("record_count").cast(pl.Int64).alias("AggregateCount"),
         "Value",
+        "pyPropensity",
+        "FinalPropensity",
     )
 
 
@@ -550,7 +553,7 @@ def demo_data(
         prediction snapshots and the aggregated outcome counts take the
         impressions of the plan as given, and its positives and model
         performance when it has them. The sampled interactions and
-        decisions do not follow the plan yet. Without ``end``, the window
+        decisions follow the plan in proportion, not row by row. Without ``end``, the window
         ends on the first Sunday on or after the last day of the plan.
 
     Returns
