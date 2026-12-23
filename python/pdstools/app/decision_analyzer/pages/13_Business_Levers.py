@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import cast
+
 import polars as pl
 import streamlit as st
 
@@ -44,7 +46,7 @@ def _selectbox(label: str, key: str, options: list[str]) -> str:
     if selection is None:
         st.warning(f"Select a {label.lower()} to continue.")
         st.stop()
-    return selection
+    return cast(str, selection)
 
 
 def _persist_percentage() -> None:
