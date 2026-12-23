@@ -199,10 +199,6 @@ class _Offer:
     def treatment_name(self) -> str | None:
         return None if self.treatment is None else self.treatment.name
 
-    @property
-    def placement(self) -> str | None:
-        return None if self.treatment is None else self.treatment.placement
-
 
 @dataclass
 class _Exposure:

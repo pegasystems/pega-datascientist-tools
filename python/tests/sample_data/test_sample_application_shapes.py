@@ -98,6 +98,9 @@ APPLICATION = {
 }
 
 
+OPENS = {"open_event": True, "outcome_labels": {"positive": ["Opened"]}}
+
+
 @pytest.fixture(scope="module")
 def spec():
     return parse(APPLICATION)
@@ -163,6 +166,12 @@ def test_round_trip_through_a_file(spec, suffix, tmp_path):
         (("treatments",), [], r"treatments\[0\]: there is no treatment Hero in the list treatments of the file"),
         (("actions", 0, "channels", 1, "treatments"), "Hero", r"channels\[1\]\.treatments: expected a list"),
         (("actions", 0, "value"), -1, "non-negative finite value"),
+        (("treatments",), {"name": "Hero"}, "treatments: expected a list"),
+        (("treatments", 0), {"description": "Big picture."}, r"treatments\[0\]: missing field name"),
+        (("channels", 0, "prehistory_days"), [90], "prehistory_days: expected a list of 2 values"),
+        (("actions", 0, "subject_type"), " ", "empty subject type"),
+        (("channels", 2), {**APPLICATION["channels"][2], **OPENS}, "already records Opened"),
+        (("channels", 0, "outcome_labels"), {"positive": ["A"], "negative": ["Conversion"]}, "as a negative outcome"),
         (("channels", 0, "outcome_labels"), {"positive": []}, "needs a positive outcome label"),
         (("channels", 0, "outcome_labels"), {"positive": ["Impression"]}, "it is the exposure itself"),
         (("channels", 0, "outcome_labels"), {"positive": ["A"], "negative": ["A"]}, "duplicate|Duplicate|unique"),
@@ -307,6 +316,15 @@ def test_a_plan_gives_the_counts_of_an_action_without_treatments(spec):
     assert hero.select("Impressions", "Positives").rows() == [(500, 20)]
     assert planned.outcome_counts.collect().height > 0
     assert planned.datamart.model_data.collect().height > 0
+
+
+def test_a_plan_with_an_inactive_action_is_refused(spec):
+    day = demo_data(spec=spec, days=56, end=END).world.dates[40]
+    row = {"Day": day, "Configuration": "Kiosk_Accept", "Issue": "Grow", "Group": "Plans", "Name": "Paused"}
+    row |= {"Treatment": "Tile", "Channel": "Kiosk", "Direction": "Inbound", "Impressions": 70, "Positives": 7}
+    demo = demo_data(spec=spec, days=56, end=END, plan=pl.DataFrame([row]))
+    with pytest.raises(ValueError, match="not active"):
+        demo.interaction_counts.collect()
 
 
 def test_the_built_in_catalog_uses_none_of_this():
