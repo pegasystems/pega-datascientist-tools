@@ -133,6 +133,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `ONNXModel.from_sklearn_pipeline` writes opset 22 models with every
+  `skl2onnx` version. With `skl2onnx` 1.21 it wrote opset 26, which the
+  supported `onnxruntime` versions cannot load, so `validate()` failed.
 - `ADMDatamart.predictor_data` keeps its row order from one collect to the next;
   three of its joins had no order guarantee when Polars runs on several threads.
 - Decision Analyzer no longer marks missing or non-finite priority values as
