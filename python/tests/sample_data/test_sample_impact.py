@@ -3,8 +3,10 @@ from datetime import date, datetime
 import polars as pl
 import pytest
 from pdstools import ImpactAnalyzer, demo_data
-from pdstools.sample_data._ih import IMPRESSION_OUTCOME, POSITIVE_OUTCOME, interaction_history
+from pdstools.sample_data._ih import interaction_history
 from pdstools.sample_data._impact import impact_analyzer_data
+from pdstools.sample_data._outcomes import IMPRESSION_OUTCOME, POSITIVE_OUTCOME
+from pdstools.sample_data._spec import SampleSpec
 from pdstools.sample_data._world import sample_world
 
 _KEYS = ["SnapshotTime", "ControlGroup", "Channel", "Name"]
@@ -17,7 +19,7 @@ def raw():
 
 @pytest.fixture(scope="module")
 def ia(raw):
-    return impact_analyzer_data(raw.lazy()).collect()
+    return impact_analyzer_data(raw.lazy(), SampleSpec()).collect()
 
 
 def _expected(raw: pl.DataFrame) -> pl.DataFrame:
@@ -89,7 +91,7 @@ def test_delayed_and_repeated_outcomes_count_each_exposure_once():
         pl.lit("Treatment").alias("pyTreatment"),
     )
     actual = (
-        impact_analyzer_data(events.lazy())
+        impact_analyzer_data(events.lazy(), SampleSpec())
         .select("SnapshotTime", "ControlGroup", "Channel", "Impressions", "Accepts", "ValuePerImpression")
         .sort("Channel")
         .collect()

@@ -1,6 +1,5 @@
 """The U+ Bank specification: a worked example of a caller's catalog that gives every view."""
 
-import json
 import warnings
 from collections import Counter
 
@@ -104,33 +103,3 @@ def test_action_drop_shows_as_suppression(spec):
     )
     assert share[True] > 0.5
     assert share[False] < 0.2
-
-
-def test_another_catalog_file_of_the_same_layout(tmp_path):
-    catalog = {
-        "application": "Invented",
-        "application_version": "02.01.01",
-        "subject_type": "Invented-Data-Member",
-        "channels": [{"name": "Kiosk", "direction": "Inbound"}, {"name": "Kiosk", "direction": "Outbound"}],
-        "actions": [
-            {
-                "issue": "Grow",
-                "group": "Plans",
-                "name": f"Plan{i}",
-                "treatments": {"Kiosk/Inbound": [f"Plan{i}_A", f"Plan{i}_B"], "Kiosk/Outbound": [f"Plan{i}_C"]},
-            }
-            for i in range(6)
-        ],
-    }
-    path = tmp_path / "catalog.json"
-    path.write_text(json.dumps(catalog))
-    spec = uplus_bank_spec(path)
-    assert (len(spec.actions), len(spec.treatments)) == (6, 18)
-    assert [c.name for c in spec.configurations] == [
-        "Kiosk_Inbound_Click_Through_Rate_GB",
-        "Kiosk_Outbound_Click_Through_Rate_GB",
-    ]
-    assert spec.application == "Invented"
-    demo = demo_data(spec=spec, days=56, end="canonical", interactions=1_000, decisions=50)
-    assert demo.decision_analyzer.decision_data.select(pl.col("Interaction ID").n_unique()).collect().item() == 50
-    assert demo.explanations.overall.select(pl.len()).collect().item() > 0

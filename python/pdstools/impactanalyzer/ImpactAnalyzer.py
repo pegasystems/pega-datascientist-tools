@@ -614,7 +614,7 @@ class ImpactAnalyzer:
         from ..sample_data._world import sample_world
 
         world = sample_world(seed=seed, days=days, end=end, scale=scale)
-        ia_data = impact_analyzer_data(interaction_history(world, int(n)))
+        ia_data = impact_analyzer_data(interaction_history(world, int(n)), world.spec)
         if return_df:
             return ia_data
         instance = cls(ia_data)

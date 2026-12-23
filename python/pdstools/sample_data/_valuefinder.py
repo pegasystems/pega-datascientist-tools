@@ -106,11 +106,13 @@ def value_finder(world: SampleWorld, n: int) -> pl.LazyFrame:
             action = offer.candidate.action
             membership = offer.candidate.membership
             configuration = (offer.challenged and membership.challenger_configuration) or membership.configuration
-            model = models.get((configuration, action.id, channel.name, channel.direction, offer.treatment.id))
+            key = (configuration, action.id, channel.name, channel.direction)
+            # An action-level model scores every treatment of the action.
+            model = models.get((*key, offer.treatment_id)) or models.get((*key, None))
             return (
                 decision.subject_id,
                 decision.subject_id,
-                subject_type,
+                action.subject_type or subject_type,
                 decision.interaction_id,
                 decision.when,
                 stage,
@@ -119,7 +121,7 @@ def value_finder(world: SampleWorld, n: int) -> pl.LazyFrame:
                 action.issue,
                 action.group,
                 action.name,
-                offer.treatment.name,
+                offer.treatment_name,
                 offer.score,
                 offer.score,
                 offer.random_score if decision.group == "ModelControl_1" else offer.score,

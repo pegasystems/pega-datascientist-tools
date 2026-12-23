@@ -1,6 +1,6 @@
 """Maintained synthetic catalog metadata; no generated sample rows."""
 
-from .schema import Configuration
+from .schema import Configuration, Scope
 
 CONFIGURATIONS = (
     Configuration(
@@ -185,7 +185,7 @@ CONFIGURATIONS = (
         rationale="Strict subset for Sales / Loans / Web only",
         serves=("health_check", "model_report", "predictor_catalog"),
         performance_plateau=66.0,
-        exclusive_to=("Web", "Inbound", "Sales", "Loans"),
+        exclusive_to=(Scope("Web", "Inbound", "Sales", "Loans"),),
     ),
     Configuration(
         name="Mobile_Click_Through_Rate",

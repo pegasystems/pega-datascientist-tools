@@ -14,7 +14,6 @@ from ._adm import APPLIES_TO_CLASS, AdmModel, adm_models
 from ._binning import _cdf, _symbols, feature_importances
 from ._ih import simulate_decisions
 from ._random import entity_rng
-from ._subjects import SUBJECT_FAMILIES as _SUBJECT_FAMILIES
 from ._subjects import predictor_value as _value
 from ._subjects import subject_attributes
 
@@ -99,7 +98,7 @@ def gradient_boost_configurations(spec: SampleSpec) -> tuple[str, ...]:
     """Names of the Gradient Boost configurations that score offers, in specification order."""
     scoring = {
         name
-        for action in spec.actions
+        for action in spec.active_actions
         for membership in action.channels
         for name in (membership.configuration, membership.challenger_configuration)
         if name is not None
@@ -134,7 +133,9 @@ def _scored(world: SampleWorld, n: int, configuration: str) -> list[_Scored]:
             name = membership.challenger_configuration if offer.challenged else membership.configuration
             if name != configuration:
                 continue
-            model = models.get((offer.candidate.action.id, channel.name, channel.direction, offer.treatment.id))
+            key = (offer.candidate.action.id, channel.name, channel.direction)
+            # An action-level model scores every treatment of the action.
+            model = models.get((*key, offer.treatment_id)) or models.get((*key, None))
             if model is not None:
                 scored.append(
                     _Scored(decision.interaction_id, decision.subject_id, exposure.events[0][0], offer.score, model)
@@ -253,7 +254,8 @@ def explanation_rows(
     chosen = _configuration(spec, configuration)
     predictors = {p.id: p for p in spec.predictors}
     configured = [predictors[name] for name in chosen.predictor_ids]
-    context_names = [f"py{key}" for key in chosen.context_keys]
+    subject_types = {a.id: a.subject_type for a in spec.actions}
+    context_names = [f"py{key.removeprefix('py')}" for key in chosen.context_keys]
 
     scored = _scored(world, n, chosen.name)
     if len(scored) > explained:
@@ -273,7 +275,7 @@ def explanation_rows(
         subject = attributes[offer.subject_id]
         rng = entity_rng(world.seed, "explanations", "offer", offer.interaction_id, model.model_id)
 
-        values = [subject[p.id] if p.family in _SUBJECT_FAMILIES else _value(p, rng) for p in configured]
+        values = [subject[p.id] if p.id in subject else _value(p, rng) for p in configured]
         contributions = [0.0] * len(configured)
         for i, (predictor, value) in enumerate(zip(configured, values, strict=True)):
             effect = active.get(predictor.id)
@@ -288,7 +290,7 @@ def explanation_rows(
                 contributions[i] += rest * effect.share
 
         columns = {f"py{key}": value(model) for key, value in _CONTEXT_VALUE.items()}
-        context = {name: columns[name] for name in context_names}
+        context = {name: columns.get(name) for name in context_names}
         offers.append(
             (
                 index,
@@ -296,6 +298,7 @@ def explanation_rows(
                 _partition(context),
                 offer.interaction_id,
                 offer.subject_id,
+                subject_types[model.context.action_id] or spec.subject_type,
                 *columns.values(),
                 offer.score,
             )
@@ -320,6 +323,7 @@ def explanation_rows(
         "context_partition": pl.Utf8(),
         "pyInteractionID": pl.Utf8(),
         "pySubjectID": pl.Utf8(),
+        "pySubjectType": pl.Utf8(),
         **{f"py{key}": pl.Utf8() for key in _CONTEXT_VALUE},
         "score": pl.Float64(),
     }
@@ -342,7 +346,7 @@ def explanation_rows(
             "context_partition",
             "pyInteractionID",
             "pySubjectID",
-            pl.lit(spec.subject_type).alias("pySubjectType"),
+            "pySubjectType",
             *(f"py{key}" for key in _CONTEXT_VALUE),
             "predictor_name",
             "predictor_type",

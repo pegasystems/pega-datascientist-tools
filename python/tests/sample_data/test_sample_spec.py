@@ -3,7 +3,7 @@ from dataclasses import FrozenInstanceError, replace
 from math import nan
 
 import pytest
-from pdstools.sample_data._spec import DEFAULT_SPEC
+from pdstools.sample_data._spec import DEFAULT_SPEC, SampleSpec
 from pdstools.sample_data.schema import Distribution
 
 
@@ -130,7 +130,6 @@ def test_configured_predictor_counts_and_loans_subset():
         "Param.ContentVariant",
     }
     assert loans < set(configurations["Web_Click_Through_Rate_GB"].predictor_ids)
-    assert loans == {p.id for p in DEFAULT_SPEC.predictors if p.loan_allowed}
     excluded = {p.id for p in DEFAULT_SPEC.predictors if not p.baseline_eligible}
     assert len(excluded) == 29
     assert {"Customer.Age", "Customer.Gender", "Customer.HasCriticalIllness"} <= excluded
@@ -140,11 +139,10 @@ def test_configured_predictor_counts_and_loans_subset():
 def test_external_churn_score_is_excluded_from_the_loans_policy():
     name = "Customer.ChurnRiskModelScore"
     predictor = next(p for p in DEFAULT_SPEC.predictors if p.id == name)
-    assert (predictor.family, predictor.data_type, predictor.baseline_eligible, predictor.loan_allowed) == (
+    assert (predictor.family, predictor.data_type, predictor.baseline_eligible) == (
         "external_model",
         "numeric",
         True,
-        False,
     )
     assert predictor.distribution == Distribution(
         kind="binned_numeric",
@@ -153,14 +151,6 @@ def test_external_churn_score_is_excluded_from_the_loans_policy():
     )
     for configuration in DEFAULT_SPEC.configurations:
         assert (name in configuration.predictor_ids) == (configuration.role != "single-group specialization")
-
-    loans = next(c for c in DEFAULT_SPEC.configurations if c.role == "single-group specialization")
-    unsafe_loans = replace(loans, predictor_ids=(*loans.predictor_ids, name))
-    with pytest.raises(ValueError, match="Loans allowlist"):
-        replace(
-            DEFAULT_SPEC,
-            configurations=tuple(unsafe_loans if c == loans else c for c in DEFAULT_SPEC.configurations),
-        )
 
 
 def test_exclusive_routing_and_context_lifetimes():
@@ -221,11 +211,12 @@ def test_reject_duplicate_identifiers(collection):
         replace(DEFAULT_SPEC, **{collection: (*rows, rows[0])})
 
 
-@pytest.mark.parametrize("changes", [{"rationale": " "}, {"serves": ()}, {"serves": ("",)}])
-def test_reject_missing_rationale(changes):
-    changed = replace(DEFAULT_SPEC.channels[0], **changes)
-    with pytest.raises(ValueError, match="rationale"):
-        replace(DEFAULT_SPEC, channels=(changed, *DEFAULT_SPEC.channels[1:]))
+@pytest.mark.parametrize("collection", ["channels", "configurations", "actions", "predictor_groups", "stories"])
+def test_the_built_in_catalog_gives_a_reason_for_every_record(collection):
+    for record in getattr(DEFAULT_SPEC, collection):
+        assert record.rationale.strip(), record.name
+        assert record.serves, record.name
+        assert all(tag.strip() for tag in record.serves), record.name
 
 
 @pytest.mark.parametrize(
@@ -253,9 +244,6 @@ def test_reject_unsafe_or_unknown_configuration_predictors():
         changed = replace(configurations[0], predictor_ids=(predictor,))
         with pytest.raises(ValueError, match="unknown or excluded"):
             replace(DEFAULT_SPEC, configurations=(changed, *configurations[1:]))
-    changed = replace(configurations[1], predictor_ids=("Customer.AnnualIncome",))
-    with pytest.raises(ValueError, match="Loans allowlist"):
-        replace(DEFAULT_SPEC, configurations=(configurations[0], changed, *configurations[2:]))
 
 
 def test_reject_invalid_configuration_introduction():
@@ -270,7 +258,6 @@ def test_reject_invalid_configuration_introduction():
         {"family": "unknown"},
         {"distribution": None},
         {"missing_probability": None},
-        {"loan_allowed": True, "baseline_eligible": False},
         {"latent_effect_size": nan},
     ],
 )
@@ -286,13 +273,6 @@ def test_reject_excluded_predictor_without_reason():
     predictors = DEFAULT_SPEC.predictors
     changed = replace(predictors[0], exclusion_reason=None)
     with pytest.raises(ValueError, match="exclusion reason"):
-        replace(DEFAULT_SPEC, predictors=(changed, *predictors[1:]))
-
-
-def test_reject_baseline_excluded_loans_predictor():
-    predictors = DEFAULT_SPEC.predictors
-    changed = replace(predictors[0], loan_allowed=True)
-    with pytest.raises(ValueError, match="allowed for Loans but excluded"):
         replace(DEFAULT_SPEC, predictors=(changed, *predictors[1:]))
 
 
@@ -334,7 +314,7 @@ def test_reject_invalid_action(changes):
         {"direction": "Outbound"},
         {"configuration": "Unknown"},
         {"configuration": "Web_Loans_Click_Through_Rate_GB"},
-        {"challenger_configuration": "Mobile_Click_Through_Rate_GB"},
+        {"challenger_configuration": "Unknown"},
         {"volume_weight": 0},
         {"baseline_probability": 0},
         {"treatment_ids": ()},
@@ -392,3 +372,11 @@ def test_reject_invalid_story(changes):
     changed = replace(DEFAULT_SPEC.stories[0], **changes)
     with pytest.raises(ValueError):
         replace(DEFAULT_SPEC, stories=(changed, *DEFAULT_SPEC.stories[1:]))
+
+
+def test_equal_specifications_have_one_hash_and_a_change_gives_another():
+    spec = SampleSpec()
+    assert hash(spec) == hash(SampleSpec())
+    changed = replace(spec, application="Other")
+    assert hash(changed) != hash(spec)
+    assert hash(replace(changed, application=spec.application)) == hash(spec)

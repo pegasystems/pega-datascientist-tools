@@ -6,7 +6,7 @@ import polars as pl
 import pytest
 from pdstools.sample_data import demo_data
 from pdstools.sample_data._random import entity_rng
-from pdstools.sample_data._subjects import SUBJECT_FAMILIES, predictor_value, subject_profiles
+from pdstools.sample_data._subjects import predictor_value, subject_predictors, subject_profiles
 from pdstools.sample_data._world import sample_world
 from polars.testing import assert_frame_equal
 
@@ -31,7 +31,9 @@ def test_one_row_per_subject_with_every_subject_predictor(demo, profiles):
     expected = NAMED if spec.subject_ids else tuple(f"CUST-{i:07d}" for i in range(INTERACTIONS // 3))
     assert tuple(profiles["pySubjectID"]) == expected
     assert profiles["pySubjectType"].unique().to_list() == [spec.subject_type]
-    predictors = [p for p in spec.predictors if p.family in SUBJECT_FAMILIES]
+    families = {g.name for g in spec.predictor_groups if g.level == "subject"}
+    assert families <= {"customer", "account", "external_model"}
+    predictors = [p for p in spec.predictors if p.family in families]
     assert profiles.columns[2:] == [p.id for p in predictors]
     for predictor in predictors:
         assert profiles.schema[predictor.id] == (pl.Utf8 if predictor.data_type == "symbolic" else pl.Float64)
@@ -93,7 +95,7 @@ def test_fields_that_are_no_model_input_do_not_change_the_model_inputs(bank, ban
 
 
 def test_values_are_those_of_a_single_draw(bank, bank_profiles):
-    inputs = [p for p in bank.spec.predictors if p.baseline_eligible and p.family in SUBJECT_FAMILIES]
+    inputs = [p for p in subject_predictors(bank.spec) if p.baseline_eligible]
     for row in bank_profiles.head(50).iter_rows(named=True):
         rng = entity_rng(bank.seed, "explanations", "subject", row["pySubjectID"])
         assert {p.id: row[p.id] for p in inputs} == {p.id: predictor_value(p, rng) for p in inputs}

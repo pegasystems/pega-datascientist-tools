@@ -23,7 +23,7 @@ from ._random import entity_rng
 if TYPE_CHECKING:
     from ._ih import Decision, _Candidate, _Offer
     from ._world import SampleWorld
-    from .schema import Direction
+    from .schema import Direction, Treatment
 
 DEFAULT_DECISIONS = 5_000
 """Number of decisions the funnel is written for by default."""
@@ -111,6 +111,8 @@ _SCHEMA = pl.Schema(
 )
 _ROW = (
     "pxInteractionID",
+    "Primary_pySubjectType",
+    "PlacementType",
     "pyIssue",
     "pyGroup",
     "pyName",
@@ -171,7 +173,7 @@ class _Funnel:
         self.rows: list[tuple] = []
         self.decisions: list[tuple] = []
         self._components: dict[tuple[str, str, str], tuple[str, str, str]] = {}
-        self._background = {a.id: _background_stages(a.id) for a in world.spec.actions}
+        self._background = {a.id: _background_stages(a.id) for a in world.spec.active_actions}
         self._storied = {s.action_id for s in world.spec.stories if s.action_id is not None}
 
     def _add(
@@ -179,7 +181,7 @@ class _Funnel:
         decision: Decision,
         candidate: _Candidate,
         stage: str,
-        treatment: str | None = None,
+        treatment: Treatment | None = None,
         scores: tuple[float | None, ...] = (None,) * 6,
     ) -> None:
         action = candidate.action
@@ -188,7 +190,18 @@ class _Funnel:
         if component is None:
             component = self._components[key] = _component(*key)
         self.rows.append(
-            (decision.interaction_id, action.issue, action.group, action.name, treatment, stage, *component, *scores)
+            (
+                decision.interaction_id,
+                action.subject_type or self.world.spec.subject_type,
+                None if treatment is None else treatment.placement,
+                action.issue,
+                action.group,
+                action.name,
+                None if treatment is None else treatment.name,
+                stage,
+                *component,
+                *scores,
+            )
         )
 
     def _scores(self, decision: Decision, offer: _Offer, factor: float = 1.0) -> tuple[float | None, ...]:
@@ -222,14 +235,14 @@ class _Funnel:
             elif offer is None:
                 self._add(decision, candidate, self._background_stage(action_id, key, decision.day, rng.random()))
             elif id(offer) in shown:
-                self._add(decision, candidate, _OUTPUT, offer.treatment.name, self._scores(decision, offer))
+                self._add(decision, candidate, _OUTPUT, offer.treatment, self._scores(decision, offer))
                 for treatment in candidate.treatments:
                     if treatment is not offer.treatment:
                         scores = self._scores(decision, offer, rng.uniform(*_SIBLING_SCORE))
-                        self._add(decision, candidate, _ACTION_LIMITS, treatment.name, scores)
+                        self._add(decision, candidate, _ACTION_LIMITS, treatment, scores)
             elif id(offer) in pool:
                 stage = _LOSER_STAGE[channel.direction]
-                self._add(decision, candidate, stage, offer.treatment.name, self._scores(decision, offer))
+                self._add(decision, candidate, stage, offer.treatment, self._scores(decision, offer))
             else:
                 self._add(decision, candidate, _policy_stage(offer))
 
@@ -279,12 +292,10 @@ class _Funnel:
                 pxGOSName=pl.lit("GOS_NBA_TopLevel"),
                 pxGOSRevision=pl.lit("1"),
                 pxStrategyClass=pl.lit(APPLIES_TO_CLASS),
-                Primary_pySubjectType=pl.lit(spec.subject_type),
                 Primary_ContainerPayload_ContainerName=pl.lit("NextBestAction"),
                 pyApplication=pl.lit(spec.application),
                 pyApplicationVersion=pl.lit(spec.application_version),
                 ActionContext=pl.lit(ACTION_CONTEXT),
-                PlacementType=pl.lit(None, dtype=pl.Utf8()),
             )
             .select(_SCHEMA.names())
             .sort("pxInteractionID", "Stage_pyOrder", "pyIssue", "pyGroup", "pyName", "pyTreatment")
