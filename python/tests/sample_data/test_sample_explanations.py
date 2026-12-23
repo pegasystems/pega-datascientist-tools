@@ -395,7 +395,7 @@ def test_parquet_export_round_trips(tmp_path):
     demo = demo_data(days=56, seed=7, end="canonical", interactions=2_000, decisions=50)
     files = demo.write_parquet(tmp_path, explained=100)
     configurations = gradient_boost_configurations(demo.world.spec)
-    assert set(files) == {"decision_analyzer", "score_distribution", "outcome_counts"} | {
+    assert set(files) == {"decision_analyzer", "score_distribution", "outcome_counts", "subject_profiles"} | {
         f"explanations/{c}/{view}" for c in configurations for view in ("contributions", "overall", "contextual")
     }
     assert all(path.is_file() for path in files.values())

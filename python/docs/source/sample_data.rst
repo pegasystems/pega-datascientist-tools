@@ -110,11 +110,24 @@ the best action left after eligibility, applicability and suitability, and the
 offer shown after arbitration. A customer for whom no action is left drops out
 from that stage on.
 
+``demo.subject_profiles`` has one row per customer, with ``pySubjectID`` and
+the customer, account and external-model predictors of the specification. A
+customer has the same values in the explanations. It also has the fields that
+are deliberately no model input, such as age, gender, the contact opt-ins and
+the vulnerability flags, for engagement policies and fairness checks. Birth,
+start and account opening dates agree with the age and the relationship
+lengths. There are no names, addresses or contact details. The identifiers are invented
+unless ``SampleSpec.subject_ids`` names those of an existing customer table.
+``demo.write_parquet`` writes it as ``subject_profiles.parquet``.
+
 ``demo.outcome_counts`` has the daily counts per treatment and outcome in the
 shape of the aggregated ``actuals`` table that Customer Decision Hub analytics
 read: ``demo.interaction_counts`` with one row per outcome (impressions,
 positive responses with their summed value, opens and conversions), in the
-outcome names of the Interaction History. ``demo.write_parquet`` writes it as
+outcome names of the Interaction History. Every row has the propensity summed over
+the events it counts, as the table has: divided by the count it is close to
+the response rate for the impressions, and higher for the customers who
+responded. ``demo.write_parquet`` writes it as
 ``actuals.parquet``.
 
 ``demo.score_distribution`` has the score distributions of the predictions in
@@ -363,6 +376,36 @@ aggregates these exposures per day, control group, channel and action, so it
 reconciles exactly with the Interaction History. Arms on small channels or
 short windows can be empty or without accepts; they are never filled in.
 
+By default the lift of each experiment comes out of the simulation. To plant a
+scenario, give the specification the lift you want to see: an
+``ExperimentLift`` names the experiment, the engagement lift and the value lift
+of the test arm over the control arm, and optionally one channel.
+``DEMO_EXPERIMENTS`` holds a ready set in which arbitration and adaptive models
+show a large gain, while propensity-only, lever and engagement-policy
+comparisons show small ones in different directions. The set is provisional: it
+becomes one of the scenario presets once those exist:
+
+.. code-block:: python
+
+   from dataclasses import replace
+   from pdstools import demo_data
+   from pdstools.sample_data import DEFAULT_SPEC, DEMO_EXPERIMENTS, ExperimentLift
+
+   demo = demo_data(spec=replace(DEFAULT_SPEC, experiments=DEMO_EXPERIMENTS))
+   hurtful_levers = ExperimentLift("LeverPriority", -0.3, -0.4, channel="Web", direction="Inbound")
+
+Only the responses of the steered control arms change: the decisions, the shown
+offers and every other customer's responses are those of the same world without
+planted lifts. The planted lift is the expected one per channel. A control arm
+holds about 1 percent of the customers, so its positive outcomes are not drawn
+at random: each arm of a planted experiment gets its expected number per
+channel, spread so that the value follows too. The engagement lift you measure
+is then the planted one as closely as whole outcomes allow; the value lift
+needs more interactions to settle, because one accept of a valuable action
+weighs heavily in a small arm. A
+planted world takes about twice as long to generate, because the simulation
+runs once to measure and once to steer.
+
 Aggregate interaction counts
 ----------------------------
 
@@ -397,7 +440,9 @@ The required columns are ``Day``, ``Channel``, ``Direction``, ``Issue``,
 (without it, the count of the action is divided over its treatments by their
 volume shares), ``Configuration`` (for a model configuration other than that
 of the channel's treatments), ``Positives`` (without it, drawn at the rate of
-the treatment) and ``Performance`` (the AUC of the model on that day).
+the treatment), ``Performance`` (the AUC of the model on that day) and
+``Propensity`` (the average propensity of the row's impressions, which the
+outcome counts then carry for that treatment and day).
 ``demo.interaction_counts`` has these columns, so the counts of one world are
 a plan for another.
 
@@ -413,8 +458,10 @@ last day to compare it with the source of the plan. A model has its first
 snapshot on the first day of the window, with the responses of that day
 added to its earlier history, so daily differences of the cumulative counts
 start on the second day.
-The sampled interactions and decisions and the prediction over all channels
-do not follow the plan. Every action, treatment, channel and configuration in
+The sampled interactions and decisions follow the plan in proportion: the
+channel, the day, the candidate actions and their treatments are drawn by the
+impressions of the plan, and arbitration still decides which candidate is
+shown. The prediction over all channels does not follow the plan. Every action, treatment, channel and configuration in
 the plan must exist in the specification; a plan that does not fit is refused
 with examples of the rows. Without ``end``, the window ends on the first
 Sunday on or after the last day of the plan and is at least 56 days long.

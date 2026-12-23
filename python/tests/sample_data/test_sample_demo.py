@@ -105,7 +105,11 @@ def test_write_ds_export_round_trip(demo, tmp_path):
     assert actuals["AggregateCount"].dtype == pl.Int64
     assert actuals["AggregateCount"].min() > 0
     assert actuals["AggregateCount"].sum() == counts["record_count"].sum()
-    assert actuals["Value"].sum() == pytest.approx(counts["Value"].sum())
+    for column in ("Value", "pyPropensity", "FinalPropensity"):
+        assert actuals[column].dtype == pl.Float64
+        assert actuals[column].null_count() == counts[column].null_count()
+        assert actuals[column].sum() == pytest.approx(counts[column].sum())
+    assert actuals["pyPropensity"].sum() > 0
     assert actuals["pyApplication"].unique().to_list() == [demo.world.spec.application]
     assert actuals["pxOutcomeTime"].str.contains(r"^\d{8}T\d{6}\.\d{3} GMT$").all()
     assert set(actuals["pyOutcome"].unique()) == set(counts["pyOutcome"].unique())
@@ -159,7 +163,13 @@ def test_versioned_snapshot_source_matches_generated_data():
     assert snapshot.source == "snapshot"
     assert snapshot.world is None
     assert_frame_equal(snapshot.datamart.model_data.collect(), generated.datamart.model_data.collect())
-    assert_frame_equal(snapshot.datamart.predictor_data.collect(), generated.datamart.predictor_data.collect())
+    # Groups are numbered over every predictor of the specification, which has fewer unused ones
+    # than when the archives were written: the same groups in the same order, with other numbers.
+    same_groups = pl.col("GroupIndex").rank("dense")
+    assert_frame_equal(
+        snapshot.datamart.predictor_data.with_columns(same_groups).collect(),
+        generated.datamart.predictor_data.with_columns(same_groups).collect(),
+    )
     assert_frame_equal(snapshot.prediction.predictions.collect(), generated.prediction.predictions.collect())
     snapshot_ih = snapshot.ih.data.collect()
     generated_ih = generated.ih.data.collect().with_columns(pl.col("OutcomeTime").dt.truncate("1ms"))
