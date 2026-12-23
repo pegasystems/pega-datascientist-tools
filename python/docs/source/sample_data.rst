@@ -176,20 +176,29 @@ The catalog can be a configuration file:
         data_type: numeric
         latent_effect_size: 0.3
         distribution: {kind: binned_numeric, weights: [0.5, 0.3, 0.2], edges: [0, 12, 36, 120]}
+    treatments:
+      - name: Hero
+        placement: Hero
+        description: Everybody at home on one plan.
+        attributes: {tone: warm, keywords: [family, saving]}
     actions:
       - issue: Grow
         group: Plans
         name: FamilyPlan
         rate_multiplier: 1.2
+        value: 250
         channels:
           - channel: Kiosk
             direction: Inbound
             configuration: Kiosk_Accept
             treatments:
-              - name: FamilyPlan_Hero
-                description: Everybody at home on one plan.
-                attributes: {tone: warm, keywords: [family, saving]}
+              - Hero
               - {name: FamilyPlan_Tile, rate_multiplier: 0.9}
+      - issue: Grow
+        group: Plans
+        name: SoloPlan
+        channels:
+          - {channel: Kiosk, direction: Inbound, configuration: Kiosk_Accept}
 
 .. code-block:: python
 
@@ -210,6 +219,32 @@ predictors describe the ``subject`` (the default: one value per subject in
 every view) or the single ``interaction``. The ``description`` of an action or
 treatment and the ``attributes`` of a treatment say what the offer is about;
 they are not predictors and do not change the generated data.
+
+A treatment that several actions use is described once, in the top-level
+``treatments``, and used by name. An action that needs a difference gives the
+name with the fields that differ, such as ``{name: Hero, placement: Tile}``.
+Each action still has its own treatment with its own identifier in the data.
+
+An action can be offered in a channel without treatments, as ``SoloPlan``
+above. Its models are then on action level, and the treatment is empty in
+every view.
+
+More fields describe how an application is set up; all are optional:
+
+- ``value`` of an action is the business value of a positive response. It
+  ranks the offers and is the value in Value Finder and Impact Analyzer.
+  ``weight`` multiplies the generated business lever.
+- ``subject_type`` of an action is the class it is offered to, when an
+  application has actions for customers and for accounts.
+- ``active: false`` keeps an action in the catalog without offering it.
+- ``placement`` of a treatment is written as ``PlacementType``.
+- ``outcome_labels`` of a channel or a configuration name the outcomes, for
+  example ``{positive: [Accept], negative: [Reject]}``. The default is
+  ``Clicked`` inbound and ``Accepted`` outbound.
+- ``challenger_configuration`` belongs to an action in a channel, so actions
+  in one channel can have different challengers or none.
+- ``exclusive_to`` reserves parts of the catalog for a configuration, for
+  example ``[{channel: Web, issue: Loans}]``.
 
 The same catalog can be built in Python from the immutable records exported by
 :mod:`pdstools.sample_data`:
@@ -289,8 +324,8 @@ lift and performance, a weekend dip, a learning start for a channel whose
 models begin without history, the prediction name and whether it has an NBA
 arm, and the Interaction History settings. A channel is identified by its
 name and direction, so the same name can exist inbound and outbound. Any
-channel can carry a challenger configuration, and a configuration flagged
-``multi_channel`` gets one model per action and channel without a treatment.
+action in a channel can carry a challenger configuration, and a configuration
+flagged ``multi_channel`` gets one model per action and channel without a treatment.
 
 What is planted is data. ``stories`` holds the timed effects on a channel and
 ``cases`` the standing defects on models. With ``stories=()`` and ``cases=()``

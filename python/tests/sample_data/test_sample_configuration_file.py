@@ -149,7 +149,11 @@ def test_descriptions_and_attributes_do_not_change_the_data():
         (("channels", 1, "direction"), "Sideways", r"channels\[1\]\.direction: expected one of Inbound, Outbound"),
         (("channels", 0, "baseline_probability"), True, r"baseline_probability: expected a number, got true"),
         (("configurations", 0, "predictor_ids"), "Member.Tenure", r"predictor_ids: expected a list"),
-        (("configurations", 0, "exclusive_to"), ["Kiosk"], r"exclusive_to: expected a list of 4 values"),
+        (
+            ("configurations", 0, "exclusive_to"),
+            ["Kiosk"],
+            r"exclusive_to\[0\]: expected a group of fields, got \"Kiosk\"",
+        ),
         (("predictors", 0), {"id": "x"}, r"predictors\[0\]: missing field family, data_type\."),
         (("application_version",), 1.01, r"application_version: expected text, got 1\.01"),
         (("actions",), [], r"configuration\.actions: expected a list with at least one item"),
@@ -157,7 +161,7 @@ def test_descriptions_and_attributes_do_not_change_the_data():
         (("actions", 0, "channels"), [], r"actions\[0\]\.channels: expected a list with at least one item"),
         (("actions", 0, "channels", 0, "channel"), "Portal", r"channels\[0\]: there is no channel Portal \(Inbound\)"),
         (("actions", 0, "channels", 0, "treatments", 1), {}, r"treatments\[1\]: missing field name\."),
-        (("actions", 0, "channels", 0, "treatments", 1), "Tile", r"treatments\[1\]: expected a group of fields"),
+        (("actions", 0, "channels", 0, "treatments", 1), 7, r"treatments\[1\]: expected a group of fields"),
         (
             ("actions", 0, "channels", 0, "treatments", 0, "attributes", "tone"),
             {"a": 1},
@@ -226,7 +230,7 @@ def test_documented_file_gives_data(tmp_path):
     path = tmp_path / "world.yaml"
     path.write_text(dedent(block), encoding="utf-8")
     spec = SampleSpec.load(path)
-    assert [t.name for t in spec.treatments] == ["FamilyPlan_Hero", "FamilyPlan_Tile"]
+    assert [t.name for t in spec.treatments] == ["Hero", "FamilyPlan_Tile"]
     demo = demo_data(spec=spec, days=56, end="canonical", interactions=500, decisions=50)
     assert demo.ih.data.collect().height > 0
-    assert demo.datamart.model_data.collect()["ModelID"].n_unique() == 2
+    assert demo.datamart.model_data.collect()["ModelID"].n_unique() == 3

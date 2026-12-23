@@ -9,6 +9,43 @@ from typing import Literal
 Direction = Literal["Inbound", "Outbound"]
 Technique = Literal["NaiveBayes", "GradientBoost"]
 AttributeValue = str | int | float | bool | tuple[str, ...]
+ModelRole = Literal["primary", "challenger", "multi_channel"]
+
+
+@dataclass(frozen=True)
+class Scope:
+    """Select a part of the catalog; a field that is ``None`` matches everything."""
+
+    channel: str | None = None
+    """Channel name."""
+    direction: Direction | None = None
+    """Direction of the channel."""
+    issue: str | None = None
+    """Business issue of the action."""
+    group: str | None = None
+    """Business group of the action."""
+
+    def matches(self, channel: str, direction: str, issue: str, group: str) -> bool:
+        """Return whether an action of this issue and group in this channel is selected."""
+        return (
+            self.channel in (None, channel)
+            and self.direction in (None, direction)
+            and self.issue in (None, issue)
+            and self.group in (None, group)
+        )
+
+
+@dataclass(frozen=True)
+class OutcomeLabels:
+    """Name the outcomes that count as a positive and as a negative response."""
+
+    positive: tuple[str, ...]
+    """Outcomes of a positive response. The first one is written to the data."""
+    negative: tuple[str, ...] = ()
+    """Outcomes of a negative response. The first one is written for every
+    exposure without a positive response. Empty, or with the outcome of the
+    exposure itself (``Impression`` or ``Pending``) among them, no separate
+    row is written: the exposure alone is then the negative response."""
 
 
 @dataclass(frozen=True)
@@ -63,6 +100,9 @@ class Channel:
     """Whether an exposure is opened before it can be accepted."""
     response_delay_minutes: float = 0.7
     """Mean delay between an exposure and its positive response."""
+    outcome_labels: OutcomeLabels | None = None
+    """Outcomes recorded in this channel; ``None`` records ``Clicked``
+    inbound and ``Accepted`` outbound, without a separate negative row."""
 
 
 @dataclass(frozen=True)
@@ -76,13 +116,14 @@ class ActionChannel:
     configuration: str
     """Primary configuration, never an unsafe fallback."""
     challenger_configuration: str | None
-    """Optional challenger, shared by every action of the channel."""
+    """Optional challenger; each action of a channel can have its own, or none."""
     baseline_probability: float
     """Mature action-level response probability."""
     volume_weight: float
     """Relative weight normalized across active actions."""
-    treatment_ids: tuple[str, ...]
-    """Explicit treatments for this action/channel."""
+    treatment_ids: tuple[str, ...] = ()
+    """Explicit treatments for this action/channel. Empty when the action
+    is offered without a treatment: its models are then on action level."""
 
 
 @dataclass(frozen=True)
@@ -113,6 +154,17 @@ class Action:
     """Demonstrations exercised by this action."""
     description: str | None = None
     """What the action offers, in plain text."""
+    value: float | None = None
+    """Business value of a positive response, used to rank the offers and to
+    measure value; ``None`` derives a fixed value from the identifier."""
+    weight: float = 1.0
+    """Multiplier on the action's generated business lever in the ranking."""
+    subject_type: str | None = None
+    """Class of the subject this action is offered to, for example an
+    account; ``None`` uses the subject type of the specification."""
+    active: bool = True
+    """Whether the action is offered. An inactive action stays in the
+    catalog but gives no models and no interactions."""
 
 
 @dataclass(frozen=True)
@@ -144,6 +196,9 @@ class Treatment:
     or several strings per attribute. Pass a mapping; it is stored as pairs
     ordered by name, so that the record stays immutable. Attributes describe
     the treatment and are not predictors."""
+    placement: str | None = None
+    """Place on the page or in the message, for example ``Hero`` or ``Tile``
+    (``PlacementType``)."""
 
     def __post_init__(self) -> None:
         pairs = self.attributes.items() if isinstance(self.attributes, Mapping) else self.attributes
@@ -237,9 +292,14 @@ class Configuration:
     multi_channel: bool = False
     """Whether this configuration has one model per action and channel,
     without a treatment, next to the channel's own configuration."""
-    exclusive_to: tuple[str, Direction, str, str] | None = None
-    """Channel, direction, issue and group whose actions must route to
-    this configuration and no other; ``None`` for a general configuration."""
+    exclusive_to: tuple[Scope, ...] = ()
+    """Parts of the catalog reserved for this configuration: it takes no
+    other actions, and the actions there take no configuration that has not
+    reserved them too. Empty for a general configuration."""
+    outcome_labels: OutcomeLabels | None = None
+    """Outcomes this configuration learns from; ``None`` uses those of the
+    channel. An action records the first positive outcome of its channel that
+    its configuration learns from, or else the configuration's own first."""
 
 
 @dataclass(frozen=True)
@@ -255,13 +315,16 @@ class ModelContext:
     direction: Direction
     """Direction of the opportunity stream."""
     treatment_id: str | None
-    """Treatment identifier; absent for Omni contexts."""
+    """Treatment identifier; absent for a model on action level."""
     start_day: int
     """Later of the action and configuration launch."""
     stop_day: int | None
     """Action stop day; snapshots continue with frozen counts."""
     prehistory: bool
     """Whether this particular context has pre-window feedback."""
+    role: ModelRole = "primary"
+    """Whether the model is the action's own, its challenger, or one of a
+    configuration that runs next to every channel."""
 
 
 CaseKind = Literal["stuck", "weak", "overfit", "showcase", "hidden_name", "hidden_group", "empty_group"]

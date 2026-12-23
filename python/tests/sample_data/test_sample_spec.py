@@ -314,7 +314,7 @@ def test_reject_invalid_action(changes):
         {"direction": "Outbound"},
         {"configuration": "Unknown"},
         {"configuration": "Web_Loans_Click_Through_Rate_GB"},
-        {"challenger_configuration": "Mobile_Click_Through_Rate_GB"},
+        {"challenger_configuration": "Unknown"},
         {"volume_weight": 0},
         {"baseline_probability": 0},
         {"treatment_ids": ()},

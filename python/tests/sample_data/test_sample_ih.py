@@ -3,14 +3,8 @@ import datetime
 import polars as pl
 import pytest
 from pdstools import IH
-from pdstools.sample_data._ih import (
-    IMPRESSION_OUTCOME,
-    POSITIVE_OUTCOME,
-    action_value,
-    ia_group,
-    ia_shares,
-    interaction_history,
-)
+from pdstools.sample_data._ih import action_value, ia_group, ia_shares, interaction_history
+from pdstools.sample_data._outcomes import IMPRESSION_OUTCOME, POSITIVE_OUTCOME
 from pdstools.sample_data._world import sample_world
 
 

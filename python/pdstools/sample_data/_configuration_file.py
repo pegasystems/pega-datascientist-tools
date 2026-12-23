@@ -6,11 +6,15 @@ repeat what the generator needs, so everything that follows from the place
 in the hierarchy (owner, channel, configuration) is not in the file, and
 everything that can be derived (identifiers, baselines, equal volume shares)
 or equals a default can be left out.
+
+A treatment that many actions use can be described once, in the list
+``treatments`` of the file, and named where it is used.
 """
 
 from __future__ import annotations
 
 import json
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import MISSING, fields, is_dataclass
 from functools import cache
@@ -33,6 +37,8 @@ _LINE = 120
 _YAML = (".yaml", ".yml")
 _NOTHING_BY_DEFAULT = ("stories", "cases", "subject_ids", "experiments")
 _NESTED = "treatments"
+_SHARED = ("description", "placement", "attributes")
+"""Fields of a treatment that the list of shared treatments can hold."""
 _BY_PLACE = {
     SampleSpec: (_NESTED,),
     Action: ("channels",),
@@ -128,6 +134,11 @@ def _convert(hint: Any, value: Any, where: str) -> Any:
             for i, (item_hint, item) in enumerate(zip(arguments, value, strict=True))
         )
     if origin is Mapping:
+        if not isinstance(value, Mapping):
+            raise _expected(where, "a group of fields", value)
+        for name in value:
+            if not isinstance(name, str):
+                raise ValueError(f"{where}: expected names that are text, got {_describe(name)}.")
         return {name: _convert(arguments[1], item, f"{where}.{name}") for name, item in value.items()}
     if _is_record(hint):
         return _record(hint, value, where)
@@ -179,12 +190,43 @@ def _items(data: Mapping[str, Any], name: str, where: str) -> list[Any]:
     return value
 
 
-def _read_action(data: Any, where: str, channels: Mapping[tuple[str, str], Channel]) -> tuple[Action, list]:
+def _read_shared(data: object) -> dict[str, dict[str, Any]]:
+    """The treatments that actions can use by name, with the fields each of them gives."""
+    if data is None:
+        return {}
+    if not isinstance(data, list):
+        raise _expected(_NESTED, "a list", data)
+    shared: dict[str, dict[str, Any]] = {}
+    for i, item in enumerate(data):
+        where = f"{_NESTED}[{i}]"
+        if isinstance(item, Mapping):
+            other = [str(name) for name in item if name not in ("name", *_SHARED)]
+            if other:
+                allowed = ", ".join(sorted(("name", *_SHARED)))
+                raise ValueError(f"{where}: unknown field {', '.join(other)}. The fields are {allowed}.")
+        values = _values(Treatment, item, where)
+        name = values.pop("name", None)
+        if name is None:
+            raise ValueError(f"{where}: missing field name.")
+        if name in shared:
+            raise ValueError(f"{where}: there is already a treatment {name}.")
+        shared[name] = values
+    return shared
+
+
+def _read_action(
+    data: Any,
+    where: str,
+    channels: Mapping[tuple[str, str], Channel],
+    shared: Mapping[str, Mapping[str, Any]],
+) -> tuple[Action, list[Treatment]]:
     head = _values(Action, data, where, ("channels",))
     action_id = head.get("id", _action_id(head))
     rate = head.get("rate_multiplier", _defaults(Action)["rate_multiplier"])
     memberships, treatments = [], []
-    for i, item in enumerate(_items(data, "channels", where)):
+    # An action that is not active needs no channels; any other is offered somewhere.
+    idle = head.get("active") is False and not data.get("channels")
+    for i, item in enumerate([] if idle else _items(data, "channels", where)):
         place = f"{where}.channels[{i}]"
         member = _values(ActionChannel, item, place, (_NESTED,))
         for name in ("channel", "direction", "configuration"):
@@ -194,16 +236,23 @@ def _read_action(data: Any, where: str, channels: Mapping[tuple[str, str], Chann
         if channel is None:
             raise ValueError(f"{place}: there is no channel {member['channel']} ({member['direction']}).")
         baseline = member.get("baseline_probability", channel.baseline_probability * rate)
-        entries = _items(item, _NESTED, place)
+        entries = item.get(_NESTED, [])
+        if not isinstance(entries, list):
+            raise _expected(f"{place}.{_NESTED}", "a list", entries)
         ids = []
         for j, entry in enumerate(entries):
             spot = f"{place}.{_NESTED}[{j}]"
+            if isinstance(entry, str):
+                if entry not in shared:
+                    raise ValueError(f"{spot}: there is no treatment {entry} in the list {_NESTED} of the file.")
+                entry = {"name": entry}
             own = _values(Treatment, entry, spot)
             multiplier = own.get("rate_multiplier", _defaults(Treatment)["rate_multiplier"])
             treatment = _record(
                 Treatment,
                 entry,
                 spot,
+                **shared.get(own.get("name", ""), {}),
                 **_treatment_derived(own.get("name"), action_id, member, len(entries)),
                 action_id=action_id,
                 channel=member["channel"],
@@ -229,7 +278,8 @@ def parse(data: object) -> SampleSpec:
     if version != FORMAT:
         raise ValueError(f"format: this version of pdstools reads format {FORMAT}, got {_describe(version)}.")
     listed = content.pop("actions", None)
-    values = _values(SampleSpec, content, "configuration", ("actions",))
+    shared = _read_shared(content.pop(_NESTED, None))
+    values = _values(SampleSpec, content, "configuration", ("actions", _NESTED))
     required = [f.name for f in fields(SampleSpec) if f.name not in (*_NOTHING_BY_DEFAULT, "actions", _NESTED)]
     missing = [name for name in required if name not in values]
     if missing:
@@ -239,9 +289,11 @@ def parse(data: object) -> SampleSpec:
     actions: list[Action] = []
     treatments: list[Treatment] = []
     for i, item in enumerate(_items({"actions": listed}, "actions", "configuration")):
-        action, owned = _read_action(item, f"actions[{i}]", channels)
+        action, owned = _read_action(item, f"actions[{i}]", channels, shared)
         actions.append(action)
         treatments.extend(owned)
+    if unused := sorted(shared.keys() - {t.name for t in treatments}):
+        raise ValueError(f"{_NESTED}: no action uses {', '.join(unused)}.")
     complete: dict[str, Any] = {**dict.fromkeys(_NOTHING_BY_DEFAULT, ()), **values}
     complete |= {"actions": tuple(actions), "treatments": tuple(treatments)}
     return SampleSpec(**complete)
@@ -274,8 +326,45 @@ def _fields(record: Any, derived: Mapping[str, Any]) -> dict[str, Any]:
     return written
 
 
+def _shared_fields(treatment: Treatment) -> dict[str, Any]:
+    fields_written = _fields(treatment, {})
+    return {name: fields_written[name] for name in _SHARED if name in fields_written}
+
+
+def _shared_treatments(spec: SampleSpec) -> dict[str, dict[str, Any]]:
+    """What treatments of one name have in common, for every name where at least two describe it the same."""
+    versions: dict[str, Counter[tuple[Any, ...]]] = {}
+    examples: dict[tuple[str, tuple[Any, ...]], Treatment] = {}
+    for treatment in spec.treatments:
+        version = tuple(getattr(treatment, name) for name in _SHARED)
+        if version != tuple(_defaults(Treatment)[name] for name in _SHARED):
+            versions.setdefault(treatment.name, Counter())[version] += 1
+            examples.setdefault((treatment.name, version), treatment)
+    shared = {}
+    for name, counts in versions.items():
+        version, uses = counts.most_common(1)[0]
+        if uses > 1:
+            shared[name] = _shared_fields(examples[name, version])
+    return shared
+
+
+def _treatment_entry(treatment: Treatment, derived: Mapping[str, Any], shared: Mapping[str, Any] | None) -> Any:
+    """A treatment as the file has it: its name alone when the shared treatment says the rest."""
+    entry = _fields(treatment, derived)
+    if shared is None:
+        return entry
+    for name in _SHARED:
+        if name in entry and name in shared and _same(entry[name], shared[name]):
+            del entry[name]
+        elif name in shared and name not in entry:
+            # The shared treatment has a value that this one has not.
+            entry[name] = {"attributes": {}, "description": ""}.get(name)
+    return treatment.name if entry.keys() == {"name"} else entry
+
+
 def content(spec: SampleSpec) -> dict[str, Any]:
     """Return the content of the configuration file of a specification."""
+    shared = _shared_treatments(spec)
     treatments = {t.id: t for t in spec.treatments}
     channels = {(c.name, c.direction): c for c in spec.channels}
     actions = []
@@ -287,23 +376,30 @@ def content(spec: SampleSpec) -> dict[str, Any]:
             place = {"channel": member.channel, "direction": member.direction}
             baseline = channels[member.channel, member.direction].baseline_probability * action.rate_multiplier
             item = _fields(member, {"baseline_probability": baseline})
-            item[_NESTED] = [
-                _fields(
+            entries = [
+                _treatment_entry(
                     treatment,
                     {
                         **_treatment_derived(treatment.name, action.id, place, len(member.treatment_ids)),
                         "baseline_probability": member.baseline_probability * treatment.rate_multiplier,
                     },
+                    shared.get(treatment.name),
                 )
                 for treatment in (treatments[t] for t in member.treatment_ids)
             ]
+            if entries:
+                item[_NESTED] = entries
             entry["channels"].append(item)
+        if not entry["channels"]:
+            del entry["channels"]
         actions.append(entry)
     result: dict[str, Any] = {"format": FORMAT}
     for name in ("application", "application_version", "subject_type"):
         result[name] = getattr(spec, name)
     for name in ("channels", "configurations", "predictor_groups", "predictors"):
         result[name] = _plain(getattr(spec, name))
+    if shared:
+        result[_NESTED] = [{"name": name, **values} for name, values in shared.items()]
     result["actions"] = actions
     for name in _NOTHING_BY_DEFAULT:
         if getattr(spec, name):

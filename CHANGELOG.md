@@ -54,7 +54,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   as a hierarchy. Values that can be derived or equal a default can be left
   out, and a wrong value is reported with its place in the file. Predictor
   families can have any name, and actions and treatments can carry a
-  `description` and treatments `attributes`.
+  `description` and treatments `attributes`. The file covers how real
+  applications are set up: treatments shared by several actions, actions
+  without treatments, inactive actions, own business values and outcome
+  labels, and several model configurations per channel.
 - Sample data stories for a caller's catalog: `Story.volume_multiplier` plants
   a volume outage or surge on a channel and `Story.action_id` restricts a
   story to one action.

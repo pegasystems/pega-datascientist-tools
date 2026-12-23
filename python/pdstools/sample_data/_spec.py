@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from ._actions import ACTIONS
 from ._calendar import DEFAULT_DAYS
 from ._configurations import CONFIGURATIONS
+from ._outcomes import CONVERSION_OUTCOME, IMPRESSION_OUTCOME, OPENED_OUTCOME, positive_outcomes, recorded_outcomes
 from ._predictors import PREDICTORS
 from ._stories import CASES, STORIES
 from ._treatments import TREATMENTS
@@ -22,6 +23,7 @@ from .schema import (
     ExperimentLift,
     ModelCase,
     ModelContext,
+    ModelRole,
     Predictor,
     PredictorGroup,
     SeededCases,
@@ -31,6 +33,14 @@ from .schema import (
 
 if TYPE_CHECKING:
     import os
+
+
+def has_treatment_models(configuration: Configuration) -> bool:
+    """Return whether a configuration has a model per treatment, instead of one per action and channel."""
+    return not configuration.multi_channel and any(
+        k.removeprefix("py") == "Treatment" for k in configuration.context_keys
+    )
+
 
 CHANNELS = (
     Channel(
@@ -249,6 +259,7 @@ class SampleSpec:
             if not 50 <= configuration.performance_plateau <= 100:
                 raise ValueError(f"{configuration.name} performance plateau must be between 50 and 100.")
         self._validate_predictors()
+        self._validate_labels()
         self._validate_actions()
         self._validate_experiments()
         for story in self.stories:
@@ -268,11 +279,11 @@ class SampleSpec:
                 story.positive_only
                 or not any(
                     a.id == story.action_id and m.channel == story.channel and story.direction in (None, m.direction)
-                    for a in self.actions
+                    for a in self.active_actions
                     for m in a.channels
                 )
             ):
-                raise ValueError(f"{story.name} needs an action of its channel and cannot be positive-only.")
+                raise ValueError(f"{story.name} needs an active action of its channel and cannot be positive-only.")
         self._validate_cases()
 
     @staticmethod
@@ -331,17 +342,6 @@ class SampleSpec:
                     raise ValueError("Seeded cases need non-negative counts and known channels.")
             elif not any(case.applies_to(context) for context in contexts):
                 raise ValueError(f"The {case.kind} case on {case.action_id} matches no model of the specification.")
-
-    def challenger(self, channel: str, direction: str) -> Configuration | None:
-        """Return the challenger configuration of a channel, if it has one."""
-        names = {
-            m.challenger_configuration
-            for a in self.actions
-            for m in a.channels
-            if (m.channel, m.direction) == (channel, direction)
-        }
-        name = next(iter(names - {None}), None)
-        return next((c for c in self.configurations if c.name == name), None)
 
     def _validate_experiments(self) -> None:
         seen = set()
@@ -443,39 +443,74 @@ class SampleSpec:
         else:
             raise ValueError(f"{predictor.id} has an unknown distribution kind.")
 
+    def _validate_labels(self) -> None:
+        owners: tuple[Channel | Configuration, ...] = (*self.channels, *self.configurations)
+        for owner in owners:
+            labels = owner.outcome_labels
+            if labels is None:
+                continue
+            every = (*labels.positive, *labels.negative)
+            if not labels.positive or any(not isinstance(name, str) or not name.strip() for name in every):
+                raise ValueError(f"{owner.name} needs a positive outcome label, and no label can be empty.")
+            _unique(every, f"{owner.name} outcome label")
+            if exposed := set(labels.positive).intersection(IMPRESSION_OUTCOME.values()):
+                raise ValueError(f"{owner.name} uses {min(exposed)} as a positive outcome; it is the exposure itself.")
+
+    def _validate_recorded_outcomes(self) -> None:
+        """Check that an outcome never means two things within one channel."""
+        configurations = {c.name: c for c in self.configurations}
+        channels = {(c.name, c.direction): c for c in self.channels}
+        written = positive_outcomes(self)
+        for place, name in sorted(
+            {((m.channel, m.direction), m.configuration) for a in self.active_actions for m in a.channels}
+        ):
+            channel = channels[place]
+            positive, negative = recorded_outcomes(channel, configurations[name])
+            if positive == OPENED_OUTCOME and channel.open_event:
+                raise ValueError(f"{channel.name} already records {OPENED_OUTCOME}, so {name} cannot learn from it.")
+            if negative in (*written[place], OPENED_OUTCOME, CONVERSION_OUTCOME):
+                raise ValueError(
+                    f"{name} uses {negative} as a negative outcome; it is a positive one in {channel.name}."
+                )
+
+    @staticmethod
+    def _validate_action(action: Action) -> None:
+        stop = action.stop_day if action.stop_day is not None else DEFAULT_DAYS
+        if not 0 <= action.start_day < stop <= DEFAULT_DAYS:
+            raise ValueError(f"{action.id} has an invalid lifetime.")
+        if not isfinite(action.rate_multiplier) or action.rate_multiplier <= 0:
+            raise ValueError(f"{action.id} must have a positive finite rate multiplier.")
+        for amount, label in ((action.value, "value"), (action.weight, "weight")):
+            if amount is not None and (isinstance(amount, bool) or not isfinite(amount) or amount < 0):
+                raise ValueError(f"{action.id} must have a non-negative finite {label}.")
+        if action.subject_type is not None and not action.subject_type.strip():
+            raise ValueError(f"{action.id} has an empty subject type.")
+        _unique(tuple(f"{c.channel}/{c.direction}" for c in action.channels), f"{action.id} channel")
+        if action.active and not action.channels:
+            raise ValueError(f"{action.id} needs at least one channel.")
+
     def _validate_actions(self) -> None:
         channels = {(c.name, c.direction): c for c in self.channels}
         configurations = {c.name: c for c in self.configurations}
         treatments = {t.id: t for t in self.treatments}
-        exclusive = {c.exclusive_to: c.name for c in self.configurations if c.exclusive_to is not None}
-        challengers: dict[tuple[str, str], set[str | None]] = {}
+        exclusive = [c for c in self.configurations if c.exclusive_to]
         claimed: list[str] = []
         for action in self.actions:
-            stop = action.stop_day if action.stop_day is not None else DEFAULT_DAYS
-            if not 0 <= action.start_day < stop <= DEFAULT_DAYS:
-                raise ValueError(f"{action.id} has an invalid lifetime.")
-            if not isfinite(action.rate_multiplier) or action.rate_multiplier <= 0:
-                raise ValueError(f"{action.id} must have a positive finite rate multiplier.")
-            _unique(tuple(f"{c.channel}/{c.direction}" for c in action.channels), f"{action.id} channel")
-            if not action.channels:
-                raise ValueError(f"{action.id} needs at least one channel.")
+            self._validate_action(action)
             for membership in action.channels:
                 channel = channels.get((membership.channel, membership.direction))
                 if channel is None:
                     raise ValueError(f"{action.id} has an unknown channel or mismatched direction.")
                 if membership.configuration not in configurations:
                     raise ValueError(f"{action.id} routes to an unknown configuration.")
-                scope = (membership.channel, membership.direction, action.issue, action.group)
-                reserved = exclusive.get(scope)
-                if membership.configuration != (reserved or membership.configuration) or (
-                    configurations[membership.configuration].exclusive_to not in (None, scope)
+                place = (membership.channel, membership.direction, action.issue, action.group)
+                reserving = {c.name for c in exclusive if any(scope.matches(*place) for scope in c.exclusive_to)}
+                if membership.configuration not in reserving and (
+                    reserving or configurations[membership.configuration].exclusive_to
                 ):
                     raise ValueError(f"{action.id} violates the exclusive routing of a configuration.")
                 if configurations[membership.configuration].multi_channel:
                     raise ValueError(f"{action.id} routes to a multi-channel configuration.")
-                challengers.setdefault((membership.channel, membership.direction), set()).add(
-                    membership.challenger_configuration
-                )
                 if membership.challenger_configuration is not None and (
                     membership.challenger_configuration not in configurations
                     or membership.challenger_configuration == membership.configuration
@@ -487,8 +522,11 @@ class SampleSpec:
                 expected = channel.baseline_probability * action.rate_multiplier
                 if not isclose(membership.baseline_probability, expected, abs_tol=1e-12):
                     raise ValueError(f"{action.id} baseline does not match the channel and action multiplier.")
-                if not membership.treatment_ids or any(t not in treatments for t in membership.treatment_ids):
-                    raise ValueError(f"{action.id} references an empty or unknown treatment set.")
+                if any(t not in treatments for t in membership.treatment_ids):
+                    raise ValueError(f"{action.id} references an unknown treatment.")
+                if not membership.treatment_ids:
+                    _probability(membership.baseline_probability, f"{action.id}/{membership.channel}")
+                    continue
                 shares = []
                 for treatment_id in membership.treatment_ids:
                     treatment = treatments[treatment_id]
@@ -513,8 +551,15 @@ class SampleSpec:
                     raise ValueError(f"{action.id}/{membership.channel} treatment volume shares must sum to one.")
         if set(claimed) != set(treatments) or len(claimed) != len(treatments):
             raise ValueError("Every treatment must be owned by exactly one action/channel.")
-        if any(len(names) > 1 for names in challengers.values()):
-            raise ValueError("Every action of a channel must share the channel's challenger route.")
+        used = {(m.channel, m.direction) for a in self.active_actions for m in a.channels}
+        if idle := [f"{name}/{direction}" for name, direction in channels if (name, direction) not in used]:
+            raise ValueError(f"No active action is offered in {', '.join(idle)}.")
+        self._validate_recorded_outcomes()
+
+    @cached_property
+    def active_actions(self) -> tuple[Action, ...]:
+        """The actions that are offered, in catalog order."""
+        return tuple(a for a in self.actions if a.active)
 
     @property
     def model_contexts(self) -> tuple[ModelContext, ...]:
@@ -522,16 +567,16 @@ class SampleSpec:
         configurations = {c.name: c for c in self.configurations}
         multi_channel = [c.name for c in self.configurations if c.multi_channel]
         contexts = []
-        for action in self.actions:
+        for action in self.active_actions:
             for membership in action.channels:
-                names = [membership.configuration]
+                names: list[tuple[str, ModelRole]] = [(membership.configuration, "primary")]
                 if membership.challenger_configuration is not None:
-                    names.append(membership.challenger_configuration)
-                names.extend(multi_channel)
-                for name in names:
+                    names.append((membership.challenger_configuration, "challenger"))
+                names.extend((name, "multi_channel") for name in multi_channel)
+                for name, role in names:
                     configuration = configurations[name]
-                    treatment_ids = (None,) if configuration.multi_channel else membership.treatment_ids
-                    for treatment_id in treatment_ids:
+                    on_treatment = has_treatment_models(configuration) and membership.treatment_ids
+                    for treatment_id in membership.treatment_ids if on_treatment else (None,):
                         contexts.append(
                             ModelContext(
                                 name,
@@ -542,6 +587,7 @@ class SampleSpec:
                                 max(action.start_day, configuration.start_day),
                                 action.stop_day,
                                 configuration.prehistory and action.start_day == 0,
+                                role,
                             ),
                         )
         return tuple(contexts)
