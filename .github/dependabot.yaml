@@ -1,6 +1,21 @@
 version: 2
 updates:
-    - package-ecosystem: "uv"
-      directory: "/"
-      schedule:
-          interval: "weekly"
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "daily"
+    # An ordinary update waits until the release is three days old. This does
+    # not delay security updates.
+    cooldown:
+      default-days: 3
+    # Minor and patch updates arrive as one pull request. A major version gets
+    # its own, so that it can be read with care.
+    groups:
+      minor-patch:
+        applies-to: version-updates
+        update-types: ["minor", "patch"]
+        patterns: ["*"]
+      security-minor-patch:
+        applies-to: security-updates
+        update-types: ["minor", "patch"]
+        patterns: ["*"]
