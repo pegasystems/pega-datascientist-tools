@@ -20,6 +20,10 @@ logger = logging.getLogger(__name__)
 
 PEGA_METADATA = "pegaMetadata"
 
+# skl2onnx defaults to the newest opset it was tested with, and a newer release
+# can pick one that the supported onnxruntime versions cannot load (1.21: opset 26).
+_SKLEARN_TARGET_OPSET = 22
+
 
 class OutcomeType(Enum):
     """Supported outcome types for local Prediction Studio model metadata."""
@@ -482,7 +486,10 @@ class ONNXModel(LocalModel):
         from sklearn.pipeline import Pipeline
 
         if isinstance(model, Pipeline):
-            onnx_model = cast("ModelProto", convert_sklearn(model, initial_types=initial_types))
+            onnx_model = cast(
+                "ModelProto",
+                convert_sklearn(model, initial_types=initial_types, target_opset=_SKLEARN_TARGET_OPSET),
+            )
             return cls(model=onnx_model)
 
         raise ONNXModelCreationError("Model must be a sklearn Pipeline object.")

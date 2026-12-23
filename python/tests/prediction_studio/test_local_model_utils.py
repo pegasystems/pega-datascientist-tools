@@ -103,6 +103,12 @@ def test_validate_and_run_classification_onnx_model(classification_onnx_model):
     assert onnx_model.run(test_data)[0][0] == "setosa"
 
 
+def test_sklearn_model_opset_does_not_follow_the_skl2onnx_default(classification_onnx_model):
+    onnx_model, _ = classification_onnx_model
+    opsets = {opset.domain: opset.version for opset in onnx_model._model.opset_import}
+    assert opsets[""] <= 22
+
+
 def test_onnx_creation_fails():
     with pytest.raises(ONNXModelCreationError):
         ONNXModel.from_sklearn_pipeline(model=LinearRegression(), initial_types=None)
