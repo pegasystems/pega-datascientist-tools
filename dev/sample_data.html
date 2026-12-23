@@ -542,6 +542,15 @@ takes each customer of the Interaction History at its last decision and keeps
 the best action left after eligibility, applicability and suitability, and the
 offer shown after arbitration. A customer for whom no action is left drops out
 from that stage on.</p>
+<p><code class="docutils literal notranslate"><span class="pre">demo.subject_profiles</span></code> has one row per customer, with <code class="docutils literal notranslate"><span class="pre">pySubjectID</span></code> and
+the customer, account and external-model predictors of the specification. A
+customer has the same values in the explanations. It also has the fields that
+are deliberately no model input, such as age, gender, the contact opt-ins and
+the vulnerability flags, for engagement policies and fairness checks. Birth,
+start and account opening dates agree with the age and the relationship
+lengths. There are no names, addresses or contact details. The identifiers are invented
+unless <code class="docutils literal notranslate"><span class="pre">SampleSpec.subject_ids</span></code> names those of an existing customer table.
+<code class="docutils literal notranslate"><span class="pre">demo.write_parquet</span></code> writes it as <code class="docutils literal notranslate"><span class="pre">subject_profiles.parquet</span></code>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">demo.outcome_counts</span></code> has the daily counts per treatment and outcome in the
 shape of the aggregated <code class="docutils literal notranslate"><span class="pre">actuals</span></code> table that Customer Decision Hub analytics
 read: <code class="docutils literal notranslate"><span class="pre">demo.interaction_counts</span></code> with one row per outcome (impressions,

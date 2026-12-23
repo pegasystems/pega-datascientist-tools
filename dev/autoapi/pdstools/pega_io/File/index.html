@@ -535,7 +535,7 @@ single, inspectable surface — the funnel CodeQL’s
 routed through <code class="xref py py-func docutils literal notranslate"><span class="pre">_scan_by_extension()</span></code> so there is one place inside
 <code class="docutils literal notranslate"><span class="pre">pega_io</span></code> where <code class="docutils literal notranslate"><span class="pre">pl.scan_parquet</span></code> is actually invoked for a leaf
 path. Lists of paths are forwarded directly to
-<a class="reference external" href="https://docs.pola.rs/api/python/stable/reference/api/polars.scan_parquet.html#polars.scan_parquet" title="(in Polars)"><code class="xref py py-func docutils literal notranslate"><span class="pre">polars.scan_parquet()</span></code></a> (it accepts that shape natively).</p>
+<a class="reference external" href="https://docs.polars.io/api/python/stable/reference/api/polars.scan_parquet.html#polars.scan_parquet" title="(in Polars)"><code class="xref py py-func docutils literal notranslate"><span class="pre">polars.scan_parquet()</span></code></a> (it accepts that shape natively).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>source</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em> or </em><em>Path</em><em> or </em><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><em>list</em></a><em> of </em><em>str/Path</em>) – Path to a parquet file, an <code class="docutils literal notranslate"><span class="pre">http(s)://</span></code> URL, a glob pattern (e.g.
