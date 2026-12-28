@@ -793,7 +793,7 @@ def plot_auc_timeline(
         height=240,
         margin=dict(l=45, r=20, t=42, b=40),
         xaxis=dict(
-            title="Update",
+            title="",
             range=[x_start - 0.5, x_end + 0.5],
             tickformat="d",
             automargin=True,

@@ -370,18 +370,31 @@ def _render_live_dashboard() -> None:
     col_auc, col_opt, col_drv = st.columns(3)
 
     with col_auc:
-        auc_display = f"{snap.weighted_auc:.3f}" if snap.weighted_auc is not None else "n/a"
-        auc_delta = None
         if snap.weighted_auc is not None:
-            auc_status = (
-                "Inverted" if snap.weighted_auc < 0.45 else ("Random" if snap.weighted_auc < 0.55 else "Healthy")
-            )
-            auc_delta = f"{auc_status} ({snap.weighted_auc - 0.5:+.3f} vs 0.50)"
+            pega_auc = max(snap.weighted_auc, 1.0 - snap.weighted_auc) * 100.0
+            auc_display = f"{pega_auc:.1f}"
+            if snap.weighted_auc < 0.45:
+                auc_delta = f"Inverted (unfolded {snap.weighted_auc:.2f})"
+                auc_delta_color = "inverse"
+            elif snap.weighted_auc < 0.55:
+                auc_delta = f"Random ({pega_auc - 50.0:+.1f} vs 50)"
+                auc_delta_color = "off"
+            else:
+                auc_delta = f"Healthy ({pega_auc - 50.0:+.1f} vs 50)"
+                auc_delta_color = "normal"
+        else:
+            auc_display = "n/a"
+            auc_delta = None
+            auc_delta_color = "off"
         st.metric(
             "Weighted Per-Action AUC",
             auc_display,
             delta=auc_delta,
-            help="Response-weighted mean per-action AUC (unfolded in [0, 1] so inverted labels drop below 0.50).",
+            delta_color=auc_delta_color,
+            help=(
+                "Pega-scaled (50–100, folded via max(AUC, 1 - AUC) × 100) response-weighted mean per-action AUC. "
+                "The timeline below shows the unfolded [0, 1] AUC so inverted labels drop below 0.50."
+            ),
         )
         st.plotly_chart(plot_auc_timeline(snap))
 
@@ -398,18 +411,29 @@ def _render_live_dashboard() -> None:
         st.plotly_chart(plot_optionality(snap))
 
     with col_drv:
-        top_driver, top_share = max(
-            snap.priority_drivers.items(),
-            key=lambda kv: kv[1],
-            default=("p", 0.0),
-        )
+        p_share = snap.priority_drivers.get("p", 0.0)
+        v_share = snap.priority_drivers.get("V", 0.0)
+        c_share = snap.priority_drivers.get("C", 0.0)
+        l_share = snap.priority_drivers.get("L", 0.0)
+        if p_share >= 0.70:
+            driver_label = "Empathetic Led"
+        elif p_share < 0.35 or (c_share + l_share) >= 0.45:
+            driver_label = "Marketing Led"
+        elif v_share >= 0.20:
+            driver_label = "Revenue Led"
+        else:
+            driver_label = "Empathetic Led"
         offered_rate = snap.total_impressions / snap.total_decisions if snap.total_decisions > 0 else 0.0
         st.metric(
             "Priority Drivers & Funnel",
-            f"{top_driver}-led ({top_share:.0%})",
+            driver_label,
             delta=f"{offered_rate:.0%} decisions delivered",
             delta_color="off",
-            help="Factor contributing the largest log-space advantage to the winning offer.",
+            help=(
+                "Decisioning posture from winning-offer priority drivers: "
+                "Empathetic Led (mostly p), Revenue Led (balanced p & V), "
+                "or Marketing Led (small p / strong C & L overrides)."
+            ),
         )
         st.plotly_chart(plot_priority_drivers(snap))
 
