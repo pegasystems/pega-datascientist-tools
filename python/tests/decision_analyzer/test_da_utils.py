@@ -567,10 +567,26 @@ class TestSampleInteractions:
     def test_sample_by_n(self, sample_data):
         result = sample_interactions(sample_data, n=5).collect()
         unique_ids = result.get_column("pxInteractionID").n_unique()
-        # Tiny fixture (10 unique) is below the 1%-sample estimator's resolution,
-        # so the sampler conservatively returns everything unchanged.
-        assert result.height == 20
-        assert unique_ids == 10
+        # Too small to estimate the total from a 1% slice: the sampler counts,
+        # and keeps exactly n interactions with all their rows.
+        assert unique_ids == 5
+        assert result.height == 10
+
+    def test_sample_by_n_is_deterministic(self, sample_data):
+        first, second = (sample_interactions(sample_data, n=5).collect() for _ in range(2))
+        assert first.equals(second)
+
+    @pytest.mark.parametrize("prefix", ["int_", "a", "b", "c", "d"])
+    def test_sample_by_n_does_not_depend_on_the_hash_values(self, prefix):
+        """The hash values change between Polars versions; the sample size may not."""
+        lf = pl.LazyFrame({"pxInteractionID": [f"{prefix}{i}" for i in range(1000)]})
+        assert sample_interactions(lf, n=100).collect().height == 100
+
+    def test_sample_by_n_estimates_the_total_of_large_data(self):
+        lf = pl.LazyFrame({"pxInteractionID": [f"int_{i}" for i in range(200_000)]})
+        sampled = sample_interactions(lf, n=20_000).collect().height
+        # 10% buffer on top of n, and room for the variance of the estimate.
+        assert 18_000 <= sampled <= 26_000
 
     def test_sample_by_fraction(self, sample_data):
         # Hash-based fractional sampling is approximate, and the selected set
@@ -791,8 +807,8 @@ class TestPrepareAndSave:
         metadata = pl.read_parquet_metadata(str(path))
         assert metadata["pdstools:source_file"] == "/nonexistent/file.parquet"
 
-    def test_prepare_and_save_n_based_estimates_percentage(self, tmp_path):
-        """Test that n-based sampling estimates the percentage instead of showing 0.00%."""
+    def test_prepare_and_save_n_based_percentage(self, tmp_path):
+        """Test that n-based sampling records the percentage instead of 0.00%."""
         import polars as pl
         from pdstools.decision_analyzer.utils import prepare_and_save
 
@@ -811,11 +827,24 @@ class TestPrepareAndSave:
         sample_pct = float(metadata["pdstools:sample_percentage"])
         method = metadata["pdstools:sample_percentage_method"]
 
-        # Should have estimated a percentage (not 0.00%)
-        # Should be marked as approximated
-        assert method == "approximated"
-        # Should be roughly 10% (allow wide tolerance for estimation variance)
-        assert 5.0 <= sample_pct <= 20.0, f"Expected ~10%, got {sample_pct}%"
+        # Small data is counted, not estimated: 100 of 1000 interactions.
+        assert sampled_ids == 100
+        assert method == "exact"
+        assert sample_pct == 10.0
+
+    def test_prepare_and_save_keeps_a_sample_smaller_than_n(self, tmp_path, monkeypatch):
+        """An estimated sample can hold fewer than n interactions; it is still a sample."""
+        import polars as pl
+        from pdstools.decision_analyzer import utils
+
+        lf = pl.LazyFrame({"pxInteractionID": [f"int_{i}" for i in range(1000)]})
+        monkeypatch.setattr(utils, "_count_interactions", lambda df, id_column: (2000, False))
+
+        result, path = utils.prepare_and_save(lf, n=100, output_dir=str(tmp_path))
+
+        assert path is not None
+        assert result.collect().height < 100
+        assert pl.read_parquet_metadata(str(path))["pdstools:sample_percentage_method"] == "approximated"
 
 
 # ---------------------------------------------------------------------------

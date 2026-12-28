@@ -93,6 +93,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Breaking:** pdstools needs Python 3.11.5 or later; support for Python 3.10
+  is dropped. On Python 3.10, installers keep selecting the last release that
+  supports it.
 - Decision Analysis Tool re-ranking treats a zero Value as neutral and keeps
   mandatory-action ordering independent of reconstructed PVCL scores (#1033).
 - Business Levers marks all-mandatory selections with ★; Thresholding flags
@@ -133,9 +136,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Decision Analyzer sampling by a number of interactions (`sample_interactions`,
+  `prepare_and_save`, `pdstools da --sample`) keeps exactly that number when the
+  data has fewer than about 100,000 interactions. It estimated the total from a
+  1% slice, so small data could give a far too small sample or none, and the
+  result changed with Polars 2.1. `prepare_and_save` no longer returns the full
+  data when the sample turns out smaller than requested.
 - `ONNXModel.from_sklearn_pipeline` writes opset 22 models with every
-  `skl2onnx` version. With `skl2onnx` 1.21 it wrote opset 26, which the
-  supported `onnxruntime` versions cannot load, so `validate()` failed.
+  `skl2onnx` version. With `skl2onnx` 1.21 it wrote opset 26, which
+  `onnxruntime` 1.24 and older cannot load, so `validate()` failed.
 - `ADMDatamart.predictor_data` keeps its row order from one collect to the next;
   three of its joins had no order guarantee when Polars runs on several threads.
 - Decision Analyzer no longer marks missing or non-finite priority values as

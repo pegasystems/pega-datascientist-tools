@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 PEGA_METADATA = "pegaMetadata"
 
 # skl2onnx defaults to the newest opset it was tested with, and a newer release
-# can pick one that the supported onnxruntime versions cannot load (1.21: opset 26).
+# can pick one that older supported onnxruntime versions cannot load (1.21: opset 26).
 _SKLEARN_TARGET_OPSET = 22
 
 
