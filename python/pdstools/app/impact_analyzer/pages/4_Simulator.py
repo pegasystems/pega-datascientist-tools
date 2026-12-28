@@ -1,5 +1,5 @@
 # python/pdstools/app/impact_analyzer/pages/4_Simulator.py
-"""Live Impact Analyzer decisioning simulator page ("The Derenegator").
+"""Impact Analyzer Live Simulator page.
 
 Presents a 1-page interactive control panel over
 :class:`pdstools.impactanalyzer.ImpactSimulator` with direct
@@ -25,7 +25,7 @@ from pdstools.utils.streamlit_utils import standard_page_config
 # ---------------------------------------------------------------------------
 # Page setup
 # ---------------------------------------------------------------------------
-standard_page_config(page_title="The Derenegator · Impact Analyzer")
+standard_page_config(page_title="IA Live Simulator · Impact Analyzer")
 
 _DEFAULT_PRESET = "Healthy NBA"
 _CUSTOM_PRESET = "Custom"
@@ -307,7 +307,7 @@ with st.sidebar:
 # ---------------------------------------------------------------------------
 # Main page header + live fragment
 # ---------------------------------------------------------------------------
-st.markdown("# The Derenegator")
+st.markdown("# Impact Analyzer Live Simulator")
 st.caption(
     "Live Impact Analyzer decisioning simulator — adjust prediction accuracy, engagement policies, "
     "arbitration factors, and post-arbitration caps to watch direct diagnostics and 95% CI lifts respond."

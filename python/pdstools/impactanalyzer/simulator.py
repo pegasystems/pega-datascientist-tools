@@ -712,7 +712,13 @@ def plot_optionality(
         showlegend=False,
         height=240,
         margin=dict(l=45, r=20, t=42, b=40),
-        xaxis=dict(title="Surviving actions", automargin=True),
+        xaxis=dict(
+            title="Surviving actions",
+            type="category",
+            categoryorder="array",
+            categoryarray=buckets,
+            automargin=True,
+        ),
         yaxis=dict(
             title="Decisions",
             tickformat=".0%",

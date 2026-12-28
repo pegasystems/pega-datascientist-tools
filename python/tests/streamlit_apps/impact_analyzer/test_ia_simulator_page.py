@@ -22,7 +22,7 @@ def test_simulator_initial_render_and_step_reset(ia_app_dir: Path):
     """Initial render steps once, displays heading/metrics, and +Step/Reset update counts."""
     at = _open_simulator(ia_app_dir)
 
-    assert any("# The Derenegator" in m.value for m in at.markdown)
+    assert any("# Impact Analyzer Live Simulator" in m.value for m in at.markdown)
     assert len(at.metric) >= 3
     initial_decisions = at.session_state["sim_instance"].snapshot().total_decisions
     assert initial_decisions > 0

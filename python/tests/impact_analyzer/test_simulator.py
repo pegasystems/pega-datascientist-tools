@@ -108,3 +108,7 @@ def test_diagnostic_plots_figure_and_return_df():
         df = plot_fn(snap, return_df=True)
         assert isinstance(fig, go.Figure)
         assert df.height > 0 and len(df.columns) >= 2
+
+    opt_fig = plot_optionality(snap)
+    assert opt_fig.layout.xaxis.type == "category"
+    assert list(opt_fig.layout.xaxis.categoryarray) == ["0", "1", "2–3", "4–7", "8–15", "16+"]
