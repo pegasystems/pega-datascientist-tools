@@ -64,7 +64,7 @@ Module Contents
    .. py:attribute:: values
       :type:  list[dict[Literal['value'], str]]
 
-      D.values() -> an object providing a view on D's values
+      Return an object providing a view on the dict's values.
 
 
 .. py:class:: AttributeValue(/, **data: Any)
