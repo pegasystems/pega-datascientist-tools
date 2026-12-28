@@ -183,7 +183,7 @@ For an overview of all optional dependencies and the dependency groups they will
 Python compatibility
 --------------------
 
-Even though *uv* takes care of installing your python version, sometimes you have no choice of available versions. For this reason, we try to be as supportive in Python versions as we can; so our latest supported python version depends on our core dependencies, particularly `Polars <https://github.com/pola-rs/polars>`_. We currently support Python versions 3.10 through 3.14.
+Even though *uv* takes care of installing your python version, sometimes you have no choice of available versions. For this reason, we try to be as supportive in Python versions as we can; so our latest supported python version depends on our core dependencies, particularly `Polars <https://github.com/pola-rs/polars>`_. We currently support Python versions 3.11 (3.11.5 or later) through 3.14.
 
 Checking the Installation
 -------------------------

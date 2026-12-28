@@ -632,4 +632,5 @@ is unchanged.
   `pdstools decision_analyzer`, `pdstools impact_analyzer`) — same UX.
 - Polars version requirements: same major line (`<2`), but the tested
   minimum version is now `1.37`.
-- Python version: same minimum (3.10+).
+- Python version: same minimum (3.10+) in 5.0. Later releases need Python
+  3.11.5 or higher; see the changelog.

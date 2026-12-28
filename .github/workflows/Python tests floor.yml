@@ -7,7 +7,7 @@ name: Python tests floor
 # resolution) this brackets the supported range, so a dependabot PR that breaks
 # either end fails CI before auto-merge can land it.
 #
-# Single cell on purpose: ubuntu-latest + Python 3.10 (our lowest supported
+# Single cell on purpose: ubuntu-latest + Python 3.11.5 (our lowest supported
 # Python). The point is "do the floors install and pass core tests", not to
 # re-run the multi-OS / multi-Python matrix at the floor — that would 5×
 # the CI cost for diminishing signal.
@@ -17,7 +17,7 @@ name: Python tests floor
 # papermill, onnxruntime) where floor-pinning produces test-brittleness rather
 # than real signal.
 #
-# Torch tests run in a parallel FloorTorch job (same Python 3.10 + ubuntu cell)
+# Torch tests run in a parallel FloorTorch job (same Python 3.11.5 + ubuntu cell)
 # to verify that the declared torch floor bounds actually install and pass.
 # This mirrors the split introduced in the regular Tests workflow.
 
@@ -44,7 +44,7 @@ jobs:
     if: github.event_name == 'push' || (github.event_name == 'pull_request' &&
       github.event.pull_request.draft == false)
 
-    name: pdstools floor (Python 3.10) on ubuntu-latest
+    name: pdstools floor (Python 3.11.5) on ubuntu-latest
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
 
@@ -63,15 +63,15 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v3
 
-      - name: Set up Python 3.10
-        run: uv python install 3.10
+      - name: Set up Python 3.11.5
+        run: uv python install 3.11.5
 
       - name: Install at lowest-direct resolution
         # Use `uv pip install` rather than `uv sync`: sync resolves the full
         # project metadata (including docs/dev extras) which pulls in floors we
         # don't care to test here. pip-install scopes to the activated extras.
         run: |
-          uv venv --python 3.10
+          uv venv --python 3.11.5
           uv pip install -e ".[tests]" --resolution=lowest-direct
 
       - name: Show resolved versions
@@ -101,7 +101,7 @@ jobs:
     if: github.event_name == 'push' || (github.event_name == 'pull_request' &&
       github.event.pull_request.draft == false)
 
-    name: pdstools floor torch (Python 3.10) on ubuntu-latest
+    name: pdstools floor torch (Python 3.11.5) on ubuntu-latest
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
 
@@ -120,13 +120,13 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v3
 
-      - name: Set up Python 3.10
-        run: uv python install 3.10
+      - name: Set up Python 3.11.5
+        run: uv python install 3.11.5
 
       - name: Install at lowest-direct resolution with torch
         # Installs with both tests and torch extras to verify PyTorch compatibility at floors
         run: |
-          uv venv --python 3.10
+          uv venv --python 3.11.5
           uv pip install -e ".[tests,torch]" --resolution=lowest-direct
 
       - name: Show resolved versions

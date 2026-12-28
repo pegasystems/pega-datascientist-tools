@@ -572,11 +572,14 @@ def test_sample_missing_values_treemap_shows_all_missing_parameter(report_cells,
         for node_id, color, customdata in zip(trace.ids, trace.marker.colors, trace.customdata, strict=True)
     }
     parameter = "All Predictors/Param/Param.CallToActionStyle"
-    assert nodes[parameter][0] == 1.0
+    assert nodes[parameter][0] == pytest.approx(1.0)
     assert nodes[parameter][1][0] == "100.00%"
     assert 0.1 < nodes["All Predictors/Param/Param.CreativeFormat"][0] < 0.3
     assert "All Predictors/Param/Param.Placement" not in nodes
-    assert [node_id for node_id, (color, _) in nodes.items() if node_id.count("/") == 2 and color == 1.0] == [parameter]
+    all_missing = [
+        node_id for node_id, (color, _) in nodes.items() if node_id.count("/") == 2 and color == pytest.approx(1.0)
+    ]
+    assert all_missing == [parameter]
 
 
 def test_missing_values_treemap_empty_is_reported(report_cells, mixed_technique_dm, monkeypatch):

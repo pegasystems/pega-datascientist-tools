@@ -30,18 +30,14 @@ jobs:
       fail-fast: true
       matrix:
         os: [ ubuntu-latest, windows-latest, macOS-latest ]
-        python-version: [ "3.10", "3.11", "3.12", "3.13", "3.14" ]
+        python-version: [ "3.11", "3.12", "3.13", "3.14" ]
         exclude:
-          - os: windows-latest
-            python-version: "3.10"
           - os: windows-latest
             python-version: "3.11"
           - os: windows-latest
             python-version: "3.12"
           - os: windows-latest
             python-version: "3.13"
-          - os: macOS-latest
-            python-version: "3.10"
           - os: macOS-latest
             python-version: "3.11"
           - os: macOS-latest
@@ -189,7 +185,7 @@ jobs:
         # and no 3.14 wheels exist yet. Re-add cross-platform / 3.14 once
         # upstream catches up.
         os: [ ubuntu-latest ]
-        python-version: [ "3.10", "3.11", "3.12", "3.13" ]
+        python-version: [ "3.11", "3.12", "3.13" ]
 
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}

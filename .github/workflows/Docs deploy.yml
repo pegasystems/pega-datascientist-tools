@@ -90,7 +90,7 @@ jobs:
             **/pyproject.toml
 
       - name: Set up Python
-        run: uv python install 3.11
+        run: uv python install 3.13
 
       - name: Install Quarto
         uses: quarto-dev/quarto-actions/setup@v2
