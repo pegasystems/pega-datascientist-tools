@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 # /// script
-# requires-python = ">=3.10"
+# requires-python = ">=3.11.5"
 # dependencies = [
 #     "pdstools[app]>=4.0.3",
 # ]
