@@ -14,7 +14,7 @@ import hashlib
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from functools import cache
-from math import exp
+from math import exp, isfinite, log, sqrt
 from typing import TYPE_CHECKING
 
 import polars as pl
@@ -79,6 +79,182 @@ _SCHEMA = pl.Schema(
 )
 
 
+_DIAGNOSTIC_SCHEMA = pl.Schema(
+    {
+        **_SCHEMA,
+        "Optionality": pl.Int32(),
+        "PriorityDriver": pl.Utf8(),
+    },
+)
+
+_LATENT_SIGNAL_BETA = 2.6
+_CUST_SIGNAL_WEIGHT = 0.90
+_ACTION_SIGNAL_WEIGHT = sqrt(1.0 - _CUST_SIGNAL_WEIGHT * _CUST_SIGNAL_WEIGHT)
+_RELEVANCE_POLICY_BETA = 0.7
+_TREATMENT_CORR = 0.85
+_VALUE_DISPLAY_SCALE = 100.0
+
+
+def _log_uniform(rng: random.Random, lo: float, hi: float) -> float:
+    if lo >= hi:
+        return hi
+    log_lo = log(max(lo, 1e-6))
+    log_hi = log(max(hi, 1e-6))
+    return exp(rng.uniform(log_lo, log_hi))
+
+
+def _validate_probability(value: float, name: str) -> None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value) or not 0.0 <= value <= 1.0:
+        raise ValueError(f"{name} must be a finite number in [0.0, 1.0].")
+
+
+def _validate_factor_range(bounds: tuple[float, float], name: str) -> None:
+    if len(bounds) != 2:
+        raise ValueError(f"{name} must be a (low, high) pair.")
+    low, high = bounds
+    for v in (low, high):
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not isfinite(v) or not 0.0 < v <= 1.0:
+            raise ValueError(f"{name} bounds must be finite numbers in (0.0, 1.0].")
+    if low > high:
+        raise ValueError(f"{name} lower bound must not exceed upper bound.")
+
+
+@dataclass(frozen=True)
+class IHOptions:
+    """Configurable knobs for controlled Interaction History simulation.
+
+    When passed to :func:`interaction_history`, overrides default engagement
+    rule pass rates, prediction accuracy, post-arbitration survival, and
+    normalized ``V`` / ``C`` / ``L`` arbitration factors.
+
+    Parameters
+    ----------
+    prediction_accuracy : float, default 0.6
+        Correlation between model score and true outcome in ``[-1.0, 1.0]``.
+        ``0.0`` draws uniform ``U(0, 1)`` propensities (within-action AUC 0.50);
+        ``+1.0`` strongly correlates with true outcomes (AUC ~0.90);
+        ``-1.0`` correlates with reversed outcomes (unfolded AUC ~0.10).
+    eligibility_pass : float, default 0.95
+        Probability an action passes Eligibility.
+    applicability_pass : float, default 0.85
+        Average probability an action passes Applicability (softly biased
+        toward higher-relevance actions).
+    suitability_pass : float, default 0.90
+        Average probability an action passes Suitability (softly biased
+        toward higher-relevance actions).
+    post_arbitration_survival : float, default 1.0
+        Probability each ranked offer survives post-arbitration constraints
+        (such as volume constraints or contact policies).
+    value_coverage : float, default 1.0
+        Fraction of actions assigned a non-default normalized Value ``V``.
+        Unassigned actions use ``1.0``.
+    context_coverage : float, default 1.0
+        Fraction of decision-action pairs assigned a non-default Context
+        Weight ``C``. Unassigned pairs use ``1.0``.
+    lever_coverage : float, default 0.3
+        Fraction of actions assigned a non-default Business Lever ``L``.
+        Unassigned actions use ``1.0``.
+    value_range : tuple[float, float], default (0.2, 1.0)
+        Normalized ``(low, high)`` range in ``(0, 1]`` for assigned ``V``.
+    context_range : tuple[float, float], default (0.5, 1.0)
+        Normalized ``(low, high)`` range in ``(0, 1]`` for assigned ``C``.
+    lever_range : tuple[float, float], default (0.5, 1.0)
+        Normalized ``(low, high)`` range in ``(0, 1]`` for assigned ``L``.
+    candidates_per_decision : int or None, default None
+        Number of active actions considered per decision; ``None`` considers
+        every active action in the channel.
+    ia_target_fraction : float, default IA_TARGET_FRACTION
+        Target fraction for each Impact Analyzer control group in ``(0, 1)``.
+    include_diagnostics : bool, default False
+        If ``True``, emit ``Optionality`` (surviving action count at
+        arbitration, including ``"NoOffer"`` rows when 0 offers are shown)
+        and ``PriorityDriver`` (``"p" | "V" | "C" | "L"``).
+    """
+
+    prediction_accuracy: float = 0.6
+    eligibility_pass: float = 0.95
+    applicability_pass: float = 0.85
+    suitability_pass: float = 0.90
+    post_arbitration_survival: float = 1.0
+    value_coverage: float = 1.0
+    context_coverage: float = 1.0
+    lever_coverage: float = 0.3
+    value_range: tuple[float, float] = (0.2, 1.0)
+    context_range: tuple[float, float] = (0.5, 1.0)
+    lever_range: tuple[float, float] = (0.5, 1.0)
+    candidates_per_decision: int | None = None
+    ia_target_fraction: float = IA_TARGET_FRACTION
+    include_diagnostics: bool = False
+
+    def __post_init__(self) -> None:
+        if (
+            isinstance(self.prediction_accuracy, bool)
+            or not isinstance(self.prediction_accuracy, (int, float))
+            or not isfinite(self.prediction_accuracy)
+            or not -1.0 <= self.prediction_accuracy <= 1.0
+        ):
+            raise ValueError("prediction_accuracy must be a finite number in [-1.0, 1.0].")
+        for name, val in (
+            ("eligibility_pass", self.eligibility_pass),
+            ("applicability_pass", self.applicability_pass),
+            ("suitability_pass", self.suitability_pass),
+            ("post_arbitration_survival", self.post_arbitration_survival),
+            ("value_coverage", self.value_coverage),
+            ("context_coverage", self.context_coverage),
+            ("lever_coverage", self.lever_coverage),
+        ):
+            _validate_probability(val, name)
+        _validate_factor_range(self.value_range, "value_range")
+        _validate_factor_range(self.context_range, "context_range")
+        _validate_factor_range(self.lever_range, "lever_range")
+        if self.candidates_per_decision is not None and (
+            isinstance(self.candidates_per_decision, bool)
+            or not isinstance(self.candidates_per_decision, int)
+            or self.candidates_per_decision < 1
+        ):
+            raise ValueError("candidates_per_decision must be None or a positive integer.")
+        if (
+            isinstance(self.ia_target_fraction, bool)
+            or not isinstance(self.ia_target_fraction, (int, float))
+            or not isfinite(self.ia_target_fraction)
+            or not 0.0 < self.ia_target_fraction < 1.0
+        ):
+            raise ValueError("ia_target_fraction must be a finite number in (0.0, 1.0).")
+
+
+def _sigmoid(x: float) -> float:
+    if x >= 0.0:
+        z = exp(-x)
+        return 1.0 / (1.0 + z)
+    z = exp(x)
+    return z / (1.0 + z)
+
+
+def _logit(p: float) -> float:
+    clamped = min(1.0 - 1e-9, max(1e-9, p))
+    return log(clamped / (1.0 - clamped))
+
+
+def _action_normalized_factor(
+    salt_cov: str,
+    salt_val: str,
+    action_id: str,
+    coverage: float,
+    bounds: tuple[float, float],
+) -> float:
+    if coverage <= 0.0:
+        return 1.0
+    if coverage < 1.0 and (stable_bucket(salt_cov, action_id, 10_000) / 10_000.0) >= coverage:
+        return 1.0
+    low, high = bounds
+    if low >= high:
+        return high
+    u = stable_bucket(salt_val, action_id, 10_000) / 10_000.0
+    log_lo = log(max(low, 1e-6))
+    log_hi = log(max(high, 1e-6))
+    return exp(log_lo + (log_hi - log_lo) * u)
+
+
 def stable_bucket(salt: str, action_id: str, buckets: int) -> int:
     """Return a seed-independent bucket of an action, stable across processes.
 
@@ -115,19 +291,25 @@ def business_lever(action_id: str) -> float:
     return 0.8 + 0.2 * stable_bucket("lever:", action_id, 3)
 
 
-def ia_shares() -> dict[str, float]:
+def ia_shares(target_fraction: float = IA_TARGET_FRACTION) -> dict[str, float]:
     """Share of subjects in each Impact Analyzer control group.
 
-    Each active type targets one percent relative to the shared NBA group,
-    so its share of all subjects is its odds over one plus the summed odds.
-    ModelControl is split evenly into ``ModelControl_1`` and ``ModelControl_2``.
+    Each active type targets ``target_fraction`` relative to the shared NBA
+    group, so its share of all subjects is its odds over one plus the summed
+    odds. ModelControl is split evenly into ``ModelControl_1`` and
+    ``ModelControl_2``.
+
+    Parameters
+    ----------
+    target_fraction : float, default IA_TARGET_FRACTION
+        Target fraction for each experiment type relative to NBA.
 
     Returns
     -------
     dict[str, float]
         Control group to share of subjects; shares sum to one.
     """
-    odds = IA_TARGET_FRACTION / (1 - IA_TARGET_FRACTION)
+    odds = target_fraction / (1 - target_fraction)
     share = odds / (1 + len(IA_GROUPS) * odds)
     shares: dict[str, float] = {}
     for group in IA_GROUPS:
@@ -139,11 +321,11 @@ def ia_shares() -> dict[str, float]:
     return shares
 
 
-def ia_group(seed: int, subject_id: str, period: str) -> str:
+def ia_group(seed: int, subject_id: str, period: str, target_fraction: float = IA_TARGET_FRACTION) -> str:
     """Assign a subject to an Impact Analyzer control group for one month."""
     draw = entity_seed(seed, "ih", "ia-group", subject_id, period) / 2**256
     cumulative = 0.0
-    for group, share in ia_shares().items():
+    for group, share in ia_shares(target_fraction).items():
         cumulative += share
         if draw < cumulative:
             return group
@@ -300,7 +482,13 @@ def _channel_shares(world: SampleWorld) -> dict[ChannelKey, float]:
     }
     others = sum(v for channel, v in volumes.items() if channel not in fixed)
     remainder = 1 - sum(fixed.values())
-    return {channel: fixed[channel] if channel in fixed else remainder * v / others for channel, v in volumes.items()}
+    unfixed_count = sum(1 for channel in volumes if channel not in fixed)
+    return {
+        channel: fixed[channel]
+        if channel in fixed
+        else (remainder * v / others if others > 0 else remainder / max(1, unfixed_count))
+        for channel, v in volumes.items()
+    }
 
 
 def _score_noise(auc: float, technique: str) -> float:
@@ -658,7 +846,292 @@ def _simulate(
         )
 
 
-def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
+@dataclass
+class _OptionOffer:
+    candidate: _Candidate
+    treatment: Treatment
+    technique: str
+    probability: float
+    score: float
+    random_score: float
+    eligible: bool
+    passes: bool
+    v_factor: float
+    c_factor: float
+    l_factor: float
+
+
+def _option_priority(group: str | None, offer: _OptionOffer) -> float:
+    if group in ("ModelControl_1", "NBAPrioritization"):
+        return offer.random_score
+    if group in ("ModelControl_2", "PropensityPriority"):
+        return offer.score
+    if group == "LeverPriority":
+        return offer.score * offer.v_factor * offer.c_factor
+    return offer.score * offer.v_factor * offer.c_factor * offer.l_factor
+
+
+def _priority_driver(group: str | None, winner: _OptionOffer, pool: Sequence[_OptionOffer]) -> str:
+    if len(pool) <= 1 or group in ("ModelControl_1", "NBAPrioritization", "ModelControl_2", "PropensityPriority"):
+        return "p"
+    factors: tuple[tuple[str, str], ...] = (
+        (("p", "score"), ("V", "v_factor"), ("C", "c_factor"))
+        if group == "LeverPriority"
+        else (("p", "score"), ("V", "v_factor"), ("C", "c_factor"), ("L", "l_factor"))
+    )
+    inv_n = 1.0 / len(pool)
+    best_label = "p"
+    best_delta = float("-inf")
+    for label, attr in factors:
+        win_val = max(1e-12, getattr(winner, attr))
+        mean_log = sum(log(max(1e-12, getattr(o, attr))) for o in pool) * inv_n
+        delta = log(win_val) - mean_log
+        if delta > best_delta + 1e-12:
+            best_delta = delta
+            best_label = label
+    return best_label
+
+
+def _interaction_history_with_options(
+    world: SampleWorld,
+    n: int,
+    options: IHOptions,
+    batch_index: int,
+) -> pl.LazyFrame:
+    rng = entity_rng(world.seed, "ih", "interactions-opt", str(n), str(batch_index))
+    channels: dict[ChannelKey, Channel] = {(c.name, c.direction): c for c in world.spec.channels}
+    baselines = {key: world.baseline(*key) for key in channels}
+    shares = _channel_shares(world)
+    names, weights = list(shares), list(shares.values())
+    day_volumes = {key: _day_volumes(world, key) for key in channels}
+    start = datetime.combine(world.dates[0], time())
+    end = datetime.combine(world.dates[-1], time()) + timedelta(days=1)
+
+    schema = _DIAGNOSTIC_SCHEMA if options.include_diagnostics else _SCHEMA
+    rows: dict[str, list] = {name: [] for name in schema}
+
+    # Precompute deterministic per-action V and L factors once per batch.
+    v_factors: dict[str, float] = {}
+    l_factors: dict[str, float] = {}
+    for action in world.spec.actions:
+        v_factors[action.id] = _action_normalized_factor(
+            "opt-val-cov:", "opt-val:", action.id, options.value_coverage, options.value_range
+        )
+        l_factors[action.id] = _action_normalized_factor(
+            "opt-lev-cov:", "opt-lev:", action.id, options.lever_coverage, options.lever_range
+        )
+
+    plan = []
+    n_subjects = max(1, n // 3)
+    for _ in range(n):
+        channel = rng.choices(names, weights)[0]
+        day = rng.choices(range(world.days), day_volumes[channel] if sum(day_volumes[channel]) > 0 else None)[0]
+        second = rng.randrange(_FIRST_SECOND, _LAST_SECOND)
+        subject = rng.randrange(n_subjects)
+        plan.append((day, second, channel, subject))
+    plan.sort()
+
+    memo: dict = {}
+    groups: dict[tuple[int, str], str] = {}
+    current_period = None
+    acc = options.prediction_accuracy
+    acc_noise_std = sqrt(max(0.0, 1.0 - acc * acc))
+    treat_noise_std = sqrt(1.0 - _TREATMENT_CORR * _TREATMENT_CORR)
+    app_logit = _logit(options.applicability_pass) if 0.0 < options.applicability_pass < 1.0 else 0.0
+    suit_logit = _logit(options.suitability_pass) if 0.0 < options.suitability_pass < 1.0 else 0.0
+    base_id = 10**17 + batch_index * 10**9
+
+    for index, (day, second, channel, subject) in enumerate(plan):
+        when = start + timedelta(days=day, seconds=second)
+        period = f"{when:%Y-%m}"
+        if period != current_period:
+            groups.clear()
+            current_period = period
+        subject_id = f"C{batch_index:04d}_{subject:06d}"
+        group = groups.get((subject, period))
+        if group is None:
+            group = groups[(subject, period)] = ia_group(world.seed, subject_id, period, options.ia_target_fraction)
+        spec_channel = channels[channel]
+        p0_logit = _logit(baselines[channel])
+        active, _ = active_candidates(world, channel, day, memo)
+        if options.candidates_per_decision is None or options.candidates_per_decision >= len(active):
+            selected = active
+        else:
+            selected = rng.sample(active, options.candidates_per_decision)
+
+        z_cust = rng.gauss(0.0, 1.0)
+        eps_cust = rng.gauss(0.0, 1.0)
+        offers: list[_OptionOffer] = []
+        for candidate in selected:
+            action_id = candidate.action.id
+            z_action = rng.gauss(0.0, 1.0)
+            eligible = rng.random() < options.eligibility_pass
+            if options.applicability_pass <= 0.0:
+                applicable = False
+            elif options.applicability_pass >= 1.0:
+                applicable = True
+            else:
+                applicable = rng.random() < _sigmoid(app_logit + _RELEVANCE_POLICY_BETA * z_action)
+            if options.suitability_pass <= 0.0:
+                suitable = False
+            elif options.suitability_pass >= 1.0:
+                suitable = True
+            else:
+                suitable = rng.random() < _sigmoid(suit_logit + _RELEVANCE_POLICY_BETA * z_action)
+            passes = eligible and applicable and suitable
+            v_factor = v_factors[action_id]
+            l_factor = l_factors[action_id]
+            c_factor = (
+                _log_uniform(rng, *options.context_range)
+                if options.context_coverage > 0.0 and rng.random() < options.context_coverage
+                else 1.0
+            )
+            for treatment in candidate.treatments:
+                z_spec = _TREATMENT_CORR * z_action + treat_noise_std * rng.gauss(0.0, 1.0)
+                z = _CUST_SIGNAL_WEIGHT * z_cust + _ACTION_SIGNAL_WEIGHT * z_spec
+                pa_logit = _logit(treatment.baseline_probability)
+                probability = min(0.95, max(1e-6, _sigmoid(pa_logit + _LATENT_SIGNAL_BETA * z)))
+                if acc == 0.0:
+                    score = rng.random()
+                else:
+                    eps = _CUST_SIGNAL_WEIGHT * eps_cust + _ACTION_SIGNAL_WEIGHT * rng.gauss(0.0, 1.0)
+                    z_hat = acc * z + acc_noise_std * eps
+                    score = _sigmoid(p0_logit + acc * (pa_logit - p0_logit) + _LATENT_SIGNAL_BETA * z_hat)
+                offers.append(
+                    _OptionOffer(
+                        candidate=candidate,
+                        treatment=treatment,
+                        technique=candidate.technique,
+                        probability=probability,
+                        score=score,
+                        random_score=rng.random(),
+                        eligible=eligible,
+                        passes=passes,
+                        v_factor=v_factor,
+                        c_factor=c_factor,
+                        l_factor=l_factor,
+                    )
+                )
+
+        pool = [o for o in offers if o.eligible] if group == "EngagementPolicy" else [o for o in offers if o.passes]
+        optionality = len({o.candidate.action.id for o in pool})
+        count = 1 + (rng.random() < spec_channel.second_offer_probability)
+
+        chosen: list[_OptionOffer] = []
+        if pool:
+            ranked = sorted(pool, key=lambda o: _option_priority(group, o), reverse=True)
+            if options.post_arbitration_survival >= 1.0:
+                chosen = ranked[:count]
+            elif options.post_arbitration_survival > 0.0:
+                for offer in ranked:
+                    if rng.random() < options.post_arbitration_survival:
+                        chosen.append(offer)
+                        if len(chosen) >= count:
+                            break
+
+        interaction_id = f"{base_id + index}"
+        experiment = "Conversion-Control" if rng.random() < _CONVERSION_CONTROL_SHARE else "Conversion-Test"
+        mkt_type = "ModelControl" if group.startswith("ModelControl") else (None if group == "NBA" else group)
+        model_control = {"ModelControl_1": "Control", "ModelControl_2": "Test"}.get(group, "NBA")
+
+        if not chosen:
+            if options.include_diagnostics:
+                row_values = (
+                    interaction_id,
+                    f"{interaction_id}-0",
+                    subject_id,
+                    spec_channel.name,
+                    spec_channel.direction,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    experiment,
+                    f"NBAHealth_{group}",
+                    mkt_type,
+                    model_control,
+                    when,
+                    "NoOffer",
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    optionality,
+                    None,
+                )
+                for column, item in zip(schema, row_values, strict=True):
+                    rows[column].append(item)
+            continue
+
+        for rank, offer in enumerate(chosen):
+            shown = when + timedelta(seconds=rank)
+            candidate = offer.candidate
+            driver = _priority_driver(group, offer, pool) if options.include_diagnostics else None
+            events: list[tuple[datetime, str, float | None]] = [
+                (shown, IMPRESSION_OUTCOME[spec_channel.direction], None)
+            ]
+            positive_time = None
+            if spec_channel.open_event:
+                open_probability = min(1.0, max(offer.probability, 0.08 + 4 * offer.probability))
+                if rng.random() < open_probability:
+                    opened = shown + timedelta(minutes=rng.expovariate(1 / 360))
+                    events.append((opened, "Opened", None))
+                    if rng.random() < offer.probability / open_probability:
+                        positive_time = opened + timedelta(minutes=rng.expovariate(1 / 20))
+            elif rng.random() < offer.probability:
+                delay = rng.expovariate(1 / spec_channel.response_delay_minutes)
+                positive_time = shown + timedelta(minutes=delay)
+            if positive_time is not None:
+                events.append(
+                    (positive_time, POSITIVE_OUTCOME[spec_channel.direction], offer.v_factor * _VALUE_DISPLAY_SCALE)
+                )
+                if rng.random() < _CONVERSION[experiment]:
+                    converted = positive_time + timedelta(hours=rng.expovariate(1 / 30))
+                    if converted < end:
+                        events.append((converted, "Conversion", None))
+
+            fixed = (
+                interaction_id,
+                f"{interaction_id}-{rank + 1}",
+                subject_id,
+                spec_channel.name,
+                spec_channel.direction,
+                candidate.action.issue,
+                candidate.action.group,
+                candidate.action.name,
+                offer.treatment.name,
+                offer.technique,
+                experiment,
+                f"NBAHealth_{group}",
+                mkt_type,
+                model_control,
+            )
+            scores = (
+                offer.score,
+                offer.score,
+                offer.random_score if group == "ModelControl_1" else None,
+                {"ModelControl_1": offer.random_score, "ModelControl_2": offer.score}.get(group),
+                None,
+            )
+            for event_time, outcome, value in events:
+                base_tuple = (*fixed, event_time, outcome, *scores, value)
+                full_tuple = (*base_tuple, optionality, driver) if options.include_diagnostics else base_tuple
+                for column, item in zip(schema, full_tuple, strict=True):
+                    rows[column].append(item)
+
+    return pl.LazyFrame(rows, schema=schema).sort("pxInteractionID", "pxOutcomeTime", "ExposureID", "pyOutcome")
+
+
+def interaction_history(
+    world: SampleWorld,
+    n: int,
+    *,
+    options: IHOptions | None = None,
+    batch_index: int = 0,
+) -> pl.LazyFrame:
     """Sample raw Interaction History rows in the ``pxStrategyResult`` export shape.
 
     Experiment assignments and policy draws follow the actual calendar month
@@ -671,6 +1144,13 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
         Shared latent state.
     n : int
         Number of distinct interactions.
+    options : IHOptions or None, default None
+        Optional simulation overrides for prediction accuracy, engagement
+        policies, post-arbitration survival, and ``V``/``C``/``L`` factors.
+        When ``None`` and ``batch_index == 0``, runs the exact default
+        simulation path.
+    batch_index : int, default 0
+        Non-negative batch counter for streaming multi-batch simulation.
 
     Returns
     -------
@@ -678,6 +1158,11 @@ def interaction_history(world: SampleWorld, n: int) -> pl.LazyFrame:
         One row per outcome, sorted by interaction, outcome time and exposure.
     """
     _positive_integer(n)
+    if isinstance(batch_index, bool) or not isinstance(batch_index, int) or batch_index < 0:
+        raise ValueError("batch_index must be a non-negative integer.")
+    if options is not None or batch_index != 0:
+        return _interaction_history_with_options(world, n, options or IHOptions(), batch_index)
+
     rows: dict[str, list] = {name: [] for name in _SCHEMA}
     for decision in simulate_decisions(world, n):
         group = decision.group

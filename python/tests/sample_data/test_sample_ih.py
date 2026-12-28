@@ -248,3 +248,53 @@ def test_mobile_challenger_has_a_modest_auc_advantage(raw, end):
     auc = dict(performance.select("ModelTechnique", "Performance").iter_rows())
 
     assert 0 < auc["GradientBoost"] - auc["NaiveBayes"] < 8
+
+
+def test_ih_options_diagnostics_and_batches():
+    from pdstools.sample_data import IHOptions, simple_spec
+    from pdstools.sample_data._impact import impact_analyzer_data
+
+    spec = simple_spec(n_actions=8, treatments_per_action=2, baseline_probability=0.05)
+    sim_world = sample_world(spec=spec, days=56, end="canonical")
+    opts = IHOptions(
+        prediction_accuracy=0.7,
+        eligibility_pass=0.5,
+        applicability_pass=0.5,
+        suitability_pass=0.5,
+        post_arbitration_survival=0.8,
+        include_diagnostics=True,
+    )
+    batch0 = interaction_history(sim_world, 500, options=opts, batch_index=0).collect()
+    batch1 = interaction_history(sim_world, 500, options=opts, batch_index=1).collect()
+
+    assert {"Optionality", "PriorityDriver"}.issubset(batch0.columns)
+    assert batch0["pxInteractionID"].n_unique() == 500
+    assert set(batch0["pxInteractionID"]).isdisjoint(set(batch1["pxInteractionID"]))
+    # Underserved decisions emit NoOffer rows (Optionality=0 when filtered pre-arbitration;
+    # Optionality>0 when dropped by post_arbitration_survival), ignored by impact_analyzer_data.
+    no_offer = batch0.filter(pl.col("pyOutcome") == "NoOffer")
+    assert no_offer.height > 0
+    assert (no_offer["Optionality"] == 0).any()
+
+    ia_df = impact_analyzer_data(batch0.lazy()).collect()
+    assert ia_df.height > 0
+    assert ia_df["Impressions"].sum() == batch0.filter(pl.col("pyOutcome") == "Impression").height
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"prediction_accuracy": 1.5},
+        {"prediction_accuracy": -1.5},
+        {"eligibility_pass": -0.1},
+        {"post_arbitration_survival": 1.2},
+        {"value_range": (0.8, 0.2)},
+        {"ia_target_fraction": 0.0},
+        {"ia_target_fraction": 1.0},
+    ],
+)
+def test_ih_options_validation(kwargs):
+    from pdstools.sample_data import IHOptions
+
+    with pytest.raises(ValueError):
+        IHOptions(**kwargs)

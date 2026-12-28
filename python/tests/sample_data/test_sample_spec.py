@@ -392,3 +392,36 @@ def test_reject_invalid_story(changes):
     changed = replace(DEFAULT_SPEC.stories[0], **changes)
     with pytest.raises(ValueError):
         replace(DEFAULT_SPEC, stories=(changed, *DEFAULT_SPEC.stories[1:]))
+
+
+def test_simple_spec_builds_validated_flat_catalog():
+    from pdstools.sample_data import simple_spec
+
+    spec = simple_spec(n_actions=12, treatments_per_action=3, channel="Web", baseline_probability=0.05)
+    assert len(spec.actions) == 12
+    assert len(spec.treatments) == 36
+    assert len(spec.channels) == 1
+    assert spec.channels[0].name == "Web"
+    assert spec.stories == ()
+
+    rates = [a.rate_multiplier for a in spec.actions]
+    assert rates[0] == pytest.approx(0.5)
+    assert rates[-1] == pytest.approx(1.8)
+    assert rates == sorted(rates)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"n_actions": 0},
+        {"treatments_per_action": 0},
+        {"baseline_probability": 0.0},
+        {"baseline_probability": 1.0},
+        {"daily_responses": 0},
+    ],
+)
+def test_simple_spec_rejects_invalid_inputs(kwargs):
+    from pdstools.sample_data import simple_spec
+
+    with pytest.raises(ValueError):
+        simple_spec(**kwargs)

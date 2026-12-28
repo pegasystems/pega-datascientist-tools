@@ -1,0 +1,396 @@
+# python/pdstools/app/impact_analyzer/pages/4_Simulator.py
+"""Live Impact Analyzer decisioning simulator page ("The Derenegator").
+
+Presents a 1-page interactive control panel over
+:class:`pdstools.impactanalyzer.ImpactSimulator` with direct
+measurement diagnostics (unfolded weighted per-action AUC + ROC,
+arbitration optionality, priority drivers) above side-by-side
+Engagement Lift and Expected Value Lift 95% CI bar charts.
+"""
+
+from __future__ import annotations
+
+import streamlit as st
+
+from pdstools.impactanalyzer import (
+    SIMULATION_PRESETS,
+    ImpactSimulator,
+    SimulationConfig,
+    plot_optionality,
+    plot_priority_drivers,
+    plot_weighted_roc,
+)
+from pdstools.utils.streamlit_utils import standard_page_config
+
+# ---------------------------------------------------------------------------
+# Page setup
+# ---------------------------------------------------------------------------
+standard_page_config(page_title="The Derenegator · Impact Analyzer")
+
+_DEFAULT_PRESET = "Healthy NBA"
+_CUSTOM_PRESET = "Custom"
+_PRESET_OPTIONS = [*SIMULATION_PRESETS.keys(), _CUSTOM_PRESET]
+
+_PRESET_DESCRIPTIONS: dict[str, str] = {
+    "Healthy NBA": "Balanced adaptive propensity, healthy optionality, and value-aware arbitration.",
+    "Inverted Labels": "Negative prediction accuracy (-85%) exposes inverted outcome labels (AUC < 0.50).",
+    "Over-Filtered": "Strict pre-arbitration engagement rules collapse optionality and starve decisions.",
+    "Lever-Heavy": "Aggressive business levers override propensity and erode expected value lift.",
+    "Post-Arb Capped": "Tight post-arbitration caps (volume / contact policies) compress NBA lift.",
+    _CUSTOM_PRESET: "Manually adjusted simulation parameters.",
+}
+
+
+def _sync_widget_keys_from_config(cfg: SimulationConfig) -> None:
+    """Populate transient sidebar widget keys from a SimulationConfig."""
+    st.session_state["_sim_accuracy_pct"] = round(cfg.prediction_accuracy * 100)
+    st.session_state["_sim_n_actions"] = cfg.n_actions
+    st.session_state["_sim_treatments"] = cfg.treatments_per_action
+    st.session_state["_sim_eligibility_pct"] = round(cfg.eligibility_pass * 100)
+    st.session_state["_sim_applicability_pct"] = round(cfg.applicability_pass * 100)
+    st.session_state["_sim_suitability_pct"] = round(cfg.suitability_pass * 100)
+    st.session_state["_sim_post_arb_pct"] = round(cfg.post_arbitration_survival * 100)
+    st.session_state["_sim_v_cov_pct"] = round(cfg.value_coverage * 100)
+    st.session_state["_sim_c_cov_pct"] = round(cfg.context_coverage * 100)
+    st.session_state["_sim_l_cov_pct"] = round(cfg.lever_coverage * 100)
+    st.session_state["_sim_v_range"] = cfg.value_range
+    st.session_state["_sim_c_range"] = cfg.context_range
+    st.session_state["_sim_l_range"] = cfg.lever_range
+
+
+def _config_from_widget_keys() -> SimulationConfig:
+    """Build a SimulationConfig from the current transient widget values."""
+    base: SimulationConfig = st.session_state["sim_config"]
+    v_lo, v_hi = st.session_state["_sim_v_range"]
+    c_lo, c_hi = st.session_state["_sim_c_range"]
+    l_lo, l_hi = st.session_state["_sim_l_range"]
+    return SimulationConfig(
+        prediction_accuracy=st.session_state["_sim_accuracy_pct"] / 100.0,
+        n_actions=int(st.session_state["_sim_n_actions"]),
+        treatments_per_action=int(st.session_state["_sim_treatments"]),
+        eligibility_pass=st.session_state["_sim_eligibility_pct"] / 100.0,
+        applicability_pass=st.session_state["_sim_applicability_pct"] / 100.0,
+        suitability_pass=st.session_state["_sim_suitability_pct"] / 100.0,
+        post_arbitration_survival=st.session_state["_sim_post_arb_pct"] / 100.0,
+        value_coverage=st.session_state["_sim_v_cov_pct"] / 100.0,
+        context_coverage=st.session_state["_sim_c_cov_pct"] / 100.0,
+        lever_coverage=st.session_state["_sim_l_cov_pct"] / 100.0,
+        value_range=(float(v_lo), float(v_hi)),
+        context_range=(float(c_lo), float(c_hi)),
+        lever_range=(float(l_lo), float(l_hi)),
+        batch_size=base.batch_size,
+        baseline_probability=base.baseline_probability,
+        seed=base.seed,
+    )
+
+
+def _apply_config(new_cfg: SimulationConfig, preset_name: str) -> None:
+    """Update simulator config, auto-resetting unless drift mode is enabled."""
+    sim: ImpactSimulator = st.session_state["sim_instance"]
+    keep_history: bool = st.session_state["sim_keep_history"]
+    st.session_state["sim_config"] = new_cfg
+    st.session_state["sim_preset"] = preset_name
+    st.session_state["_sim_preset_select"] = preset_name
+    sim.update_config(new_cfg, reset=not keep_history)
+    if not keep_history or sim.snapshot().total_decisions == 0:
+        sim.step()
+
+
+def _on_preset_change() -> None:
+    choice = st.session_state["_sim_preset_select"]
+    if choice in SIMULATION_PRESETS:
+        cfg = SIMULATION_PRESETS[choice]
+        _sync_widget_keys_from_config(cfg)
+        _apply_config(cfg, choice)
+
+
+def _on_param_change() -> None:
+    new_cfg = _config_from_widget_keys()
+    matched = next(
+        (name for name, preset_cfg in SIMULATION_PRESETS.items() if preset_cfg == new_cfg),
+        _CUSTOM_PRESET,
+    )
+    _apply_config(new_cfg, matched)
+
+
+def _on_keep_history_change() -> None:
+    st.session_state["sim_keep_history"] = bool(st.session_state["_sim_keep_history_toggle"])
+
+
+def _init_state() -> None:
+    """Initialize simulator state once per session."""
+    if "sim_instance" not in st.session_state:
+        default_cfg = SIMULATION_PRESETS[_DEFAULT_PRESET]
+        sim = ImpactSimulator(default_cfg)
+        sim.step()
+        st.session_state["sim_instance"] = sim
+        st.session_state["sim_config"] = default_cfg
+        st.session_state["sim_preset"] = _DEFAULT_PRESET
+        st.session_state["sim_playing"] = False
+        st.session_state["sim_keep_history"] = False
+        st.session_state["_sim_preset_select"] = _DEFAULT_PRESET
+        st.session_state["_sim_keep_history_toggle"] = False
+        _sync_widget_keys_from_config(default_cfg)
+
+
+_init_state()
+
+# ---------------------------------------------------------------------------
+# Sidebar controls
+# ---------------------------------------------------------------------------
+with st.sidebar:
+    st.markdown("### Playback")
+    col_play, col_step, col_reset = st.columns(3)
+    play_label = "Pause" if st.session_state["sim_playing"] else "Play"
+    if col_play.button(play_label, key="_sim_play_btn", width="stretch"):
+        st.session_state["sim_playing"] = not st.session_state["sim_playing"]
+        st.rerun()
+    if col_step.button("+Step", key="_sim_step_btn", width="stretch"):
+        st.session_state["sim_instance"].step()
+    if col_reset.button("Reset", key="_sim_reset_btn", width="stretch"):
+        sim: ImpactSimulator = st.session_state["sim_instance"]
+        sim.reset()
+        sim.step()
+
+    st.toggle(
+        "Keep history (drift)",
+        key="_sim_keep_history_toggle",
+        on_change=_on_keep_history_change,
+        help="When off, changing parameters resets accumulated counts. Turn on to simulate mid-stream regime drift.",
+    )
+
+    st.divider()
+    st.markdown("### Scenario Preset")
+    st.selectbox(
+        "Preset",
+        options=_PRESET_OPTIONS,
+        key="_sim_preset_select",
+        on_change=_on_preset_change,
+        label_visibility="collapsed",
+    )
+    st.caption(_PRESET_DESCRIPTIONS.get(st.session_state["sim_preset"], ""))
+
+    st.divider()
+    st.markdown("### 1. Prediction Accuracy")
+    st.slider(
+        "Prediction accuracy (%)",
+        min_value=-100,
+        max_value=100,
+        step=5,
+        key="_sim_accuracy_pct",
+        on_change=_on_param_change,
+        help="-100% = inverted labels, 0% = random propensity, +100% = strong adaptive model.",
+    )
+
+    st.markdown("### 2. Catalog")
+    st.slider(
+        "Actions",
+        min_value=4,
+        max_value=48,
+        step=2,
+        key="_sim_n_actions",
+        on_change=_on_param_change,
+    )
+    st.slider(
+        "Treatments / action",
+        min_value=1,
+        max_value=4,
+        step=1,
+        key="_sim_treatments",
+        on_change=_on_param_change,
+    )
+
+    st.markdown("### 3. Pre / Post-Arbitration Survival")
+    st.slider(
+        "Eligibility pass (%)",
+        min_value=0,
+        max_value=100,
+        step=5,
+        key="_sim_eligibility_pct",
+        on_change=_on_param_change,
+    )
+    st.slider(
+        "Applicability pass (%)",
+        min_value=0,
+        max_value=100,
+        step=5,
+        key="_sim_applicability_pct",
+        on_change=_on_param_change,
+    )
+    st.slider(
+        "Suitability pass (%)",
+        min_value=0,
+        max_value=100,
+        step=5,
+        key="_sim_suitability_pct",
+        on_change=_on_param_change,
+    )
+    st.slider(
+        "Post-arbitration survival (%)",
+        min_value=5,
+        max_value=100,
+        step=5,
+        key="_sim_post_arb_pct",
+        on_change=_on_param_change,
+        help="Fraction of arbitrated offers surviving volume constraints & contact policies.",
+    )
+
+    st.markdown("### 4. Arbitration Factors (V, C, L)")
+    st.slider(
+        "Value (V) coverage (%)",
+        min_value=0,
+        max_value=100,
+        step=10,
+        key="_sim_v_cov_pct",
+        on_change=_on_param_change,
+    )
+    st.slider(
+        "Context (C) coverage (%)",
+        min_value=0,
+        max_value=100,
+        step=10,
+        key="_sim_c_cov_pct",
+        on_change=_on_param_change,
+    )
+    st.slider(
+        "Lever (L) coverage (%)",
+        min_value=0,
+        max_value=100,
+        step=10,
+        key="_sim_l_cov_pct",
+        on_change=_on_param_change,
+    )
+    with st.expander("Factor ranges (V / C / L)", expanded=False):
+        st.slider(
+            "Value range",
+            min_value=0.05,
+            max_value=1.0,
+            step=0.05,
+            key="_sim_v_range",
+            on_change=_on_param_change,
+        )
+        st.slider(
+            "Context range",
+            min_value=0.05,
+            max_value=1.0,
+            step=0.05,
+            key="_sim_c_range",
+            on_change=_on_param_change,
+        )
+        st.slider(
+            "Lever range",
+            min_value=0.05,
+            max_value=1.0,
+            step=0.05,
+            key="_sim_l_range",
+            on_change=_on_param_change,
+        )
+
+    st.divider()
+    if st.button(
+        "Load into Impact Analyzer",
+        key="_sim_load_into_ia_btn",
+        type="primary",
+        width="stretch",
+        help="Send the current simulated actuals to Channel Performance and Click Through Rates.",
+    ):
+        st.session_state["impact_analyzer"] = st.session_state["sim_instance"].to_impact_analyzer()
+        st.session_state["ia_is_sample_data"] = False
+        st.session_state["ia_source_kind"] = "simulator"
+        st.session_state["ia_source_label"] = f"Simulator ({st.session_state['sim_preset']})"
+        st.success("Loaded into Impact Analyzer. Open Channel Performance or Click Through Rates to inspect.")
+
+# ---------------------------------------------------------------------------
+# Main page header + live fragment
+# ---------------------------------------------------------------------------
+st.markdown("# The Derenegator")
+st.caption(
+    "Live Impact Analyzer decisioning simulator — adjust prediction accuracy, engagement policies, "
+    "arbitration factors, and post-arbitration caps to watch direct diagnostics and 95% CI lifts respond."
+)
+
+_RUN_EVERY = 1.0 if st.session_state["sim_playing"] else None
+
+
+@st.fragment(run_every=_RUN_EVERY)
+def _render_live_dashboard() -> None:
+    sim: ImpactSimulator = st.session_state["sim_instance"]
+    if st.session_state["sim_playing"]:
+        sim.step()
+    snap = sim.snapshot()
+    ia = sim.to_impact_analyzer()
+
+    # Compact telemetry bar
+    mode_label = "Drift (keeping history)" if st.session_state["sim_keep_history"] else "Auto-reset on change"
+    status_label = "Streaming" if st.session_state["sim_playing"] else "Paused"
+    st.caption(
+        f"**{status_label}** · Preset: `{st.session_state['sim_preset']}` · "
+        f"Decisions: **{snap.total_decisions:,}** ({snap.steps} batch{'es' if snap.steps != 1 else ''}) · "
+        f"Mode: {mode_label}"
+    )
+
+    # Top half: 3 direct-measurement diagnostic cards
+    col_auc, col_opt, col_drv = st.columns(3)
+
+    with col_auc:
+        auc_display = f"{snap.weighted_auc:.3f}" if snap.weighted_auc is not None else "n/a"
+        auc_delta = None
+        if snap.weighted_auc is not None:
+            auc_delta = f"{snap.weighted_auc - 0.5:+.3f} vs random"
+        st.metric(
+            "Weighted Per-Action AUC",
+            auc_display,
+            delta=auc_delta,
+            help="Response-weighted mean per-action AUC (unfolded in [0, 1] so inverted labels drop below 0.50).",
+        )
+        st.plotly_chart(plot_weighted_roc(snap))
+
+    with col_opt:
+        zero_count = snap.optionality_buckets.get("0", 0)
+        zero_share = (zero_count / snap.total_decisions) if snap.total_decisions > 0 else 0.0
+        st.metric(
+            "Mean Optionality",
+            f"{snap.mean_optionality:.1f} actions",
+            delta=f"{zero_share:.1%} with 0 actions",
+            delta_color="inverse" if zero_share > 0 else "off",
+            help="Surviving actions entering arbitration per decision.",
+        )
+        st.plotly_chart(plot_optionality(snap))
+
+    with col_drv:
+        top_driver, top_share = max(
+            snap.priority_drivers.items(),
+            key=lambda kv: kv[1],
+            default=("p", 0.0),
+        )
+        offered_rate = snap.total_impressions / snap.total_decisions if snap.total_decisions > 0 else 0.0
+        st.metric(
+            "Top Priority Driver",
+            f"{top_driver} ({top_share:.0%})",
+            delta=f"{offered_rate:.0%} decisions offered",
+            delta_color="off",
+            help="Factor contributing the largest log-space advantage to the winning offer.",
+        )
+        st.plotly_chart(plot_priority_drivers(snap))
+
+    st.divider()
+
+    # Bottom half: side-by-side 5-bar Engagement Lift & Value Lift (95% CI)
+    col_eng, col_val = st.columns(2)
+    with col_eng:
+        st.plotly_chart(
+            ia.plot.lift_bars(
+                "Engagement_Lift",
+                title="Engagement Lift (95% CI)",
+            )
+        )
+    with col_val:
+        st.plotly_chart(
+            ia.plot.lift_bars(
+                "Value_Lift",
+                title="Expected Value Lift (95% CI)",
+            )
+        )
+
+
+_render_live_dashboard()

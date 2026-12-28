@@ -15,8 +15,10 @@ from ._stories import CASES, STORIES
 from ._treatments import TREATMENTS
 from .schema import (
     Action,
+    ActionChannel,
     Channel,
     Configuration,
+    Direction,
     ExperimentLift,
     ModelCase,
     ModelContext,
@@ -527,3 +529,147 @@ class SampleSpec:
 
 DEFAULT_SPEC = SampleSpec()
 """The built-in retail-banking catalog with its stories and cases."""
+
+
+def simple_spec(
+    n_actions: int = 24,
+    treatments_per_action: int = 2,
+    *,
+    channel: str = "Web",
+    direction: Direction = "Inbound",
+    baseline_probability: float = 0.05,
+    daily_responses: int = 50_000,
+) -> SampleSpec:
+    """Build a validated, story-free flat catalog with spread action base rates.
+
+    Actions are spread linearly across ``0.5x`` to ``1.8x`` of
+    ``baseline_probability`` (capped below ``0.95`` so probabilities remain
+    valid for high baselines). Useful for controlled simulations and unit
+    tests that need a clean catalog without planted demo stories.
+
+    Parameters
+    ----------
+    n_actions : int, default 24
+        Number of actions in the catalog (at least 1).
+    treatments_per_action : int, default 2
+        Number of treatments per action (at least 1).
+    channel : str, default "Web"
+        Channel name.
+    direction : {"Inbound", "Outbound"}, default "Inbound"
+        Interaction direction.
+    baseline_probability : float, default 0.05
+        Mature channel baseline positive-response probability in ``(0, 1)``.
+    daily_responses : int, default 50_000
+        Daily opportunity target for the channel.
+
+    Returns
+    -------
+    SampleSpec
+        Validated specification with no planted stories, cases, or lifts.
+    """
+    if isinstance(n_actions, bool) or not isinstance(n_actions, int) or n_actions < 1:
+        raise ValueError("n_actions must be a positive integer.")
+    if (
+        isinstance(treatments_per_action, bool)
+        or not isinstance(treatments_per_action, int)
+        or treatments_per_action < 1
+    ):
+        raise ValueError("treatments_per_action must be a positive integer.")
+    if not isfinite(baseline_probability) or not 0 < baseline_probability < 1:
+        raise ValueError("baseline_probability must be strictly between 0 and 1.")
+    if isinstance(daily_responses, bool) or not isinstance(daily_responses, int) or daily_responses < 1:
+        raise ValueError("daily_responses must be a positive integer.")
+    if not isinstance(channel, str) or not channel.strip():
+        raise ValueError("channel must be a non-empty string.")
+
+    config_name = f"{channel}_Simple_GB"
+    spec_channel = Channel(
+        name=channel,
+        direction=direction,
+        baseline_probability=baseline_probability,
+        daily_responses=daily_responses,
+        window_responses=None,
+        rationale="Flat synthetic channel for controlled simulations.",
+        serves=("simulation",),
+        target_lift=0.5,
+        stable_auc=70.0,
+    )
+    configuration = Configuration(
+        name=config_name,
+        technique="GradientBoost",
+        context_keys=("Issue", "Group", "Name", "Channel", "Direction", "Treatment"),
+        predictor_ids=(),
+        start_day=0,
+        prehistory=False,
+        role="standard",
+        rationale="Default gradient-boost configuration for flat catalog.",
+        serves=("simulation",),
+        performance_plateau=70.0,
+    )
+
+    max_mult = min(1.8, 0.95 / baseline_probability)
+    min_mult = min(0.5, max_mult)
+
+    actions: list[Action] = []
+    treatments: list[Treatment] = []
+    base_share = 1.0 / treatments_per_action
+
+    for i in range(n_actions):
+        action_id = f"Action{i + 1:02d}"
+        mult = 1.0 if n_actions == 1 else min_mult + (max_mult - min_mult) * i / (n_actions - 1)
+        action_baseline = baseline_probability * mult
+        treatment_ids: list[str] = []
+        for j in range(treatments_per_action):
+            t_id = f"{action_id}_T{j + 1}"
+            share = 1.0 - base_share * (treatments_per_action - 1) if j == treatments_per_action - 1 else base_share
+            treatments.append(
+                Treatment(
+                    id=t_id,
+                    action_id=action_id,
+                    name=f"Treatment{j + 1}",
+                    channel=channel,
+                    direction=direction,
+                    configuration=config_name,
+                    rate_multiplier=1.0,
+                    volume_share=share,
+                    baseline_probability=action_baseline,
+                )
+            )
+            treatment_ids.append(t_id)
+        actions.append(
+            Action(
+                id=action_id,
+                issue="Offers",
+                group="General",
+                name=action_id,
+                start_day=0,
+                stop_day=None,
+                rate_multiplier=mult,
+                model_category=None,
+                channels=(
+                    ActionChannel(
+                        channel=channel,
+                        direction=direction,
+                        configuration=config_name,
+                        challenger_configuration=None,
+                        baseline_probability=action_baseline,
+                        volume_weight=1.0,
+                        treatment_ids=tuple(treatment_ids),
+                    ),
+                ),
+                rationale="Flat catalog action.",
+                serves=("simulation",),
+            )
+        )
+
+    return SampleSpec(
+        channels=(spec_channel,),
+        configurations=(configuration,),
+        actions=tuple(actions),
+        treatments=tuple(treatments),
+        predictors=(),
+        predictor_groups=(),
+        stories=(),
+        cases=(),
+        experiments=(),
+    )

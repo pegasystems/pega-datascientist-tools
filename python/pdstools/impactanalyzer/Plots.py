@@ -609,3 +609,206 @@ class Plots(LazyNamespace):
         )
 
         return fig
+
+    @overload
+    def lift_bars(
+        self,
+        metric: Literal["Engagement_Lift", "Value_Lift"] = ...,
+        *,
+        title: str | None = ...,
+        query: QUERY | None = ...,
+        return_df: Literal[False] = ...,
+    ) -> Figure: ...
+
+    @overload
+    def lift_bars(
+        self,
+        metric: Literal["Engagement_Lift", "Value_Lift"] = ...,
+        *,
+        title: str | None = ...,
+        query: QUERY | None = ...,
+        return_df: Literal[True],
+    ) -> pl.LazyFrame: ...
+
+    def lift_bars(
+        self,
+        metric: Literal["Engagement_Lift", "Value_Lift"] = "Engagement_Lift",
+        *,
+        title: str | None = None,
+        query: QUERY | None = None,
+        return_df: bool = False,
+    ) -> Figure | pl.LazyFrame:
+        """Horizontal bar chart of the 5 canonical IA experiments with 95% CI error bars.
+
+        Bars are centered on ``0%`` and color-coded by statistical significance
+        (green for significant positive lift, red for significant negative lift,
+        neutral grey when the 95% confidence interval crosses zero).
+
+        Parameters
+        ----------
+        metric : {"Engagement_Lift", "Value_Lift"}, default "Engagement_Lift"
+            Lift metric to display.
+        title : str, optional
+            Custom chart title. If None, defaults to a descriptive metric title.
+        query : QUERY, optional
+            Polars expression to filter the underlying ``ia_data`` before
+            summarizing experiments.
+        return_df : bool, default False
+            If True, return the summarized experiment table with ``Lift``,
+            ``CI_95``, ``SE``, and ``Significant`` as a :class:`polars.LazyFrame`.
+
+        Returns
+        -------
+        Figure or pl.LazyFrame
+            Plotly figure, or LazyFrame when ``return_df=True``.
+        """
+        if metric not in ("Engagement_Lift", "Value_Lift"):
+            raise ValueError(f"Unsupported metric {metric!r}; expected 'Engagement_Lift' or 'Value_Lift'.")
+
+        from .ImpactAnalyzer import ImpactAnalyzer as _IA
+        from .statistics import (
+            Z_95,
+            accept_rate,
+            calculate_engagement_lift,
+            calculate_lift,
+            is_significant,
+            lift_se,
+            value_se,
+        )
+
+        target_ia = _IA(_apply_query(self.ia.ia_data, query=query)) if query is not None else self.ia
+        raw = target_ia.summarize_experiments().collect()
+
+        rows: list[dict[str, Any]] = []
+        for row in raw.iter_rows(named=True):
+            exp_name = row["Experiment"]
+            impr_t = int(round(row["Impressions_Test"] or 0.0))
+            impr_c = int(round(row["Impressions_Control"] or 0.0))
+            acc_t = int(round(row["Accepts_Test"] or 0.0))
+            acc_c = int(round(row["Accepts_Control"] or 0.0))
+            lift_val: float | None = None
+            se_val: float | None = None
+            ci_val: float | None = None
+            sig = False
+
+            if metric == "Engagement_Lift":
+                if impr_t > 0 and impr_c > 0 and acc_c > 0:
+                    res = calculate_engagement_lift(acc_t, impr_t, acc_c, impr_c)
+                    lift_val = res.lift
+                    se_val = res.se
+                    ci_val = res.ci_95()
+                    sig = res.significant
+            else:
+                vpi_t = row.get("ValuePerImpression_Test")
+                vpi_c = row.get("ValuePerImpression_Control")
+                if impr_t > 0 and impr_c > 0 and vpi_t is not None and vpi_c is not None and vpi_c > 0:
+                    rate_t = accept_rate(acc_t, impr_t)
+                    rate_c = accept_rate(acc_c, impr_c)
+                    av_t = vpi_t / rate_t if rate_t > 0 else 0.0
+                    av_c = vpi_c / rate_c if rate_c > 0 else 0.0
+                    se_t = value_se(acc_t, impr_t, av_t)
+                    se_c = value_se(acc_c, impr_c, av_c)
+                    lift_f = calculate_lift(vpi_t, vpi_c)
+                    se_f = lift_se(vpi_t, vpi_c, se_t, se_c)
+                    lift_val = lift_f
+                    se_val = se_f
+                    ci_val = Z_95 * se_f
+                    sig = is_significant(lift_f, se_f)
+                elif row.get("Value_Lift") is not None:
+                    lift_val = float(row["Value_Lift"])
+
+            rows.append(
+                {
+                    "Experiment": exp_name,
+                    "Lift": lift_val,
+                    "SE": se_val,
+                    "CI_95": ci_val,
+                    "Significant": sig,
+                    "Impressions_Test": impr_t,
+                    "Impressions_Control": impr_c,
+                    "Accepts_Test": acc_t,
+                    "Accepts_Control": acc_c,
+                }
+            )
+
+        summary_df = pl.DataFrame(
+            rows,
+            schema={
+                "Experiment": pl.Utf8(),
+                "Lift": pl.Float64(),
+                "SE": pl.Float64(),
+                "CI_95": pl.Float64(),
+                "Significant": pl.Boolean(),
+                "Impressions_Test": pl.Int64(),
+                "Impressions_Control": pl.Int64(),
+                "Accepts_Test": pl.Int64(),
+                "Accepts_Control": pl.Int64(),
+            },
+        )
+
+        if return_df:
+            return summary_df.lazy()
+
+        import plotly.graph_objects as go
+
+        experiments = summary_df["Experiment"].to_list()
+        lifts = [0.0 if v is None else v for v in summary_df["Lift"].to_list()]
+        cis = [0.0 if v is None else v for v in summary_df["CI_95"].to_list()]
+        sigs = summary_df["Significant"].to_list()
+        raw_lifts = summary_df["Lift"].to_list()
+
+        colors = []
+        texts = []
+        for raw_l, ci, sig in zip(raw_lifts, cis, sigs, strict=True):
+            if raw_l is None:
+                colors.append("#CBD5E1")
+                texts.append("n/a")
+            else:
+                if sig:
+                    colors.append("#2ca02c" if raw_l >= 0 else "#d62728")
+                else:
+                    colors.append("#8795A1")
+                texts.append(f"{raw_l:+.1%} ± {ci:.1%}" if ci > 0 else f"{raw_l:+.1%}")
+
+        fig = go.Figure(
+            go.Bar(
+                y=experiments,
+                x=lifts,
+                orientation="h",
+                marker_color=colors,
+                error_x=dict(
+                    type="data",
+                    array=cis,
+                    visible=True,
+                    color="#1B2A4A",
+                    thickness=1.5,
+                    width=4,
+                ),
+                text=texts,
+                textposition="outside",
+                hovertemplate="%{y}<br>Lift: %{x:+.2%}<br>95% CI: ±%{error_x.array:.2%}<extra></extra>",
+            )
+        )
+        fig.add_vline(x=0.0, line_width=1.5, line_dash="dash", line_color="#1B2A4A")
+
+        default_title = "Engagement Lift (95% CI)" if metric == "Engagement_Lift" else "Expected Value Lift (95% CI)"
+        fig.update_layout(
+            title=title or default_title,
+            template="pega",
+            showlegend=False,
+            height=300,
+            margin=dict(l=20, r=80, t=48, b=40),
+        )
+        fig.update_yaxes(
+            title="",
+            autorange="reversed",
+            automargin=True,
+        )
+        fig.update_xaxes(
+            title="",
+            tickformat="+.0%",
+            zeroline=False,
+            automargin=True,
+        )
+
+        return fig

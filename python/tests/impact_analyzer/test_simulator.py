@@ -1,0 +1,110 @@
+"""Focused unit tests for ImpactSimulator, lift_bars, and diagnostic plots."""
+
+from __future__ import annotations
+
+import plotly.graph_objects as go
+from pdstools.impactanalyzer import (
+    SIMULATION_PRESETS,
+    ImpactAnalyzer,
+    ImpactSimulator,
+    SimulationConfig,
+    plot_optionality,
+    plot_priority_drivers,
+    plot_weighted_roc,
+)
+
+
+def test_weighted_auc_extremes_and_base_rate_invariance():
+    """Unfolded weighted per-action AUC tracks accuracy across [-1, 0, +1].
+
+    At prediction_accuracy=0.0, even with spread action base rates (0.5x..1.8x),
+    response-weighted per-action AUC must stay centered at ~0.50 (never inflated
+    by between-action base-rate differences). At -1.0 it must stay unfolded
+    below 0.50 to expose inverted labels.
+    """
+    sim_inv = ImpactSimulator(SimulationConfig(prediction_accuracy=-1.0, batch_size=2_500, seed=11))
+    snap_inv = sim_inv.step(2)
+    assert 0.02 < (snap_inv.weighted_auc or -1.0) < 0.20
+
+    sim_rnd = ImpactSimulator(SimulationConfig(prediction_accuracy=0.0, batch_size=2_500, seed=11))
+    snap_rnd = sim_rnd.step(2)
+    assert 0.45 <= (snap_rnd.weighted_auc or -1.0) <= 0.55
+
+    sim_pos = ImpactSimulator(SimulationConfig(prediction_accuracy=1.0, batch_size=2_500, seed=11))
+    snap_pos = sim_pos.step(2)
+    assert 0.80 <= (snap_pos.weighted_auc or -1.0) <= 0.96
+
+
+def test_pre_and_post_arbitration_filtering_effects():
+    """Over-filtering collapses optionality and increases 0-action decisions."""
+    healthy = ImpactSimulator(SIMULATION_PRESETS["Healthy NBA"]).step(2)
+    over_filtered = ImpactSimulator(SIMULATION_PRESETS["Over-Filtered"]).step(2)
+
+    assert over_filtered.mean_optionality < healthy.mean_optionality
+    assert over_filtered.optionality_buckets["0"] > healthy.optionality_buckets["0"]
+    assert over_filtered.total_impressions < over_filtered.total_decisions
+
+    post_capped = ImpactSimulator(SIMULATION_PRESETS["Post-Arb Capped"]).step(2)
+    assert post_capped.total_impressions < post_capped.total_decisions
+
+
+def test_lever_heavy_shifts_priority_drivers_and_value_lift():
+    """Lever-heavy configuration lets L win arbitration and erodes value lift vs No Levers."""
+    healthy = ImpactSimulator(SIMULATION_PRESETS["Healthy NBA"]).step(3)
+    lever_heavy = ImpactSimulator(SIMULATION_PRESETS["Lever-Heavy"]).step(3)
+
+    assert lever_heavy.priority_drivers["L"] > healthy.priority_drivers["L"]
+    assert lever_heavy.priority_drivers["L"] > 0.10
+
+
+def test_auto_reset_vs_drift_on_update_config():
+    """update_config resets history by default and preserves it when reset=False."""
+    sim = ImpactSimulator(SimulationConfig(batch_size=400, seed=5))
+    snap = sim.step(2)
+    assert snap.total_decisions == 800
+    assert snap.steps == 2
+
+    # Drift mode: keep accumulated decisions across regime change
+    sim.update_config(SimulationConfig(prediction_accuracy=-0.8, batch_size=400, seed=5), reset=False)
+    assert sim.snapshot().total_decisions == 800
+    snap_after = sim.step(1)
+    assert snap_after.total_decisions == 1_200
+    assert snap_after.steps == 3
+
+    # Default auto-reset mode: clears counts
+    sim.update_config(SimulationConfig(prediction_accuracy=0.6, batch_size=400, seed=5))
+    snap_reset = sim.snapshot()
+    assert snap_reset.total_decisions == 0
+    assert snap_reset.steps == 0
+
+
+def test_to_impact_analyzer_and_lift_bars_return_df():
+    """Simulator bridges cleanly into ImpactAnalyzer and lift_bars supports return_df."""
+    sim = ImpactSimulator(SIMULATION_PRESETS["Healthy NBA"])
+    sim.step(2)
+    ia = sim.to_impact_analyzer()
+    assert isinstance(ia, ImpactAnalyzer)
+
+    fig_eng = ia.plot.lift_bars("Engagement_Lift")
+    fig_val = ia.plot.lift_bars("Value_Lift")
+    assert isinstance(fig_eng, go.Figure)
+    assert isinstance(fig_val, go.Figure)
+
+    expected_experiments = list(ImpactAnalyzer.default_ia_experiments.keys())
+    df_eng = ia.plot.lift_bars("Engagement_Lift", return_df=True).collect()
+    assert list(df_eng["Experiment"]) == expected_experiments
+    assert {"Lift", "CI_95", "SE", "Significant"}.issubset(df_eng.columns)
+
+    df_val = ia.plot.lift_bars("Value_Lift", return_df=True).collect()
+    assert list(df_val["Experiment"]) == expected_experiments
+
+
+def test_diagnostic_plots_figure_and_return_df():
+    """All three diagnostic plot helpers return Figures and DataFrames on return_df=True."""
+    snap = ImpactSimulator(SIMULATION_PRESETS["Healthy NBA"]).step(1)
+
+    for plot_fn in (plot_weighted_roc, plot_optionality, plot_priority_drivers):
+        fig = plot_fn(snap)
+        df = plot_fn(snap, return_df=True)
+        assert isinstance(fig, go.Figure)
+        assert df.height > 0 and len(df.columns) >= 2

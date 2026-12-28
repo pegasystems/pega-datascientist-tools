@@ -61,6 +61,7 @@ IA_PAGES: list[tuple[str, str, dict[str, int]]] = [
     ("1_Channel_Performance.py", "# Channel Performance", {"selectbox": 1}),
     ("2_Click_Through_Rates.py", "# Click Through Rates", {"dataframe": 1}),
     ("3_About.py", "# About", {"expander": 1}),
+    ("4_Simulator.py", "# The Derenegator", {"selectbox": 1, "slider": 10}),
 ]
 
 
@@ -71,6 +72,7 @@ IA_PAGE_TITLES: list[tuple[str, str]] = [
     ("1_Channel_Performance.py", "Impact Analyzer · Channel Performance"),
     ("2_Click_Through_Rates.py", "Impact Analyzer · Click Through Rates"),
     ("3_About.py", "About · Impact Analyzer"),
+    ("4_Simulator.py", "The Derenegator · Impact Analyzer"),
 ]
 
 

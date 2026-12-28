@@ -33,6 +33,7 @@ class _SubPage:
 _SUB_PAGES: tuple[_SubPage, ...] = (
     _SubPage("1_Channel_Performance.py", "Channel Performance", "📈"),
     _SubPage("2_Click_Through_Rates.py", "Click Through Rates", "🔍"),
+    _SubPage("4_Simulator.py", "The Derenegator", "🎛️"),
 )
 
 _ABOUT_PAGE = _SubPage("3_About.py", "About", "ℹ️")
