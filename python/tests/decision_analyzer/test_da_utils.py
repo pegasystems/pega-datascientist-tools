@@ -842,8 +842,9 @@ class TestPrepareAndSave:
 
         result, path = utils.prepare_and_save(lf, n=100, output_dir=str(tmp_path))
 
-        assert path is not None
-        assert result.collect().height < 100
+        sampled_ids = result.collect().height
+        assert sampled_ids < 100
+        assert path == tmp_path / f"decision_analyzer_sample_{sampled_ids}.parquet"
         assert pl.read_parquet_metadata(str(path))["pdstools:sample_percentage_method"] == "approximated"
 
 
