@@ -87,9 +87,9 @@ app = [
 onnx = [
     'scikit-learn>=1.6.1',
     'skl2onnx>=1.19.1', # Updated to be compatible with onnx 1.19.0+
-    'onnx>=1.18,<1.24', # Using ONNX 1.18.x specifically
+    'onnx>=1.18,<1.25', # Using ONNX 1.18.x specifically
     'pdstools[api]',
-    "onnxruntime>=1.22,<1.25",
+    "onnxruntime>=1.22,<1.33",
     "scipy>=1.15.3",
 ]
 torch = [
