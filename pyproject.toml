@@ -102,7 +102,24 @@ torch = [
 # requiring tests in the dedicated TorchTests job.
 all = ['pdstools[app, pega_io, onnx, explanations]']
 dev = ['pre-commit', 'ruff>=0.15.19,<0.18', 'mypy>=1.18,<3', 'pyright>=1.1.411,<2', 'pyrefly>=1.1.1,<2', 'types-PyYAML', 'types-requests']
-docs = ['sphinx','furo','sphinx-autoapi','nbsphinx','sphinx-copybutton','sphinx-tabs','myst-parser', 'sphinx-argparse', 'xgboost', 'pydantic', 'httpx', 'streamlit', 'duckdb', 'anyio']
+# The Sphinx packages need Python 3.13: docutils 0.23 needs Sphinx 9.2, which
+# has no release for older versions. Both docs workflows run on Python 3.13.
+docs = [
+    "sphinx; python_version >= '3.13'",
+    "furo; python_version >= '3.13'",
+    "sphinx-autoapi; python_version >= '3.13'",
+    "nbsphinx; python_version >= '3.13'",
+    "sphinx-copybutton; python_version >= '3.13'",
+    "sphinx-tabs; python_version >= '3.13'",
+    "myst-parser; python_version >= '3.13'",
+    "sphinx-argparse; python_version >= '3.13'",
+    "xgboost",
+    "pydantic",
+    "httpx",
+    "streamlit",
+    "duckdb",
+    "anyio",
+]
 tests = [
     'testbook>=0.4',
     'pytest>=8',

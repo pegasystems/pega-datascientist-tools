@@ -2,8 +2,9 @@
 
 The python documentation uses *Sphinx* to generate the docs, *nbsphinx* to convert the jupyter notebooks to markdown, and *Furo* as the Sphinx template.
 
-Install the Python dependencies from the repository root with
-`uv sync --locked --extra docs --extra all`. Also install *Quarto*, *Pandoc*,
+The docs need Python 3.13 or later. Install the Python dependencies from the
+repository root with
+`uv sync --locked --python 3.13 --extra docs --extra all`. Also install *Quarto*, *Pandoc*,
 and *Graphviz* separately; the GitHub documentation workflows install these
 tools before building.
 
