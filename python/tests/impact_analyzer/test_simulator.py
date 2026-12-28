@@ -8,6 +8,7 @@ from pdstools.impactanalyzer import (
     ImpactAnalyzer,
     ImpactSimulator,
     SimulationConfig,
+    plot_auc_timeline,
     plot_optionality,
     plot_priority_drivers,
     plot_weighted_roc,
@@ -89,6 +90,9 @@ def test_to_impact_analyzer_and_lift_bars_return_df():
     fig_val = ia.plot.lift_bars("Value_Lift")
     assert isinstance(fig_eng, go.Figure)
     assert isinstance(fig_val, go.Figure)
+    for fig in (fig_eng, fig_val):
+        x_lo, x_hi = fig.layout.xaxis.range
+        assert x_lo == -x_hi and x_hi >= 0.5
 
     expected_experiments = list(ImpactAnalyzer.default_ia_experiments.keys())
     df_eng = ia.plot.lift_bars("Engagement_Lift", return_df=True).collect()
@@ -103,7 +107,7 @@ def test_diagnostic_plots_figure_and_return_df():
     """All three diagnostic plot helpers return Figures and DataFrames on return_df=True."""
     snap = ImpactSimulator(SIMULATION_PRESETS["Healthy NBA"]).step(1)
 
-    for plot_fn in (plot_weighted_roc, plot_optionality, plot_priority_drivers):
+    for plot_fn in (plot_weighted_roc, plot_auc_timeline, plot_optionality, plot_priority_drivers):
         fig = plot_fn(snap)
         df = plot_fn(snap, return_df=True)
         assert isinstance(fig, go.Figure)
@@ -112,3 +116,33 @@ def test_diagnostic_plots_figure_and_return_df():
     opt_fig = plot_optionality(snap)
     assert opt_fig.layout.xaxis.type == "category"
     assert list(opt_fig.layout.xaxis.categoryarray) == ["0", "1", "2–3", "4–7", "8–15", "16+"]
+
+
+def test_auc_timeline_sliding_window_and_reset():
+    """plot_auc_timeline keeps up to `window` updates in view and slides past that."""
+    sim = ImpactSimulator(SimulationConfig(batch_size=300, seed=7))
+
+    snap3 = sim.step(3)
+    df3 = plot_auc_timeline(snap3, window=5, return_df=True)
+    fig3 = plot_auc_timeline(snap3, window=5)
+    assert list(df3["Update"]) == [1, 2, 3]
+    assert list(fig3.layout.xaxis.range) == [0.5, 5.5]
+
+    snap7 = sim.step(4)
+    df7 = plot_auc_timeline(snap7, window=5, return_df=True)
+    fig7 = plot_auc_timeline(snap7, window=5)
+    assert list(df7["Update"]) == [3, 4, 5, 6, 7]
+    assert list(fig7.layout.xaxis.range) == [2.5, 7.5]
+
+    # Config change with reset=True resets batch/decision counts but keeps AUC timeline continuous
+    sim.update_config(SimulationConfig(prediction_accuracy=-0.85, batch_size=300, seed=7), reset=True)
+    snap8 = sim.step(1)
+    assert snap8.steps == 1
+    df8 = plot_auc_timeline(snap8, window=5, return_df=True)
+    assert list(df8["Update"]) == [4, 5, 6, 7, 8]
+    last_auc = snap8.auc_history[-1][1]
+    assert isinstance(last_auc, float) and last_auc < 0.5
+
+    # Explicit reset() clears the AUC timeline
+    sim.reset()
+    assert sim.snapshot().auc_history == ()

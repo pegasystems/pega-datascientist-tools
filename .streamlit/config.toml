@@ -1,0 +1,4 @@
+[server]
+fileWatcherType = "auto"
+runOnSave = true
+folderWatchList = ["python/pdstools"]

@@ -3,7 +3,7 @@
 
 Presents a 1-page interactive control panel over
 :class:`pdstools.impactanalyzer.ImpactSimulator` with direct
-measurement diagnostics (unfolded weighted per-action AUC + ROC,
+measurement diagnostics (unfolded weighted per-action AUC timeline,
 arbitration optionality, priority drivers) above side-by-side
 Engagement Lift and Expected Value Lift 95% CI bar charts.
 """
@@ -16,9 +16,9 @@ from pdstools.impactanalyzer import (
     SIMULATION_PRESETS,
     ImpactSimulator,
     SimulationConfig,
+    plot_auc_timeline,
     plot_optionality,
     plot_priority_drivers,
-    plot_weighted_roc,
 )
 from pdstools.utils.streamlit_utils import standard_page_config
 
@@ -366,7 +366,7 @@ def _render_live_dashboard() -> None:
             delta=auc_delta,
             help="Response-weighted mean per-action AUC (unfolded in [0, 1] so inverted labels drop below 0.50).",
         )
-        st.plotly_chart(plot_weighted_roc(snap))
+        st.plotly_chart(plot_auc_timeline(snap))
 
     with col_opt:
         zero_count = snap.optionality_buckets.get("0", 0)
@@ -397,7 +397,7 @@ def _render_live_dashboard() -> None:
         st.plotly_chart(plot_priority_drivers(snap))
 
     st.divider()
-    st.markdown("##### Impact Analyzer KPIs — 5 Canonical Experiments (95% CI error bars)")
+    st.markdown("##### Impact Analyzer KPIs — 5 Experiments (95% CI error bars)")
 
     # Bottom half: side-by-side 5-bar Engagement Lift & Value Lift (95% CI)
     col_eng, col_val = st.columns(2)

@@ -196,6 +196,7 @@ class SimulationSnapshot:
     priority_drivers: dict[str, float]
     funnel_rates: dict[str, float]
     experiment_summary: pl.DataFrame
+    auc_history: tuple[tuple[int, float | None], ...] = ()
 
 
 def _action_auc_and_roc(pos: list[int], neg: list[int]) -> tuple[float, list[float]]:
@@ -353,6 +354,8 @@ class ImpactSimulator:
         self._driver_counts: dict[str, int] = {label: 0 for label in PRIORITY_DRIVER_LABELS}
         self._action_pos: dict[str, list[int]] = {}
         self._action_neg: dict[str, list[int]] = {}
+        self._auc_tick: int = 0
+        self._auc_history: list[tuple[int, float | None]] = []
         self._ia_data: pl.DataFrame = pl.DataFrame(schema=_EMPTY_IA_SCHEMA)
         self._rebuild_world()
 
@@ -364,8 +367,16 @@ class ImpactSimulator:
         )
         self._ih_options = self.config.to_ih_options()
 
-    def reset(self) -> None:
-        """Clear accumulated history and restart from batch 0."""
+    def reset(self, *, clear_auc_history: bool = True) -> None:
+        """Clear accumulated history and restart from batch 0.
+
+        Parameters
+        ----------
+        clear_auc_history : bool, default True
+            When ``True``, also clears the AUC timeline history. Set to
+            ``False`` when resetting metrics on a config change so the
+            AUC trendline stays continuous across parameter adjustments.
+        """
         self._batch_index = 0
         self._steps = 0
         self._total_decisions = 0
@@ -377,6 +388,9 @@ class ImpactSimulator:
         self._driver_counts = {label: 0 for label in PRIORITY_DRIVER_LABELS}
         self._action_pos = {}
         self._action_neg = {}
+        if clear_auc_history:
+            self._auc_tick = 0
+            self._auc_history = []
         self._ia_data = pl.DataFrame(schema=_EMPTY_IA_SCHEMA)
 
     def update_config(self, config: SimulationConfig, *, reset: bool = True) -> None:
@@ -388,13 +402,14 @@ class ImpactSimulator:
             Updated parameters.
         reset : bool, default True
             When ``True``, clears accumulated history so metrics reflect only
-            the new configuration. When ``False``, retains prior history to
-            simulate mid-stream drift.
+            the new configuration (while preserving the AUC timeline so
+            config-induced shifts remain visible). When ``False``, retains
+            prior history to simulate mid-stream drift.
         """
         self.config = config
         self._rebuild_world()
         if reset:
-            self.reset()
+            self.reset(clear_auc_history=False)
 
     def step(self, n_steps: int = 1) -> SimulationSnapshot:
         """Simulate ``n_steps`` additional batches and return the updated snapshot.
@@ -515,12 +530,12 @@ class ImpactSimulator:
             if mkt_val == "NBAHealth_NBA" and driver in self._driver_counts:
                 self._driver_counts[driver] += 1
 
-    def to_impact_analyzer(self) -> ImpactAnalyzer:
-        """Return an :class:`ImpactAnalyzer` backed by the accumulated actuals."""
-        return ImpactAnalyzer(self._ia_data.lazy())
+        weighted_auc, _ = self._compute_weighted_auc_and_roc()
+        self._auc_tick += 1
+        self._auc_history.append((self._auc_tick, weighted_auc))
 
-    def snapshot(self) -> SimulationSnapshot:
-        """Compute a point-in-time :class:`SimulationSnapshot`."""
+    def _compute_weighted_auc_and_roc(self) -> tuple[float | None, tuple[float, ...]]:
+        """Compute response-weighted unfolded AUC and interpolated ROC TPR."""
         total_weight = 0.0
         weighted_auc_sum = 0.0
         weighted_tpr = [0.0] * _ROC_GRID_POINTS
@@ -539,11 +554,16 @@ class ImpactSimulator:
             total_weight += weight
 
         if total_weight > 0.0:
-            weighted_auc: float | None = weighted_auc_sum / total_weight
-            roc_tpr = tuple(v / total_weight for v in weighted_tpr)
-        else:
-            weighted_auc = None
-            roc_tpr = _ROC_FPR_GRID
+            return weighted_auc_sum / total_weight, tuple(v / total_weight for v in weighted_tpr)
+        return None, _ROC_FPR_GRID
+
+    def to_impact_analyzer(self) -> ImpactAnalyzer:
+        """Return an :class:`ImpactAnalyzer` backed by the accumulated actuals."""
+        return ImpactAnalyzer(self._ia_data.lazy())
+
+    def snapshot(self) -> SimulationSnapshot:
+        """Compute a point-in-time :class:`SimulationSnapshot`."""
+        weighted_auc, roc_tpr = self._compute_weighted_auc_and_roc()
 
         total_drivers = sum(self._driver_counts.values())
         if total_drivers > 0:
@@ -571,6 +591,7 @@ class ImpactSimulator:
             priority_drivers=priority_drivers,
             funnel_rates=funnel_rates,
             experiment_summary=_compute_experiment_summary(self.to_impact_analyzer()),
+            auc_history=tuple(self._auc_history),
         )
 
 
@@ -655,6 +676,112 @@ def plot_weighted_roc(
         margin=dict(l=45, r=20, t=42, b=40),
         xaxis=dict(title="FPR", range=[0, 1], automargin=True),
         yaxis=dict(title="TPR", range=[0, 1], automargin=True),
+    )
+    return fig
+
+
+@overload
+def plot_auc_timeline(
+    snapshot: SimulationSnapshot,
+    *,
+    window: int = ...,
+    title: str | None = ...,
+    return_df: Literal[False] = ...,
+) -> Figure: ...
+
+
+@overload
+def plot_auc_timeline(
+    snapshot: SimulationSnapshot,
+    *,
+    window: int = ...,
+    title: str | None = ...,
+    return_df: Literal[True],
+) -> pl.DataFrame: ...
+
+
+def plot_auc_timeline(
+    snapshot: SimulationSnapshot,
+    *,
+    window: int = 20,
+    title: str | None = None,
+    return_df: bool = False,
+) -> Figure | pl.DataFrame:
+    """Plot response-weighted per-action AUC over simulation updates with a sliding window.
+
+    Parameters
+    ----------
+    snapshot : SimulationSnapshot
+        Snapshot containing ``auc_history``.
+    window : int, default 20
+        Maximum number of recent updates kept in view before the x-axis slides.
+    title : str, optional
+        Custom chart title. Defaults to ``"AUC over Time"``.
+    return_df : bool, default False
+        When ``True``, return the windowed Polars DataFrame instead of a Figure.
+    """
+    if isinstance(window, bool) or not isinstance(window, int) or window < 1:
+        raise ValueError("window must be a positive integer.")
+
+    visible = snapshot.auc_history[-window:]
+    steps = [step for step, _ in visible]
+    aucs = [auc for _, auc in visible]
+    df = pl.DataFrame(
+        {"Update": steps, "AUC": aucs},
+        schema={"Update": pl.Int64, "AUC": pl.Float64},
+    )
+    if return_df:
+        return df
+
+    import plotly.graph_objects as go
+
+    auc = snapshot.weighted_auc
+    if auc is None:
+        line_color = "#8795A1"
+    elif auc < 0.48:
+        line_color = "#d62728"
+    elif auc > 0.52:
+        line_color = "#1F6BFF"
+    else:
+        line_color = "#8795A1"
+
+    if steps:
+        x_end = max(window, steps[-1])
+        x_start = x_end - window + 1
+    else:
+        x_start, x_end = 1, window
+
+    fig = go.Figure()
+    fig.add_hline(
+        y=0.5,
+        line_dash="dash",
+        line_color="#CBD5E1",
+        line_width=1.5,
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=steps,
+            y=aucs,
+            mode="lines+markers",
+            line=dict(color=line_color, width=2.5),
+            marker=dict(size=5, color=line_color),
+            name="Weighted AUC",
+            hovertemplate="Update %{x}<br>AUC: %{y:.3f}<extra></extra>",
+        )
+    )
+    fig.update_layout(
+        title=title or "AUC over Time",
+        template="pega",
+        showlegend=False,
+        height=240,
+        margin=dict(l=45, r=20, t=42, b=40),
+        xaxis=dict(
+            title="Update",
+            range=[x_start - 0.5, x_end + 0.5],
+            tickformat="d",
+            automargin=True,
+        ),
+        yaxis=dict(title="AUC", range=[0, 1], automargin=True),
     )
     return fig
 
@@ -779,7 +906,7 @@ def plot_priority_drivers(
         showlegend=False,
         height=240,
         margin=dict(l=45, r=20, t=42, b=40),
-        xaxis=dict(title="Factor", automargin=True),
+        xaxis=dict(title="Prioritization Factor", automargin=True),
         yaxis=dict(
             title="Share",
             tickformat=".0%",

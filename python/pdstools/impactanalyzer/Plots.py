@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, SupportsFloat, cast, overload
 
 import polars as pl
@@ -791,13 +792,16 @@ class Plots(LazyNamespace):
         )
         fig.add_vline(x=0.0, line_width=1.5, line_dash="dash", line_color="#1B2A4A")
 
+        max_extent = max((abs(lift) + ci for lift, ci in zip(lifts, cis, strict=True)), default=0.0)
+        x_bound = max(0.5, math.ceil((max_extent * 1.3) / 0.5) * 0.5)
+
         default_title = "Engagement Lift (95% CI)" if metric == "Engagement_Lift" else "Expected Value Lift (95% CI)"
         fig.update_layout(
             title=title or default_title,
             template="pega",
             showlegend=False,
             height=300,
-            margin=dict(l=20, r=80, t=48, b=40),
+            margin=dict(l=20, r=40, t=48, b=40),
         )
         fig.update_yaxes(
             title="",
@@ -806,6 +810,7 @@ class Plots(LazyNamespace):
         )
         fig.update_xaxes(
             title="",
+            range=[-x_bound, x_bound],
             tickformat="+.0%",
             zeroline=False,
             automargin=True,
