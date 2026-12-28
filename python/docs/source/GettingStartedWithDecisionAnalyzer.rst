@@ -192,11 +192,14 @@ terminal. Stop the app with Ctrl+C in that terminal.
 Sharing on a local network
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+By default, all pdstools apps accept connections from your own computer only.
+
 .. warning::
    A network-accessible app is not protected by authentication or HTTPS by
    default. The Decision Analysis launcher also disables Streamlit's XSRF
    protection. Anyone who can reach the app may be able to access data loaded
-   into it. Use only approved, non-sensitive data on a trusted network; for
+   into it, and may be able to read data files from, and write files to, the
+   computer that runs it. Use only approved, non-sensitive data on a trusted network; for
    broader access, use an appropriately secured deployment.
 
 To let colleagues on the same network connect, start the app listening on
@@ -211,8 +214,11 @@ with ``uv run``. Find your computer's local IP address in its network settings
 and share ``http://<your-IP>:8521``. Your computer must remain on, and your
 firewall and network must allow connections to that port.
 
-To restrict access to your own computer instead, use
-``--server.address 127.0.0.1``. A URL beginning with ``localhost`` or
+The same setting is needed when the app runs in a container. You can also set
+it with the ``STREAMLIT_SERVER_ADDRESS`` environment variable or in Streamlit's
+``config.toml``.
+
+Without it, the app listens on ``127.0.0.1``. A URL beginning with ``localhost`` or
 ``127.0.0.1`` cannot be opened from a colleague's computer.
 
 CLI Options

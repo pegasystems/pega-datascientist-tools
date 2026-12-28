@@ -396,6 +396,61 @@ class TestRunEnvVarPropagation:
         assert "9000" in sys.argv
 
 
+class TestRunServerAddress:
+    """The address Streamlit resolves from the arguments ``run`` hands it."""
+
+    @pytest.fixture(autouse=True)
+    def _isolate(self, monkeypatch, tmp_path):
+        config = pytest.importorskip("streamlit.config")
+        monkeypatch.delenv("STREAMLIT_SERVER_ADDRESS", raising=False)
+        # run() mutates both; registering them here gets them restored.
+        monkeypatch.setenv("PDSTOOLS_LAUNCHER_MODE", "0")
+        monkeypatch.setattr(sys, "argv", ["pdstools"])
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setenv("USERPROFILE", str(tmp_path))
+        monkeypatch.chdir(tmp_path)
+        config.get_config_options(force_reparse=True)
+        yield
+        monkeypatch.undo()
+        config.get_config_options(force_reparse=True)
+
+    @staticmethod
+    def _resolved_address(app, unknown=()):
+        from streamlit import config
+
+        resolved = []
+
+        def capture(_file, _args, flag_options):
+            options = {k.replace("_", "."): v for k, v in flag_options.items() if v is not None}
+            config.get_config_options(force_reparse=True, options_from_flags=options)
+            resolved.append(config.get_option("server.address"))
+
+        with patch("streamlit.web.cli._main_run", side_effect=capture):
+            with pytest.raises(SystemExit):
+                run(_make_args(app=app), list(unknown))
+        return resolved[0]
+
+    @pytest.mark.parametrize("app", list(APPS))
+    def test_local_by_default(self, app):
+        assert self._resolved_address(app) == "127.0.0.1"
+
+    @pytest.mark.parametrize("unknown", [["--server.address", "0.0.0.0"], ["--server.address=0.0.0.0"]])
+    def test_explicit_flag_wins(self, unknown):
+        assert self._resolved_address("health_check", unknown) == "0.0.0.0"
+
+    def test_environment_variable_wins(self, monkeypatch):
+        monkeypatch.setenv("STREAMLIT_SERVER_ADDRESS", "0.0.0.0")
+        assert self._resolved_address("health_check") == "0.0.0.0"
+
+    def test_config_file_wins(self, tmp_path):
+        from streamlit import config
+
+        (tmp_path / ".streamlit").mkdir()
+        (tmp_path / ".streamlit" / "config.toml").write_text('[server]\naddress = "0.0.0.0"\n')
+        config.get_config_options(force_reparse=True)
+        assert self._resolved_address("health_check") == "0.0.0.0"
+
+
 class TestRunInteractivePrompt:
     def _run_with_input(self, user_inputs, app=None):
         fake_stcli = MagicMock()

@@ -290,6 +290,21 @@ def main():
     run(args, unknown)
 
 
+def _default_address_args() -> list[str]:
+    """Return Streamlit arguments that keep the app on this computer.
+
+    Streamlit listens on all network interfaces unless told otherwise, while
+    the apps have no authentication and read and write user-supplied paths.
+    An address from Streamlit's environment variable or ``config.toml`` is
+    left alone.
+    """
+    from streamlit import config
+
+    if os.environ.get("STREAMLIT_SERVER_ADDRESS") or config.get_option("server.address"):
+        return []
+    return ["--server.address", "127.0.0.1"]
+
+
 def run(args, unknown):
     # Configure logging based on environment variable
     """Run."""
@@ -459,6 +474,8 @@ def run(args, unknown):
         else:  # health_check, impact_analyzer
             sys.argv = ["streamlit", "run", filename]
 
+        # Precedes the user's own arguments, so an explicit --server.address wins.
+        sys.argv.extend(_default_address_args())
         if unknown:
             sys.argv.extend(unknown)
         if "--server.maxUploadSize" not in sys.argv:
