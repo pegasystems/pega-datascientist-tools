@@ -199,6 +199,10 @@ with st.sidebar:
         key="_sim_treatments",
         on_change=_on_param_change,
     )
+    st.caption(
+        f"{int(st.session_state['_sim_n_actions']) * int(st.session_state['_sim_treatments'])} "
+        "total action-treatment pairs"
+    )
 
     st.markdown("### 3. Pre / Post-Arbitration Survival")
     st.slider(
@@ -320,14 +324,30 @@ def _render_live_dashboard() -> None:
     snap = sim.snapshot()
     ia = sim.to_impact_analyzer()
 
-    # Compact telemetry bar
+    # Compact telemetry bar & stats strip
     mode_label = "Drift (keeping history)" if st.session_state["sim_keep_history"] else "Auto-reset on change"
-    status_label = "Streaming" if st.session_state["sim_playing"] else "Paused"
-    st.caption(
-        f"**{status_label}** · Preset: `{st.session_state['sim_preset']}` · "
+    status_badge = ":green-badge[LIVE]" if st.session_state["sim_playing"] else ":gray-badge[PAUSED]"
+    nba_stats = ia.summarize_control_groups().collect()
+    nba_impr = 0.0
+    nba_acc = 0.0
+    for row in nba_stats.iter_rows(named=True):
+        if row.get("ControlGroup") == "NBA":
+            nba_impr = float(row.get("Impressions") or 0.0)
+            nba_acc = float(row.get("Accepts") or 0.0)
+            break
+    nba_ctr = (nba_acc / nba_impr) if nba_impr > 0 else 0.0
+    ctrl_pct = snap.config.ia_target_fraction * 100.0
+
+    st.markdown(
+        f"{status_badge} &nbsp; Preset: **`{st.session_state['sim_preset']}`** · "
         f"Decisions: **{snap.total_decisions:,}** ({snap.steps} batch{'es' if snap.steps != 1 else ''}) · "
+        f"Impressions: **{snap.total_impressions:,}** · "
+        f"NBA CTR: **{nba_ctr:.2%}** · "
+        f"Control Share: **5 × {ctrl_pct:.0f}%** · "
         f"Mode: {mode_label}"
     )
+
+    st.markdown("##### Direct Measurements (from live stream & arbitration snapshots)")
 
     # Top half: 3 direct-measurement diagnostic cards
     col_auc, col_opt, col_drv = st.columns(3)
@@ -336,7 +356,10 @@ def _render_live_dashboard() -> None:
         auc_display = f"{snap.weighted_auc:.3f}" if snap.weighted_auc is not None else "n/a"
         auc_delta = None
         if snap.weighted_auc is not None:
-            auc_delta = f"{snap.weighted_auc - 0.5:+.3f} vs random"
+            auc_status = (
+                "Inverted" if snap.weighted_auc < 0.45 else ("Random" if snap.weighted_auc < 0.55 else "Healthy")
+            )
+            auc_delta = f"{auc_status} ({snap.weighted_auc - 0.5:+.3f} vs 0.50)"
         st.metric(
             "Weighted Per-Action AUC",
             auc_display,
@@ -349,9 +372,9 @@ def _render_live_dashboard() -> None:
         zero_count = snap.optionality_buckets.get("0", 0)
         zero_share = (zero_count / snap.total_decisions) if snap.total_decisions > 0 else 0.0
         st.metric(
-            "Mean Optionality",
+            "Optionality at Arbitration",
             f"{snap.mean_optionality:.1f} actions",
-            delta=f"{zero_share:.1%} with 0 actions",
+            delta=f"{zero_share:.1%} underserved (0 actions)",
             delta_color="inverse" if zero_share > 0 else "off",
             help="Surviving actions entering arbitration per decision.",
         )
@@ -365,15 +388,16 @@ def _render_live_dashboard() -> None:
         )
         offered_rate = snap.total_impressions / snap.total_decisions if snap.total_decisions > 0 else 0.0
         st.metric(
-            "Top Priority Driver",
-            f"{top_driver} ({top_share:.0%})",
-            delta=f"{offered_rate:.0%} decisions offered",
+            "Priority Drivers & Funnel",
+            f"{top_driver}-led ({top_share:.0%})",
+            delta=f"{offered_rate:.0%} decisions delivered",
             delta_color="off",
             help="Factor contributing the largest log-space advantage to the winning offer.",
         )
         st.plotly_chart(plot_priority_drivers(snap))
 
     st.divider()
+    st.markdown("##### Impact Analyzer KPIs — 5 Canonical Experiments (95% CI error bars)")
 
     # Bottom half: side-by-side 5-bar Engagement Lift & Value Lift (95% CI)
     col_eng, col_val = st.columns(2)
