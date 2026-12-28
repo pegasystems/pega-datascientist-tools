@@ -18,18 +18,26 @@ def _open_simulator(ia_app_dir: Path) -> AppTest:
     return at
 
 
-def test_simulator_initial_render_and_step_reset(ia_app_dir: Path):
-    """Initial render steps once, displays heading/metrics, and +Step/Reset update counts."""
+def test_simulator_initial_render_and_playback_reset(ia_app_dir: Path):
+    """Initial render starts in play mode, steps on rerun, pauses, and resets cleanly."""
     at = _open_simulator(ia_app_dir)
 
     assert any("# Impact Analyzer Live Simulator" in m.value for m in at.markdown)
+    assert at.session_state["sim_playing"] is True
     assert len(at.metric) >= 3
     initial_decisions = at.session_state["sim_instance"].snapshot().total_decisions
     assert initial_decisions > 0
 
-    # Click +Step
-    at.button(key="_sim_step_btn").click().run()
+    # Next tick while playing accumulates another batch
+    at.run()
     assert not at.exception
+    assert at.session_state["sim_instance"].snapshot().total_decisions == initial_decisions * 2
+
+    # Click Pause -> stops auto-play and holds count steady on rerun
+    at.button(key="_sim_play_btn").click().run()
+    assert not at.exception
+    assert at.session_state["sim_playing"] is False
+    at.run()
     assert at.session_state["sim_instance"].snapshot().total_decisions == initial_decisions * 2
 
     # Click Reset (resets and runs 1 fresh step)
@@ -43,8 +51,8 @@ def test_simulator_preset_switch_and_auto_reset_vs_drift(ia_app_dir: Path):
     at = _open_simulator(ia_app_dir)
     batch_size = at.session_state["sim_config"].batch_size
 
-    # Accumulate 2 batches
-    at.button(key="_sim_step_btn").click().run()
+    # Accumulate 2 batches while playing
+    at.run()
     assert at.session_state["sim_instance"].snapshot().total_decisions == batch_size * 2
 
     # Switch preset with drift OFF -> auto-resets to 1 batch of Inverted Labels
@@ -62,8 +70,8 @@ def test_simulator_preset_switch_and_auto_reset_vs_drift(ia_app_dir: Path):
     assert at.session_state["sim_config"].prediction_accuracy == 0.8
     assert at.session_state["sim_instance"].snapshot().total_decisions == batch_size
 
-    # Next +Step accumulates on top of prior history
-    at.button(key="_sim_step_btn").click().run()
+    # Next playing tick accumulates on top of prior history
+    at.run()
     assert at.session_state["sim_instance"].snapshot().total_decisions == batch_size * 2
 
 
@@ -77,3 +85,24 @@ def test_simulator_load_into_impact_analyzer(ia_app_dir: Path):
     assert isinstance(at.session_state["impact_analyzer"], ImpactAnalyzer)
     assert at.session_state["ia_is_sample_data"] is False
     assert any("Loaded into Impact Analyzer" in s.value for s in at.success)
+
+
+def test_simulator_re_seeds_sliders_after_widget_key_cleanup(ia_app_dir: Path):
+    """Returning to the page after Streamlit evicts transient widget keys restores slider values."""
+    at = _open_simulator(ia_app_dir)
+    at.selectbox(key="_sim_preset_select").select("Over-Filtered").run()
+    assert not at.exception
+
+    # Simulate Streamlit dropping transient _sim_* keys on page navigation while
+    # keeping persisted sim_* state in session_state.
+    returned = AppTest.from_file(str(ia_app_dir / "pages" / "4_Simulator.py"), default_timeout=30)
+    for key in ("sim_instance", "sim_config", "sim_preset", "sim_playing", "sim_keep_history"):
+        returned.session_state[key] = at.session_state[key]
+    returned.run()
+    assert not returned.exception
+
+    cfg = returned.session_state["sim_config"]
+    assert returned.selectbox(key="_sim_preset_select").value == "Over-Filtered"
+    assert returned.slider(key="_sim_accuracy_pct").value == round(cfg.prediction_accuracy * 100)
+    assert returned.slider(key="_sim_eligibility_pct").value == round(cfg.eligibility_pass * 100)
+    assert returned.slider(key="_sim_n_actions").value == cfg.n_actions

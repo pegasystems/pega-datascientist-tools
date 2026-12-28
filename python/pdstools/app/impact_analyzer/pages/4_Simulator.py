@@ -41,21 +41,29 @@ _PRESET_DESCRIPTIONS: dict[str, str] = {
 }
 
 
+def _widget_defaults_from_config(cfg: SimulationConfig) -> dict[str, object]:
+    """Compute transient sidebar widget values from a SimulationConfig."""
+    return {
+        "_sim_accuracy_pct": round(cfg.prediction_accuracy * 100),
+        "_sim_n_actions": cfg.n_actions,
+        "_sim_treatments": cfg.treatments_per_action,
+        "_sim_eligibility_pct": round(cfg.eligibility_pass * 100),
+        "_sim_applicability_pct": round(cfg.applicability_pass * 100),
+        "_sim_suitability_pct": round(cfg.suitability_pass * 100),
+        "_sim_post_arb_pct": round(cfg.post_arbitration_survival * 100),
+        "_sim_v_cov_pct": round(cfg.value_coverage * 100),
+        "_sim_c_cov_pct": round(cfg.context_coverage * 100),
+        "_sim_l_cov_pct": round(cfg.lever_coverage * 100),
+        "_sim_v_range": cfg.value_range,
+        "_sim_c_range": cfg.context_range,
+        "_sim_l_range": cfg.lever_range,
+    }
+
+
 def _sync_widget_keys_from_config(cfg: SimulationConfig) -> None:
     """Populate transient sidebar widget keys from a SimulationConfig."""
-    st.session_state["_sim_accuracy_pct"] = round(cfg.prediction_accuracy * 100)
-    st.session_state["_sim_n_actions"] = cfg.n_actions
-    st.session_state["_sim_treatments"] = cfg.treatments_per_action
-    st.session_state["_sim_eligibility_pct"] = round(cfg.eligibility_pass * 100)
-    st.session_state["_sim_applicability_pct"] = round(cfg.applicability_pass * 100)
-    st.session_state["_sim_suitability_pct"] = round(cfg.suitability_pass * 100)
-    st.session_state["_sim_post_arb_pct"] = round(cfg.post_arbitration_survival * 100)
-    st.session_state["_sim_v_cov_pct"] = round(cfg.value_coverage * 100)
-    st.session_state["_sim_c_cov_pct"] = round(cfg.context_coverage * 100)
-    st.session_state["_sim_l_cov_pct"] = round(cfg.lever_coverage * 100)
-    st.session_state["_sim_v_range"] = cfg.value_range
-    st.session_state["_sim_c_range"] = cfg.context_range
-    st.session_state["_sim_l_range"] = cfg.lever_range
+    for key, value in _widget_defaults_from_config(cfg).items():
+        st.session_state[key] = value
 
 
 def _config_from_widget_keys() -> SimulationConfig:
@@ -94,6 +102,7 @@ def _apply_config(new_cfg: SimulationConfig, preset_name: str) -> None:
     sim.update_config(new_cfg, reset=not keep_history)
     if not keep_history or sim.snapshot().total_decisions == 0:
         sim.step()
+    st.session_state["_sim_skip_auto_step"] = True
 
 
 def _on_preset_change() -> None:
@@ -115,22 +124,30 @@ def _on_param_change() -> None:
 
 def _on_keep_history_change() -> None:
     st.session_state["sim_keep_history"] = bool(st.session_state["_sim_keep_history_toggle"])
+    st.session_state["_sim_skip_auto_step"] = True
 
 
 def _init_state() -> None:
-    """Initialize simulator state once per session."""
+    """Initialize persisted simulator state once and re-seed missing widget keys."""
     if "sim_instance" not in st.session_state:
         default_cfg = SIMULATION_PRESETS[_DEFAULT_PRESET]
         sim = ImpactSimulator(default_cfg)
-        sim.step()
         st.session_state["sim_instance"] = sim
         st.session_state["sim_config"] = default_cfg
         st.session_state["sim_preset"] = _DEFAULT_PRESET
-        st.session_state["sim_playing"] = False
+        st.session_state["sim_playing"] = True
         st.session_state["sim_keep_history"] = False
-        st.session_state["_sim_preset_select"] = _DEFAULT_PRESET
-        st.session_state["_sim_keep_history_toggle"] = False
-        _sync_widget_keys_from_config(default_cfg)
+
+    # Streamlit clears transient widget keys whenever a user navigates away
+    # from this page; always re-seed any missing keys from persisted state so
+    # sliders never collapse to their min_value on return.
+    if "_sim_preset_select" not in st.session_state:
+        st.session_state["_sim_preset_select"] = st.session_state["sim_preset"]
+    if "_sim_keep_history_toggle" not in st.session_state:
+        st.session_state["_sim_keep_history_toggle"] = st.session_state["sim_keep_history"]
+    for key, value in _widget_defaults_from_config(st.session_state["sim_config"]).items():
+        if key not in st.session_state:
+            st.session_state[key] = value
 
 
 _init_state()
@@ -140,17 +157,16 @@ _init_state()
 # ---------------------------------------------------------------------------
 with st.sidebar:
     st.markdown("### Playback")
-    col_play, col_step, col_reset = st.columns(3)
+    col_play, col_reset = st.columns(2)
     play_label = "Pause" if st.session_state["sim_playing"] else "Play"
     if col_play.button(play_label, key="_sim_play_btn", width="stretch"):
         st.session_state["sim_playing"] = not st.session_state["sim_playing"]
         st.rerun()
-    if col_step.button("+Step", key="_sim_step_btn", width="stretch"):
-        st.session_state["sim_instance"].step()
     if col_reset.button("Reset", key="_sim_reset_btn", width="stretch"):
         sim: ImpactSimulator = st.session_state["sim_instance"]
         sim.reset()
         sim.step()
+        st.session_state["_sim_skip_auto_step"] = True
 
     st.toggle(
         "Keep history (drift)",
@@ -244,7 +260,7 @@ with st.sidebar:
         "Value (V) coverage (%)",
         min_value=0,
         max_value=100,
-        step=10,
+        step=5,
         key="_sim_v_cov_pct",
         on_change=_on_param_change,
     )
@@ -252,7 +268,7 @@ with st.sidebar:
         "Context (C) coverage (%)",
         min_value=0,
         max_value=100,
-        step=10,
+        step=5,
         key="_sim_c_cov_pct",
         on_change=_on_param_change,
     )
@@ -260,7 +276,7 @@ with st.sidebar:
         "Lever (L) coverage (%)",
         min_value=0,
         max_value=100,
-        step=10,
+        step=5,
         key="_sim_l_cov_pct",
         on_change=_on_param_change,
     )
@@ -319,7 +335,8 @@ _RUN_EVERY = 1.0 if st.session_state["sim_playing"] else None
 @st.fragment(run_every=_RUN_EVERY)
 def _render_live_dashboard() -> None:
     sim: ImpactSimulator = st.session_state["sim_instance"]
-    if st.session_state["sim_playing"]:
+    skip_auto_step = st.session_state.pop("_sim_skip_auto_step", False)
+    if st.session_state["sim_playing"] and not skip_auto_step:
         sim.step()
     snap = sim.snapshot()
     ia = sim.to_impact_analyzer()

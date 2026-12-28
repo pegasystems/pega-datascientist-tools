@@ -127,6 +127,9 @@ def test_auc_timeline_sliding_window_and_reset():
     fig3 = plot_auc_timeline(snap3, window=5)
     assert list(df3["Update"]) == [1, 2, 3]
     assert list(fig3.layout.xaxis.range) == [0.5, 5.5]
+    rect_shapes = [s for s in fig3.layout.shapes if s.type == "rect"]
+    assert len(rect_shapes) == 5
+    assert fig3.data[0].line.color == "#111827"
 
     snap7 = sim.step(4)
     df7 = plot_auc_timeline(snap7, window=5, return_df=True)

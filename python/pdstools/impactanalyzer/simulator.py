@@ -735,15 +735,9 @@ def plot_auc_timeline(
 
     import plotly.graph_objects as go
 
-    auc = snapshot.weighted_auc
-    if auc is None:
-        line_color = "#8795A1"
-    elif auc < 0.48:
-        line_color = "#d62728"
-    elif auc > 0.52:
-        line_color = "#1F6BFF"
-    else:
-        line_color = "#8795A1"
+    from ..utils.metric_limits import MetricLimits
+
+    line_color = "#111827"
 
     if steps:
         x_end = max(window, steps[-1])
@@ -752,18 +746,41 @@ def plot_auc_timeline(
         x_start, x_end = 1, window
 
     fig = go.Figure()
+
+    limits = MetricLimits.get_limit_for_metric("ModelPerformance") or {}
+    hard_min = limits.get("minimum")
+    bp_min = limits.get("best_practice_min")
+    bp_max = limits.get("best_practice_max")
+    hard_max = limits.get("maximum")
+    if None not in (hard_min, bp_min, bp_max, hard_max):
+        bands = [
+            (0.0, hard_min, "rgba(214, 39, 40, 0.08)"),
+            (hard_min, bp_min, "rgba(255, 165, 0, 0.12)"),
+            (bp_min, bp_max, "rgba(0, 128, 0, 0.08)"),
+            (bp_max, hard_max, "rgba(255, 165, 0, 0.12)"),
+            (hard_max, 1.0, "rgba(214, 39, 40, 0.08)"),
+        ]
+        for y0, y1, fillcolor in bands:
+            fig.add_hrect(
+                y0=y0,
+                y1=y1,
+                fillcolor=fillcolor,
+                line_width=0,
+                layer="below",
+            )
+
     fig.add_hline(
         y=0.5,
         line_dash="dash",
-        line_color="#CBD5E1",
-        line_width=1.5,
+        line_color="#94A3B8",
+        line_width=1.25,
     )
     fig.add_trace(
         go.Scatter(
             x=steps,
             y=aucs,
             mode="lines+markers",
-            line=dict(color=line_color, width=2.5),
+            line=dict(color=line_color, width=2.25),
             marker=dict(size=5, color=line_color),
             name="Weighted AUC",
             hovertemplate="Update %{x}<br>AUC: %{y:.3f}<extra></extra>",
