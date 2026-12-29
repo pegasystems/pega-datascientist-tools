@@ -140,6 +140,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `DecisionAnalyzer` treats NaN scores as missing. Actions that were filtered
+  out before arbitration can have NaN instead of null for priority and
+  propensity. They counted as prioritized and ranked first, which hid most of
+  the influence of the prioritization factors and marked stages without scores
+  as having propensities. Sensitivity, win/loss, rank and offer quality results
+  change for such data, including `sample_eev2.parquet`.
 - Decision Analyzer sampling by a number of interactions (`sample_interactions`,
   `prepare_and_save`, `pdstools da --sample`) keeps exactly that number when the
   data has fewer than about 100,000 interactions. It estimated the total from a
