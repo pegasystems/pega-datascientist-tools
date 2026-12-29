@@ -22,6 +22,7 @@ from pdstools.decision_analyzer.utils import (
     determine_extract_type,
     get_table_definition,
 )
+from polars.testing import assert_frame_equal
 
 basePath = pathlib.Path(__file__).parent.parent.parent.parent
 
@@ -2125,7 +2126,7 @@ class TestFilteringAndScoping:
         """stage=None falls back to non-null Priority rows."""
         result = da_v2.aggregates.remaining_at_stage(stage=None)
         df = result.collect()
-        assert df.height == 1143136
+        assert df.height == 29421
         # All rows should have non-null Priority
         assert df["Priority"].null_count() == 0
 
@@ -2245,9 +2246,7 @@ class TestOfferQualityAnalysis:
         """Test that stages_with_propensity detects stages with propensity scores."""
         stages = da_v2.stages_with_propensity
         assert isinstance(stages, list)
-        assert len(stages) == 5
-        assert "Arbitration" in stages
-        assert "Output" in stages
+        assert set(stages) == {"Arbitration", "Bundling", "Output"}
 
     def test_stages_with_propensity_v1(self, da_v1):
         """Test stages_with_propensity on v1 data."""
@@ -2829,6 +2828,21 @@ class TestMinimalSensitivity:
     def test_influence_values_non_negative(self, da_minimal):
         df = da_minimal.scoring.get_sensitivity(win_rank=1).collect()
         assert df["Influence"].min() == 1
+
+    def test_nan_scores_count_as_missing(self, da_minimal):
+        """Actions filtered out before arbitration can have NaN instead of null scores."""
+        raw = pl.read_csv(f"{basePath}/data/da/sample_eev2_minimal.csv")
+        assert raw["Priority"].null_count() > 0
+        da_nan = DecisionAnalyzer(raw.with_columns(pl.col(pl.Float64).fill_null(float("nan"))).lazy())
+
+        assert_frame_equal(
+            da_nan.decision_data.select("Interaction ID", "Action", "Priority", "Propensity", "Rank").collect(),
+            da_minimal.decision_data.select("Interaction ID", "Action", "Priority", "Propensity", "Rank").collect(),
+        )
+        assert_frame_equal(
+            da_nan.scoring.get_sensitivity(win_rank=1).collect(),
+            da_minimal.scoring.get_sensitivity(win_rank=1).collect(),
+        )
 
 
 class TestMinimalWinLoss:

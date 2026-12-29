@@ -477,6 +477,9 @@ class DecisionAnalyzer:
 
         # cast datatypes
         raw_data = rename_and_cast_types(df=raw_data, table_definition=table_def).sort("Interaction ID")
+        # NaN scores mean "not scored", but NaN is not null and ranks above every
+        # number, so unscored actions would win arbitration.
+        raw_data = raw_data.with_columns(cs.float().fill_nan(None))
         if mandatory_expr is not None:
             raw_data = raw_data.with_columns(is_mandatory=mandatory_expr)
         elif "Priority" in raw_data.collect_schema().names():
