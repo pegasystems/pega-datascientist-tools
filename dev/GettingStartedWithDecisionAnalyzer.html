@@ -589,12 +589,14 @@ package manager. Quarto and Pandoc are not needed for Decision Analysis.</p>
 terminal. Stop the app with Ctrl+C in that terminal.</p>
 <section id="sharing-on-a-local-network">
 <h3>Sharing on a local network<a class="headerlink" href="#sharing-on-a-local-network" title="Link to this heading">¶</a></h3>
+<p>By default, all pdstools apps accept connections from your own computer only.</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p>A network-accessible app is not protected by authentication or HTTPS by
 default. The Decision Analysis launcher also disables Streamlit’s XSRF
 protection. Anyone who can reach the app may be able to access data loaded
-into it. Use only approved, non-sensitive data on a trusted network; for
+into it, and may be able to read data files from, and write files to, the
+computer that runs it. Use only approved, non-sensitive data on a trusted network; for
 broader access, use an appropriately secured deployment.</p>
 </div>
 <p>To let colleagues on the same network connect, start the app listening on
@@ -606,8 +608,10 @@ network interfaces:</p>
 with <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span></code>. Find your computer’s local IP address in its network settings
 and share <code class="docutils literal notranslate"><span class="pre">http://&lt;your-IP&gt;:8521</span></code>. Your computer must remain on, and your
 firewall and network must allow connections to that port.</p>
-<p>To restrict access to your own computer instead, use
-<code class="docutils literal notranslate"><span class="pre">--server.address</span> <span class="pre">127.0.0.1</span></code>. A URL beginning with <code class="docutils literal notranslate"><span class="pre">localhost</span></code> or
+<p>The same setting is needed when the app runs in a container. You can also set
+it with the <code class="docutils literal notranslate"><span class="pre">STREAMLIT_SERVER_ADDRESS</span></code> environment variable or in Streamlit’s
+<code class="docutils literal notranslate"><span class="pre">config.toml</span></code>.</p>
+<p>Without it, the app listens on <code class="docutils literal notranslate"><span class="pre">127.0.0.1</span></code>. A URL beginning with <code class="docutils literal notranslate"><span class="pre">localhost</span></code> or
 <code class="docutils literal notranslate"><span class="pre">127.0.0.1</span></code> cannot be opened from a colleague’s computer.</p>
 </section>
 <section id="cli-options">
