@@ -179,3 +179,15 @@ def test_to_decision_analyzer_uses_real_v2_optionality_and_sensitivity():
 
     sens_fig = da.plot.sensitivity(win_rank=1, total_decisions=sens_map["Priority"])
     assert isinstance(sens_fig, go.Figure)
+
+    # Pure-propensity scenario (V=C=L=1): counterfactual rank_VCL must not leak the
+    # Output-stage winner via Stage Order tie-breaking, so Propensity shows high influence.
+    emp_sim = ImpactSimulator(SIMULATION_PRESETS["Empathetic NBA"])
+    emp_sim.step(1)
+    emp_sens = emp_sim.to_decision_analyzer().scoring.get_sensitivity(win_rank=1).collect()
+    emp_map = dict(zip(emp_sens["Factor"].to_list(), emp_sens["Influence"].to_list(), strict=True))
+    assert emp_map["Priority"] > 0
+    assert emp_map["Propensity"] / emp_map["Priority"] > 0.80
+    assert emp_map["Value"] == 0
+    assert emp_map["Context Weights"] == 0
+    assert emp_map["Levers"] == 0

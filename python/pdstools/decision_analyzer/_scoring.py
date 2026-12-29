@@ -70,7 +70,7 @@ class Scoring:
                 [
                     "is_mandatory",
                     pl.when(pl.col("is_mandatory").cast(pl.Boolean)).then(0.0).otherwise(pl.col(x)),
-                    "Stage Order",
+                    *(["Stage Order"] if x == "prio_PVCL" else []),
                     pl.col("Issue").rank() * -1,
                     pl.col("Group").rank() * -1,
                     pl.col("Action").rank() * -1,
