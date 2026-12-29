@@ -443,41 +443,62 @@ def _render_live_dashboard() -> None:
 
     st.markdown("##### Direct Measurements (from live stream & arbitration snapshots)")
 
+    from pdstools.utils.metric_limits import MetricLimits
+
     # Top half: 3 direct-measurement diagnostic cards
     col_auc, col_opt, col_drv = st.columns(3)
 
     with col_auc:
+        auc_limits = MetricLimits.get_limit_for_metric("ModelPerformance") or {}
+        auc_min = float(auc_limits.get("minimum") or 0.52)
+        auc_bp_min = float(auc_limits.get("best_practice_min") or 0.55)
+        auc_bp_max = float(auc_limits.get("best_practice_max") or 0.80)
+        auc_max = float(auc_limits.get("maximum") or 0.90)
+
         if snap.weighted_auc is not None:
             pega_auc = max(snap.weighted_auc, 1.0 - snap.weighted_auc) * 100.0
-            auc_display = f"{pega_auc:.1f}"
-            if snap.weighted_auc < 0.45:
-                auc_delta = f"Inverted (unfolded {snap.weighted_auc:.2f})"
+            if snap.weighted_auc < (1.0 - auc_min):
+                auc_headline = "Mismatched Labels"
+                auc_delta = f"Pega AUC {pega_auc:.1f} (unfolded {snap.weighted_auc:.2f})"
                 auc_delta_color = "inverse"
-            elif snap.weighted_auc < 0.55:
-                auc_delta = f"Random ({pega_auc - 50.0:+.1f} vs 50)"
+            elif snap.weighted_auc < auc_min:
+                auc_headline = "Random Predictions"
+                auc_delta = f"Pega AUC {pega_auc:.1f} (< {auc_min * 100:.0f} min)"
+                auc_delta_color = "inverse"
+            elif snap.weighted_auc < auc_bp_min:
+                auc_headline = "Weak Discrimination"
+                auc_delta = f"Pega AUC {pega_auc:.1f} (< {auc_bp_min * 100:.0f} target)"
+                auc_delta_color = "off"
+            elif snap.weighted_auc <= auc_bp_max:
+                auc_headline = "Healthy AUC"
+                auc_delta = f"Pega AUC {pega_auc:.1f} ({auc_bp_min * 100:.0f}–{auc_bp_max * 100:.0f} target)"
+                auc_delta_color = "normal"
+            elif snap.weighted_auc <= auc_max:
+                auc_headline = "Very High AUC"
+                auc_delta = f"Pega AUC {pega_auc:.1f} (> {auc_bp_max * 100:.0f} typical)"
                 auc_delta_color = "off"
             else:
-                auc_delta = f"Healthy ({pega_auc - 50.0:+.1f} vs 50)"
-                auc_delta_color = "normal"
+                auc_headline = "Suspiciously High"
+                auc_delta = f"Pega AUC {pega_auc:.1f} (> {auc_max * 100:.0f} max)"
+                auc_delta_color = "inverse"
         else:
-            auc_display = "n/a"
-            auc_delta = None
+            auc_headline = "Insufficient Data"
+            auc_delta = "Awaiting responses"
             auc_delta_color = "off"
         st.metric(
             "Weighted Per-Action AUC",
-            auc_display,
+            auc_headline,
             delta=auc_delta,
             delta_color=auc_delta_color,
+            delta_arrow="off",
             help=(
-                "Pega-scaled (50–100, folded via max(AUC, 1 - AUC) × 100) response-weighted mean per-action AUC. "
-                "The timeline below shows the unfolded [0, 1] AUC so inverted labels drop below 0.50."
+                "Evaluated against MetricLimits ModelPerformance thresholds (55–80 target on Pega's folded "
+                "50–100 scale). The timeline below plots unfolded [0, 1] AUC so mismatched labels drop below 0.50."
             ),
         )
         st.plotly_chart(plot_auc_timeline(snap))
 
     with col_opt:
-        from pdstools.utils.metric_limits import MetricLimits
-
         zero_count = snap.optionality_buckets.get("0", 0)
         zero_share = (zero_count / snap.total_decisions) if snap.total_decisions > 0 else 0.0
         opt_limits = MetricLimits.get_limit_for_metric("InboundOptionality") or {}
