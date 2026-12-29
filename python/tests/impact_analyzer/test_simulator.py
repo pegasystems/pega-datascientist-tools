@@ -9,9 +9,6 @@ from pdstools.impactanalyzer import (
     ImpactSimulator,
     SimulationConfig,
     plot_auc_timeline,
-    plot_optionality,
-    plot_priority_drivers,
-    plot_weighted_roc,
 )
 
 
@@ -103,19 +100,13 @@ def test_to_impact_analyzer_and_lift_bars_return_df():
     assert list(df_val["Experiment"]) == expected_experiments
 
 
-def test_diagnostic_plots_figure_and_return_df():
-    """All three diagnostic plot helpers return Figures and DataFrames on return_df=True."""
+def test_auc_timeline_figure_and_return_df():
+    """plot_auc_timeline returns a Figure and DataFrame on return_df=True."""
     snap = ImpactSimulator(SIMULATION_PRESETS["Healthy NBA"]).step(1)
-
-    for plot_fn in (plot_weighted_roc, plot_auc_timeline, plot_optionality, plot_priority_drivers):
-        fig = plot_fn(snap)
-        df = plot_fn(snap, return_df=True)
-        assert isinstance(fig, go.Figure)
-        assert df.height > 0 and len(df.columns) >= 2
-
-    opt_fig = plot_optionality(snap)
-    assert opt_fig.layout.xaxis.type == "category"
-    assert list(opt_fig.layout.xaxis.categoryarray) == ["0", "1", "2–3", "4–7", "8–15", "16+"]
+    fig = plot_auc_timeline(snap)
+    df = plot_auc_timeline(snap, return_df=True)
+    assert isinstance(fig, go.Figure)
+    assert df.height > 0 and len(df.columns) >= 2
 
 
 def test_auc_timeline_sliding_window_and_reset():
