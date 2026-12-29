@@ -476,14 +476,43 @@ def _render_live_dashboard() -> None:
         st.plotly_chart(plot_auc_timeline(snap))
 
     with col_opt:
+        from pdstools.utils.metric_limits import MetricLimits
+
         zero_count = snap.optionality_buckets.get("0", 0)
         zero_share = (zero_count / snap.total_decisions) if snap.total_decisions > 0 else 0.0
+        opt_limits = MetricLimits.get_limit_for_metric("InboundOptionality") or {}
+        no_action_limits = MetricLimits.get_limit_for_metric("InboundNoActionRatio") or {}
+        opt_min = float(opt_limits.get("minimum") or 2.0)
+        opt_bp_min = float(opt_limits.get("best_practice_min") or 7.0)
+        no_action_bp_max = float(no_action_limits.get("best_practice_max") or 0.10)
+
+        if zero_share > no_action_bp_max:
+            opt_headline = "High No-Decision %"
+            opt_subtitle = f"{zero_share:.0%} without actions · mean {snap.mean_optionality:.1f}"
+            opt_delta_color = "inverse"
+        elif snap.mean_optionality < opt_min:
+            opt_headline = "Critically Low"
+            opt_subtitle = f"Mean {snap.mean_optionality:.1f} actions (< {opt_min:.0f} min)"
+            opt_delta_color = "inverse"
+        elif snap.mean_optionality < opt_bp_min:
+            opt_headline = "Low Optionality"
+            opt_subtitle = f"Mean {snap.mean_optionality:.1f} actions (< {opt_bp_min:.0f} target)"
+            opt_delta_color = "off"
+        else:
+            opt_headline = "Healthy Optionality"
+            opt_subtitle = f"Mean {snap.mean_optionality:.1f} actions · {zero_share:.0%} no-action"
+            opt_delta_color = "normal"
+
         st.metric(
             "Optionality at Arbitration",
-            f"{snap.mean_optionality:.1f} actions",
-            delta=f"{zero_share:.1%} underserved (0 actions)",
-            delta_color="inverse" if zero_share > 0 else "off",
-            help="Surviving actions entering arbitration per decision.",
+            opt_headline,
+            delta=opt_subtitle,
+            delta_color=opt_delta_color,
+            delta_arrow="off",
+            help=(
+                "Surviving actions entering arbitration per decision, evaluated against "
+                "MetricLimits Decision Health thresholds (target ≥ 7 actions, ≤ 10% no-action)."
+            ),
         )
         st.plotly_chart(plot_optionality(snap))
 

@@ -857,7 +857,7 @@ def plot_optionality(
         )
     )
     fig.update_layout(
-        title=title or f"Optionality at Arbitration (mean {snapshot.mean_optionality:.1f})",
+        title=title or "Optionality at Arbitration",
         template="pega",
         showlegend=False,
         height=240,
