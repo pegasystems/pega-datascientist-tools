@@ -35,6 +35,7 @@ _PRESET_OPTIONS = [*SIMULATION_PRESETS.keys(), _CUSTOM_PRESET]
 
 _PRESET_DESCRIPTIONS: dict[str, str] = {
     "Healthy NBA": "Balanced adaptive propensity, healthy optionality, and value-aware arbitration.",
+    "Empathetic NBA": "Pure propensity arbitration (no Value, Context Weights, or Levers) with healthy optionality.",
     "Inverted Labels": "Negative prediction accuracy (-85%) exposes inverted outcome labels (AUC < 0.50).",
     "Over-Filtered": "Strict pre-arbitration engagement rules collapse optionality and starve decisions.",
     "Lever-Heavy": "Aggressive business levers override propensity and erode expected value lift.",

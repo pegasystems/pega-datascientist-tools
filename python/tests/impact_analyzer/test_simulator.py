@@ -149,3 +149,14 @@ def test_auc_timeline_sliding_window_and_reset():
     # Explicit reset() clears the AUC timeline
     sim.reset()
     assert sim.snapshot().auc_history == ()
+
+
+def test_empathetic_nba_preset_pure_propensity_and_high_optionality():
+    """Empathetic NBA uses pure propensity (100% p-led), healthy AUC, and >7 mean optionality."""
+    snap = ImpactSimulator(SIMULATION_PRESETS["Empathetic NBA"]).step(2)
+    assert snap.mean_optionality > 7.0
+    assert snap.priority_drivers["p"] == 1.0
+    assert snap.priority_drivers["V"] == 0.0
+    assert snap.priority_drivers["C"] == 0.0
+    assert snap.priority_drivers["L"] == 0.0
+    assert isinstance(snap.weighted_auc, float) and snap.weighted_auc > 0.60

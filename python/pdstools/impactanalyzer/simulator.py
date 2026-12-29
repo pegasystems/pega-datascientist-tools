@@ -159,6 +159,12 @@ class SimulationConfig:
 
 SIMULATION_PRESETS: dict[str, SimulationConfig] = {
     "Healthy NBA": SimulationConfig(),
+    "Empathetic NBA": SimulationConfig(
+        prediction_accuracy=0.65,
+        value_coverage=0.0,
+        context_coverage=0.0,
+        lever_coverage=0.0,
+    ),
     "Inverted Labels": SimulationConfig(
         prediction_accuracy=-0.85,
     ),
