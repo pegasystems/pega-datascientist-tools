@@ -140,6 +140,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Decision Analyzer win/loss analysis uses one definition of winning: the best
+  action of the comparison group is in the top `win_rank`. The lists of
+  actions a group wins from and loses to, and
+  `get_winning_or_losing_interactions`, used "any action ranked below or above
+  the group" instead. They included decisions the group did not win, ignored
+  the winning rank selected in the app, and disagreed with
+  `get_win_loss_counts`. `get_winning_or_losing_interactions` has a new
+  `win_rank` argument, 1 by default. The private helpers `_winning_from` and
+  `_losing_to` are removed; the latter always returned no rows at rank 1.
 - `DecisionAnalyzer` treats NaN scores as missing. Actions that were filtered
   out before arbitration can have NaN instead of null for priority and
   propensity. They counted as prioritized and ranked first, which hid most of
