@@ -11,6 +11,7 @@ Engagement Lift and Expected Value Lift 95% CI bar charts.
 from __future__ import annotations
 
 import math
+from typing import Literal
 
 import streamlit as st
 
@@ -455,6 +456,7 @@ def _render_live_dashboard() -> None:
         auc_bp_max = float(auc_limits.get("best_practice_max") or 0.80)
         auc_max = float(auc_limits.get("maximum") or 0.90)
 
+        auc_delta_color: Literal["normal", "inverse", "off"]
         if snap.weighted_auc is not None:
             pega_auc = max(snap.weighted_auc, 1.0 - snap.weighted_auc) * 100.0
             if snap.weighted_auc < (1.0 - auc_min):
@@ -507,6 +509,7 @@ def _render_live_dashboard() -> None:
         opt_bp_min = float(opt_limits.get("best_practice_min") or 7.0)
         no_action_bp_max = float(no_action_limits.get("best_practice_max") or 0.10)
 
+        opt_delta_color: Literal["normal", "inverse", "off"]
         if zero_share > no_action_bp_max:
             opt_headline = "High No-Decision %"
             opt_subtitle = f"{zero_share:.0%} without actions · mean {snap.mean_optionality:.1f}"

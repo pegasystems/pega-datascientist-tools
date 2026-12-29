@@ -1117,10 +1117,12 @@ def _interaction_history_with_options(
                 None,
             )
             for event_time, outcome, value in events:
-                base_tuple = (*fixed, event_time, outcome, *scores, value)
-                full_tuple = (*base_tuple, optionality, driver) if options.include_diagnostics else base_tuple
-                for column, item in zip(schema, full_tuple, strict=True):
-                    rows[column].append(item)
+                base_tuple: tuple[object, ...] = (*fixed, event_time, outcome, *scores, value)
+                full_tuple: tuple[object, ...] = (
+                    (*base_tuple, optionality, driver) if options.include_diagnostics else base_tuple
+                )
+                for column, cell in zip(schema, full_tuple, strict=True):
+                    rows[column].append(cell)
 
     return pl.LazyFrame(rows, schema=schema).sort("pxInteractionID", "pxOutcomeTime", "ExposureID", "pyOutcome")
 
