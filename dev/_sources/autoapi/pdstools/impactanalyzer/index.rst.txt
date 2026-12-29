@@ -13,6 +13,7 @@ Submodules
    /autoapi/pdstools/impactanalyzer/ImpactAnalyzer/index
    /autoapi/pdstools/impactanalyzer/Plots/index
    /autoapi/pdstools/impactanalyzer/Schema/index
+   /autoapi/pdstools/impactanalyzer/simulator/index
    /autoapi/pdstools/impactanalyzer/statistics/index
 
 

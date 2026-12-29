@@ -1,0 +1,377 @@
+pdstools.impactanalyzer.simulator
+=================================
+
+.. py:module:: pdstools.impactanalyzer.simulator
+
+.. autoapi-nested-parse::
+
+   Live Impact Analyzer simulator built on :mod:`pdstools.sample_data`.
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pdstools.impactanalyzer.simulator.OPTIONALITY_BUCKET_LABELS
+   pdstools.impactanalyzer.simulator.PRIORITY_DRIVER_LABELS
+   pdstools.impactanalyzer.simulator.SIMULATION_PRESETS
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pdstools.impactanalyzer.simulator.SimulationConfig
+   pdstools.impactanalyzer.simulator.SimulationSnapshot
+   pdstools.impactanalyzer.simulator.ImpactSimulator
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   pdstools.impactanalyzer.simulator.plot_weighted_roc
+   pdstools.impactanalyzer.simulator.plot_auc_timeline
+   pdstools.impactanalyzer.simulator.plot_optionality
+   pdstools.impactanalyzer.simulator.plot_priority_drivers
+
+
+Module Contents
+---------------
+
+.. py:data:: OPTIONALITY_BUCKET_LABELS
+   :type:  tuple[str, ...]
+   :value: ('0', '1', '2–3', '4–7', '8–15', '16+')
+
+
+.. py:data:: PRIORITY_DRIVER_LABELS
+   :type:  tuple[str, ...]
+   :value: ('p', 'V', 'C', 'L')
+
+
+.. py:class:: SimulationConfig
+
+   Configuration for :class:`ImpactSimulator`.
+
+   :param prediction_accuracy: Correlation between model propensity and true outcome in ``[-1.0, 1.0]``.
+   :type prediction_accuracy: float, default 0.65
+   :param n_actions: Number of actions in the flat catalog.
+   :type n_actions: int, default 24
+   :param treatments_per_action: Number of treatments per action.
+   :type treatments_per_action: int, default 2
+   :param eligibility_pass: Probability an action passes Eligibility.
+   :type eligibility_pass: float, default 0.95
+   :param applicability_pass: Average probability an action passes Applicability.
+   :type applicability_pass: float, default 0.85
+   :param suitability_pass: Average probability an action passes Suitability.
+   :type suitability_pass: float, default 0.90
+   :param post_arbitration_survival: Probability each ranked offer survives post-arbitration constraints.
+   :type post_arbitration_survival: float, default 1.0
+   :param value_coverage: Fraction of actions assigned a non-default Value ``V``.
+   :type value_coverage: float, default 1.0
+   :param context_coverage: Fraction of decision-action pairs assigned a non-default Context Weight ``C``.
+   :type context_coverage: float, default 0.5
+   :param lever_coverage: Fraction of actions assigned a non-default Business Lever ``L``.
+   :type lever_coverage: float, default 0.25
+   :param value_range: Normalized ``(low, high)`` bounds for assigned ``V``.
+   :type value_range: tuple[float, float], default (0.2, 1.0)
+   :param context_range: Normalized ``(low, high)`` bounds for assigned ``C``.
+   :type context_range: tuple[float, float], default (0.6, 1.0)
+   :param lever_range: Normalized ``(low, high)`` bounds for assigned ``L``.
+   :type lever_range: tuple[float, float], default (0.7, 1.0)
+   :param baseline_probability: Channel baseline positive-response probability.
+   :type baseline_probability: float, default 0.05
+   :param batch_size: Number of decisions generated per :meth:`ImpactSimulator.step`.
+   :type batch_size: int, default 2000
+   :param ia_target_fraction: Target fraction for each Impact Analyzer control group.
+   :type ia_target_fraction: float, default 0.05
+   :param seed: Root random seed.
+   :type seed: int, default 42
+
+
+   .. py:attribute:: prediction_accuracy
+      :type:  float
+      :value: 0.65
+
+
+
+   .. py:attribute:: n_actions
+      :type:  int
+      :value: 24
+
+
+
+   .. py:attribute:: treatments_per_action
+      :type:  int
+      :value: 2
+
+
+
+   .. py:attribute:: eligibility_pass
+      :type:  float
+      :value: 0.95
+
+
+
+   .. py:attribute:: applicability_pass
+      :type:  float
+      :value: 0.85
+
+
+
+   .. py:attribute:: suitability_pass
+      :type:  float
+      :value: 0.9
+
+
+
+   .. py:attribute:: post_arbitration_survival
+      :type:  float
+      :value: 1.0
+
+
+
+   .. py:attribute:: value_coverage
+      :type:  float
+      :value: 1.0
+
+
+
+   .. py:attribute:: context_coverage
+      :type:  float
+      :value: 0.5
+
+
+
+   .. py:attribute:: lever_coverage
+      :type:  float
+      :value: 0.25
+
+
+
+   .. py:attribute:: value_range
+      :type:  tuple[float, float]
+      :value: (0.2, 1.0)
+
+
+
+   .. py:attribute:: context_range
+      :type:  tuple[float, float]
+      :value: (0.6, 1.0)
+
+
+
+   .. py:attribute:: lever_range
+      :type:  tuple[float, float]
+      :value: (0.7, 1.0)
+
+
+
+   .. py:attribute:: baseline_probability
+      :type:  float
+      :value: 0.05
+
+
+
+   .. py:attribute:: batch_size
+      :type:  int
+      :value: 2000
+
+
+
+   .. py:attribute:: ia_target_fraction
+      :type:  float
+      :value: 0.05
+
+
+
+   .. py:attribute:: seed
+      :type:  int
+      :value: 42
+
+
+
+   .. py:method:: __post_init__() -> None
+
+
+   .. py:method:: to_spec() -> pdstools.sample_data._spec.SampleSpec
+
+      Build the flat :class:`~pdstools.sample_data.SampleSpec` for this config.
+
+
+
+   .. py:method:: to_ih_options() -> pdstools.sample_data._ih.IHOptions
+
+      Build the :class:`~pdstools.sample_data.IHOptions` for this config.
+
+
+
+.. py:data:: SIMULATION_PRESETS
+   :type:  dict[str, SimulationConfig]
+
+   Named scenario presets demonstrating distinct Impact Analyzer failure modes.
+
+.. py:class:: SimulationSnapshot
+
+   Point-in-time diagnostic and Impact Analyzer summary from :class:`ImpactSimulator`.
+
+
+   .. py:attribute:: config
+      :type:  SimulationConfig
+
+
+   .. py:attribute:: steps
+      :type:  int
+
+
+   .. py:attribute:: total_decisions
+      :type:  int
+
+
+   .. py:attribute:: total_impressions
+      :type:  int
+
+
+   .. py:attribute:: weighted_auc
+      :type:  float | None
+
+
+   .. py:attribute:: roc_fpr
+      :type:  tuple[float, ...]
+
+
+   .. py:attribute:: roc_tpr
+      :type:  tuple[float, ...]
+
+
+   .. py:attribute:: optionality_buckets
+      :type:  dict[str, int]
+
+
+   .. py:attribute:: mean_optionality
+      :type:  float
+
+
+   .. py:attribute:: priority_drivers
+      :type:  dict[str, float]
+
+
+   .. py:attribute:: funnel_rates
+      :type:  dict[str, float]
+
+
+   .. py:attribute:: experiment_summary
+      :type:  polars.DataFrame
+
+
+   .. py:attribute:: auc_history
+      :type:  tuple[tuple[int, float | None], ...]
+      :value: ()
+
+
+
+.. py:class:: ImpactSimulator(config: SimulationConfig | None = None)
+
+   Streaming Impact Analyzer simulator backed by :mod:`pdstools.sample_data`.
+
+   Each call to :meth:`step` generates a new batch of synthetic Interaction
+   History rows via :func:`~pdstools.sample_data.interaction_history`,
+   aggregates Impact Analyzer actuals via
+   :func:`~pdstools.sample_data._impact.impact_analyzer_data`, and updates
+   direct diagnostic accumulators (response-weighted per-action unfolded AUC,
+   arbitration optionality histogram, and priority drivers).
+
+   :param config: Initial simulation parameters. Defaults to ``SimulationConfig()``.
+   :type config: SimulationConfig or None, default None
+
+
+   .. py:attribute:: config
+      :type:  SimulationConfig
+
+
+   .. py:method:: reset(*, clear_auc_history: bool = True) -> None
+
+      Clear accumulated history and restart from batch 0.
+
+      :param clear_auc_history: When ``True``, also clears the AUC timeline history. Set to
+                                ``False`` when resetting metrics on a config change so the
+                                AUC trendline stays continuous across parameter adjustments.
+      :type clear_auc_history: bool, default True
+
+
+
+   .. py:method:: update_config(config: SimulationConfig, *, reset: bool = True) -> None
+
+      Apply a new :class:`SimulationConfig`.
+
+      :param config: Updated parameters.
+      :type config: SimulationConfig
+      :param reset: When ``True``, clears accumulated history so metrics reflect only
+                    the new configuration (while preserving the AUC timeline so
+                    config-induced shifts remain visible). When ``False``, retains
+                    prior history to simulate mid-stream drift.
+      :type reset: bool, default True
+
+
+
+   .. py:method:: step(n_steps: int = 1) -> SimulationSnapshot
+
+      Simulate ``n_steps`` additional batches and return the updated snapshot.
+
+      :param n_steps: Number of batches to simulate (must be positive).
+      :type n_steps: int, default 1
+
+      :returns: Updated cumulative diagnostics and experiment summary.
+      :rtype: SimulationSnapshot
+
+
+
+   .. py:method:: to_impact_analyzer() -> pdstools.impactanalyzer.ImpactAnalyzer.ImpactAnalyzer
+
+      Return an :class:`ImpactAnalyzer` backed by the accumulated actuals.
+
+
+
+   .. py:method:: snapshot() -> SimulationSnapshot
+
+      Compute a point-in-time :class:`SimulationSnapshot`.
+
+
+
+.. py:function:: plot_weighted_roc(snapshot: SimulationSnapshot, *, title: str | None = ..., return_df: Literal[False] = ...) -> pdstools.utils.plot_utils.Figure
+                 plot_weighted_roc(snapshot: SimulationSnapshot, *, title: str | None = ..., return_df: Literal[True]) -> polars.DataFrame
+
+   Plot the response-weighted per-action ROC curve (unfolded AUC in ``[0, 1]``).
+
+
+.. py:function:: plot_auc_timeline(snapshot: SimulationSnapshot, *, window: int = ..., title: str | None = ..., return_df: Literal[False] = ...) -> pdstools.utils.plot_utils.Figure
+                 plot_auc_timeline(snapshot: SimulationSnapshot, *, window: int = ..., title: str | None = ..., return_df: Literal[True]) -> polars.DataFrame
+
+   Plot response-weighted per-action AUC over simulation updates with a sliding window.
+
+   :param snapshot: Snapshot containing ``auc_history``.
+   :type snapshot: SimulationSnapshot
+   :param window: Maximum number of recent updates kept in view before the x-axis slides.
+   :type window: int, default 20
+   :param title: Custom chart title. Defaults to ``"AUC over Time"``.
+   :type title: str, optional
+   :param return_df: When ``True``, return the windowed Polars DataFrame instead of a Figure.
+   :type return_df: bool, default False
+
+
+.. py:function:: plot_optionality(snapshot: SimulationSnapshot, *, title: str | None = ..., return_df: Literal[False] = ...) -> pdstools.utils.plot_utils.Figure
+                 plot_optionality(snapshot: SimulationSnapshot, *, title: str | None = ..., return_df: Literal[True]) -> polars.DataFrame
+
+   Plot the arbitration optionality histogram (surviving actions per decision).
+
+
+.. py:function:: plot_priority_drivers(snapshot: SimulationSnapshot, *, title: str | None = ..., return_df: Literal[False] = ...) -> pdstools.utils.plot_utils.Figure
+                 plot_priority_drivers(snapshot: SimulationSnapshot, *, title: str | None = ..., return_df: Literal[True]) -> polars.DataFrame
+
+   Plot the share of NBA winning offers driven by each arbitration factor (p, V, C, L).
+
+

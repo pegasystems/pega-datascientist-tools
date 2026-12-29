@@ -220,3 +220,28 @@ Module Contents
 
 
 
+   .. py:method:: lift_bars(metric: Literal['Engagement_Lift', 'Value_Lift'] = ..., *, title: str | None = ..., query: pdstools.utils.types.QUERY | None = ..., return_df: Literal[False] = ...) -> pdstools.utils.plot_utils.Figure
+                  lift_bars(metric: Literal['Engagement_Lift', 'Value_Lift'] = ..., *, title: str | None = ..., query: pdstools.utils.types.QUERY | None = ..., return_df: Literal[True]) -> polars.LazyFrame
+
+      Horizontal bar chart of the 5 canonical IA experiments with 95% CI error bars.
+
+      Bars are centered on ``0%`` and color-coded by statistical significance
+      (green for significant positive lift, red for significant negative lift,
+      neutral grey when the 95% confidence interval crosses zero).
+
+      :param metric: Lift metric to display.
+      :type metric: {"Engagement_Lift", "Value_Lift"}, default "Engagement_Lift"
+      :param title: Custom chart title. If None, defaults to a descriptive metric title.
+      :type title: str, optional
+      :param query: Polars expression to filter the underlying ``ia_data`` before
+                    summarizing experiments.
+      :type query: QUERY, optional
+      :param return_df: If True, return the summarized experiment table with ``Lift``,
+                        ``CI_95``, ``SE``, and ``Significant`` as a :class:`polars.LazyFrame`.
+      :type return_df: bool, default False
+
+      :returns: Plotly figure, or LazyFrame when ``return_df=True``.
+      :rtype: Figure or pl.LazyFrame
+
+
+
