@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.11.5, <3.15"
 resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'win32'",
@@ -3247,6 +3247,7 @@ dev = [
     { name = "ruff" },
     { name = "types-pyyaml" },
     { name = "types-requests" },
+    { name = "watchdog" },
 ]
 docs = [
     { name = "anyio" },
@@ -3434,6 +3435,7 @@ requires-dist = [
     { name = "types-requests", marker = "extra == 'dev'" },
     { name = "typing-extensions" },
     { name = "umap-learn", marker = "python_full_version < '3.14' and extra == 'nlp'" },
+    { name = "watchdog", marker = "extra == 'dev'" },
     { name = "xgboost", marker = "extra == 'docs'" },
     { name = "xlsxwriter", marker = "extra == 'healthcheck'", specifier = ">=3.0,<4" },
 ]

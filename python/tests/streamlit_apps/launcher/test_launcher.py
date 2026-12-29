@@ -135,8 +135,8 @@ def test_launcher_subpage_sidebar_growth_is_documented(launcher_mode):
 
     # HC active: picker + HC home + 2 HC sub-pages + 3 other home links + About = 8
     assert hc_active == 8, hc_active
-    # IA active: same shape as HC = 8
-    assert ia_active == 8, ia_active
+    # IA active: picker + IA home + 3 IA sub-pages (Channel Performance, Click Through Rates, Simulator) + 3 other home links + About = 9
+    assert ia_active == 9, ia_active
     # DQ active: picker + DQ home + 1 DQ sub-page + 3 other home links + About = 7
     assert dq_active == 7, dq_active
     # DA active without data loaded behaves like the picker case = 6
