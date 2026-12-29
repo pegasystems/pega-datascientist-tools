@@ -27,8 +27,8 @@ if TYPE_CHECKING:
     from ..utils.plot_utils import Figure
 
 _N_PROPENSITY_BINS = 100
-_MAX_DA_BATCHES = 3
-_DA_DECISIONS_PER_BATCH = 500
+_MAX_DA_BATCHES = 2
+_DA_DECISIONS_PER_BATCH = 300
 _ROC_GRID_POINTS = 51
 _ROC_FPR_GRID: tuple[float, ...] = tuple(i / (_ROC_GRID_POINTS - 1) for i in range(_ROC_GRID_POINTS))
 OPTIONALITY_BUCKET_LABELS: tuple[str, ...] = ("0", "1", "2–3", "4–7", "8–15", "16+")

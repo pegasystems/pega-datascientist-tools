@@ -406,7 +406,7 @@ st.caption(
     "arbitration factors, and post-arbitration caps to watch direct diagnostics and 95% CI lifts respond."
 )
 
-_RUN_EVERY = 1.0 if st.session_state["sim_playing"] else None
+_RUN_EVERY = 1.5 if st.session_state["sim_playing"] else None
 
 
 @st.fragment(run_every=_RUN_EVERY)

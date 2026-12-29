@@ -11,7 +11,7 @@ from the same rows.
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from functools import cache
 from math import exp, isfinite, log, pi, sqrt
@@ -236,7 +236,7 @@ def _logit(p: float) -> float:
 
 
 _NORM_GRID: tuple[tuple[float, float], ...] = tuple(
-    (z, exp(-0.5 * z * z) / sqrt(2.0 * pi) * 0.25) for z in (-6.0 + 0.25 * i for i in range(49))
+    (z, exp(-0.5 * z * z) / sqrt(2.0 * pi) * 0.5) for z in (-6.0 + 0.5 * i for i in range(25))
 )
 
 
@@ -244,7 +244,7 @@ _NORM_GRID: tuple[tuple[float, float], ...] = tuple(
 def _calibrated_logit(p0: float, beta: float) -> float:
     """Intercept ``b0`` such that ``E[sigmoid(b0 + beta * Z)] == p0`` for ``Z ~ N(0, 1)``."""
     lo, hi = -25.0, 25.0
-    for _ in range(45):
+    for _ in range(28):
         mid = 0.5 * (lo + hi)
         mean = sum(w * _sigmoid(mid + beta * z) for z, w in _NORM_GRID)
         if mean < p0:
@@ -801,8 +801,11 @@ def _simulate(
         app_logit = _logit(options.applicability_pass) if 0.0 < options.applicability_pass < 1.0 else 0.0
         suit_logit = _logit(options.suitability_pass) if 0.0 < options.suitability_pass < 1.0 else 0.0
         for action in world.spec.actions:
-            v_factors[action.id] = _action_normalized_factor(
-                "opt-val-cov:", "opt-val:", action.id, options.value_coverage, options.value_range
+            v_factors[action.id] = (
+                _action_normalized_factor(
+                    "opt-val-cov:", "opt-val:", action.id, options.value_coverage, options.value_range
+                )
+                * _VALUE_DISPLAY_SCALE
             )
             l_factors[action.id] = _action_normalized_factor(
                 "opt-lev-cov:", "opt-lev:", action.id, options.lever_coverage, options.lever_range
@@ -918,17 +921,22 @@ def _simulate(
                     if options.context_coverage > 0.0 and rng.random() < options.context_coverage
                     else 1.0
                 )
-                opt_candidate = replace(
-                    candidate,
-                    value=v_factors[action_id] * _VALUE_DISPLAY_SCALE,
-                    context=c_factor,
-                    lever=l_factors[action_id],
+                opt_candidate = _Candidate(
+                    candidate.action,
+                    candidate.membership,
+                    candidate.treatments,
+                    candidate.shares,
+                    candidate.technique,
+                    candidate.challenger_technique,
+                    v_factors[action_id],
+                    c_factor,
+                    l_factors[action_id],
                 )
                 treatment = rng.choices(candidate.treatments, _treatment_shares(world, channel, day, candidate))[0]
                 effects = world.action_effects(action_id, *channel) if action_id in storied else None
                 rate_effect = 1.0 if effects is None else effects[day][1]
                 p0 = min(0.95, max(1e-6, treatment.baseline_probability * scale * rate_effect))
-                b0 = _calibrated_logit(round(p0, 6), _LATENT_SIGNAL_BETA)
+                b0 = _calibrated_logit(round(p0, 4), _LATENT_SIGNAL_BETA)
                 z = _CUST_SIGNAL_WEIGHT * z_cust + _ACTION_SIGNAL_WEIGHT * z_action
                 probability = min(0.95, max(1e-6, _sigmoid(b0 + _LATENT_SIGNAL_BETA * z)))
                 if acc == 0.0:
