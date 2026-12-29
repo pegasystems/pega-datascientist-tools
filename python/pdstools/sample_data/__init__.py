@@ -17,8 +17,9 @@ such a specification on the catalog of the U+ Bank sample application.
 """
 
 from ._demo import DemoData, demo_data
+from ._ih import IHOptions, interaction_history
 from ._plan import SamplePlan
-from ._spec import DEFAULT_SPEC, DEMO_EXPERIMENTS, SampleSpec
+from ._spec import DEFAULT_SPEC, DEMO_EXPERIMENTS, SampleSpec, simple_spec
 from ._uplus_bank import uplus_bank_spec
 from .schema import (
     Action,
@@ -45,6 +46,7 @@ __all__ = [
     "DemoData",
     "Distribution",
     "ExperimentLift",
+    "IHOptions",
     "ModelCase",
     "Predictor",
     "PredictorGroup",
@@ -54,5 +56,7 @@ __all__ = [
     "Story",
     "Treatment",
     "demo_data",
+    "interaction_history",
+    "simple_spec",
     "uplus_bank_spec",
 ]

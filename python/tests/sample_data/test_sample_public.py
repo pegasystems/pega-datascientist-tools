@@ -31,6 +31,7 @@ def test_exported_names():
         "DemoData",
         "Distribution",
         "ExperimentLift",
+        "IHOptions",
         "ModelCase",
         "Predictor",
         "PredictorGroup",
@@ -40,6 +41,8 @@ def test_exported_names():
         "Story",
         "Treatment",
         "demo_data",
+        "interaction_history",
+        "simple_spec",
         "uplus_bank_spec",
     }
     assert SampleSpec() == DEFAULT_SPEC
