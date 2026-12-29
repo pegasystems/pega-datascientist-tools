@@ -106,3 +106,16 @@ def test_simulator_re_seeds_sliders_after_widget_key_cleanup(ia_app_dir: Path):
     assert returned.slider(key="_sim_accuracy_pct").value == round(cfg.prediction_accuracy * 100)
     assert returned.slider(key="_sim_eligibility_pct").value == round(cfg.eligibility_pass * 100)
     assert returned.slider(key="_sim_n_actions").value == cfg.n_actions
+
+
+def test_simulator_factor_strength_slider_updates_coverage_and_range(ia_app_dir: Path):
+    """Maxing out Lever strength sets full coverage and 20x spread so L dominates wins."""
+    at = _open_simulator(ia_app_dir)
+    at.slider(key="_sim_l_strength_pct").set_value(100).run()
+    assert not at.exception
+
+    cfg = at.session_state["sim_config"]
+    assert cfg.lever_coverage == 1.0
+    assert cfg.lever_range == (0.05, 1.0)
+    assert at.slider(key="_sim_l_cov_pct").value == 100
+    assert at.slider(key="_sim_l_range").value == (0.05, 1.0)

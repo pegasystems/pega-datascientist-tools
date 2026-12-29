@@ -10,6 +10,8 @@ Engagement Lift and Expected Value Lift 95% CI bar charts.
 
 from __future__ import annotations
 
+import math
+
 import streamlit as st
 
 from pdstools.impactanalyzer import (
@@ -41,6 +43,27 @@ _PRESET_DESCRIPTIONS: dict[str, str] = {
 }
 
 
+def _strength_to_cov_range(strength_pct: int) -> tuple[int, tuple[float, float]]:
+    """Map a 0–100% arbitration factor strength to (coverage_pct, (lo, 1.0))."""
+    s = max(0.0, min(1.0, strength_pct / 100.0))
+    if s <= 0.0:
+        return 0, (1.0, 1.0)
+    cov_pct = min(100, round(s * 150.0 / 5.0) * 5)
+    lo = max(0.05, min(1.0, round((0.05**s) / 0.05) * 0.05))
+    return cov_pct, (round(lo, 2), 1.0)
+
+
+def _cov_range_to_strength_pct(coverage: float, factor_range: tuple[float, float]) -> int:
+    """Invert (coverage, (lo, hi)) to a 0–100% strength slider position (step 5)."""
+    lo, hi = factor_range
+    if coverage <= 0.0 or hi <= lo:
+        return 0
+    ratio = max(1.0, hi / max(lo, 0.05))
+    s_range = math.log(ratio) / math.log(20.0)
+    s = max(0.0, min(1.0, s_range * math.sqrt(coverage)))
+    return min(100, max(0, round(s * 100.0 / 5.0) * 5))
+
+
 def _widget_defaults_from_config(cfg: SimulationConfig) -> dict[str, object]:
     """Compute transient sidebar widget values from a SimulationConfig."""
     return {
@@ -51,6 +74,9 @@ def _widget_defaults_from_config(cfg: SimulationConfig) -> dict[str, object]:
         "_sim_applicability_pct": round(cfg.applicability_pass * 100),
         "_sim_suitability_pct": round(cfg.suitability_pass * 100),
         "_sim_post_arb_pct": round(cfg.post_arbitration_survival * 100),
+        "_sim_v_strength_pct": _cov_range_to_strength_pct(cfg.value_coverage, cfg.value_range),
+        "_sim_c_strength_pct": _cov_range_to_strength_pct(cfg.context_coverage, cfg.context_range),
+        "_sim_l_strength_pct": _cov_range_to_strength_pct(cfg.lever_coverage, cfg.lever_range),
         "_sim_v_cov_pct": round(cfg.value_coverage * 100),
         "_sim_c_cov_pct": round(cfg.context_coverage * 100),
         "_sim_l_cov_pct": round(cfg.lever_coverage * 100),
@@ -120,6 +146,20 @@ def _on_param_change() -> None:
         _CUSTOM_PRESET,
     )
     _apply_config(new_cfg, matched)
+
+
+def _on_strength_change(factor: str) -> None:
+    cov_pct, factor_range = _strength_to_cov_range(int(st.session_state[f"_sim_{factor}_strength_pct"]))
+    st.session_state[f"_sim_{factor}_cov_pct"] = cov_pct
+    st.session_state[f"_sim_{factor}_range"] = factor_range
+    _on_param_change()
+
+
+def _on_advanced_factor_change(factor: str) -> None:
+    cov = st.session_state[f"_sim_{factor}_cov_pct"] / 100.0
+    lo, hi = st.session_state[f"_sim_{factor}_range"]
+    st.session_state[f"_sim_{factor}_strength_pct"] = _cov_range_to_strength_pct(cov, (float(lo), float(hi)))
+    _on_param_change()
 
 
 def _on_keep_history_change() -> None:
@@ -257,37 +297,62 @@ with st.sidebar:
 
     st.markdown("### 4. Arbitration Factors (V, C, L)")
     st.slider(
-        "Value (V) coverage (%)",
+        "Value (V) strength (%)",
         min_value=0,
         max_value=100,
         step=5,
-        key="_sim_v_cov_pct",
-        on_change=_on_param_change,
+        key="_sim_v_strength_pct",
+        on_change=_on_strength_change,
+        args=("v",),
+        help="Controls both Value coverage and spread (0% = off, 100% = full coverage with 20× spread).",
     )
     st.slider(
-        "Context (C) coverage (%)",
+        "Context (C) strength (%)",
         min_value=0,
         max_value=100,
         step=5,
-        key="_sim_c_cov_pct",
-        on_change=_on_param_change,
+        key="_sim_c_strength_pct",
+        on_change=_on_strength_change,
+        args=("c",),
+        help="Controls both Context Weight coverage and spread (0% = off, 100% = full coverage with 20× spread).",
     )
     st.slider(
-        "Lever (L) coverage (%)",
+        "Lever (L) strength (%)",
         min_value=0,
         max_value=100,
         step=5,
-        key="_sim_l_cov_pct",
-        on_change=_on_param_change,
+        key="_sim_l_strength_pct",
+        on_change=_on_strength_change,
+        args=("l",),
+        help="Controls both Business Lever coverage and spread (0% = off, 100% = full coverage with 20× spread).",
     )
-    with st.expander("Factor ranges (V / C / L)", expanded=False):
+    with st.expander("Advanced: coverage & ranges (V / C / L)", expanded=False):
+        st.slider(
+            "Value (V) coverage (%)",
+            min_value=0,
+            max_value=100,
+            step=5,
+            key="_sim_v_cov_pct",
+            on_change=_on_advanced_factor_change,
+            args=("v",),
+        )
         st.slider(
             "Value range",
             min_value=0.05,
             max_value=1.0,
             step=0.05,
             key="_sim_v_range",
-            on_change=_on_param_change,
+            on_change=_on_advanced_factor_change,
+            args=("v",),
+        )
+        st.slider(
+            "Context (C) coverage (%)",
+            min_value=0,
+            max_value=100,
+            step=5,
+            key="_sim_c_cov_pct",
+            on_change=_on_advanced_factor_change,
+            args=("c",),
         )
         st.slider(
             "Context range",
@@ -295,7 +360,17 @@ with st.sidebar:
             max_value=1.0,
             step=0.05,
             key="_sim_c_range",
-            on_change=_on_param_change,
+            on_change=_on_advanced_factor_change,
+            args=("c",),
+        )
+        st.slider(
+            "Lever (L) coverage (%)",
+            min_value=0,
+            max_value=100,
+            step=5,
+            key="_sim_l_cov_pct",
+            on_change=_on_advanced_factor_change,
+            args=("l",),
         )
         st.slider(
             "Lever range",
@@ -303,7 +378,8 @@ with st.sidebar:
             max_value=1.0,
             step=0.05,
             key="_sim_l_range",
-            on_change=_on_param_change,
+            on_change=_on_advanced_factor_change,
+            args=("l",),
         )
 
     st.divider()
@@ -416,22 +492,19 @@ def _render_live_dashboard() -> None:
         c_share = snap.priority_drivers.get("C", 0.0)
         l_share = snap.priority_drivers.get("L", 0.0)
         if p_share >= 0.70:
-            driver_label = "Empathetic Led"
+            driver_label = "Empathy Led"
         elif p_share < 0.35 or (c_share + l_share) >= 0.45:
             driver_label = "Marketing Led"
         elif v_share >= 0.20:
             driver_label = "Revenue Led"
         else:
-            driver_label = "Empathetic Led"
-        offered_rate = snap.total_impressions / snap.total_decisions if snap.total_decisions > 0 else 0.0
+            driver_label = "Empathy Led"
         st.metric(
-            "Priority Drivers & Funnel",
+            "Priority Drivers",
             driver_label,
-            delta=f"{offered_rate:.0%} decisions delivered",
-            delta_color="off",
             help=(
                 "Decisioning posture from winning-offer priority drivers: "
-                "Empathetic Led (mostly p), Revenue Led (balanced p & V), "
+                "Empathy Led (mostly p), Revenue Led (balanced p & V), "
                 "or Marketing Led (small p / strong C & L overrides)."
             ),
         )
