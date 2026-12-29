@@ -96,6 +96,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Breaking:** pdstools needs Python 3.11.5 or later; support for Python 3.10
   is dropped. On Python 3.10, installers keep selecting the last release that
   supports it.
+- The `pdstools` apps listen on `127.0.0.1` by default instead of on all network
+  interfaces, because they have no authentication and can read and write files
+  on the host. To share an app, or run it in a container, pass
+  `--server.address 0.0.0.0` or set `STREAMLIT_SERVER_ADDRESS`.
 - Decision Analysis Tool re-ranking treats a zero Value as neutral and keeps
   mandatory-action ordering independent of reconstructed PVCL scores (#1033).
 - Business Levers marks all-mandatory selections with ★; Thresholding flags
