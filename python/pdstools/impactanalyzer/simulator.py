@@ -8,25 +8,19 @@ from typing import TYPE_CHECKING, Literal, overload
 
 import polars as pl
 
+from ..sample_data._decisions import _SCHEMA as _DA_SCHEMA
+from ..sample_data._decisions import decisions_to_da_frame
 from ..sample_data._ih import (
     IMPRESSION_OUTCOME,
     POSITIVE_OUTCOME,
     IHOptions,
-    interaction_history_and_decisions,
+    decisions_to_ih_frame,
+    simulate_decisions,
 )
 from ..sample_data._impact import impact_analyzer_data
 from ..sample_data._spec import SampleSpec, simple_spec
 from ..sample_data._world import SampleWorld, sample_world
 from .ImpactAnalyzer import ImpactAnalyzer
-from .statistics import (
-    Z_95,
-    accept_rate,
-    calculate_engagement_lift,
-    calculate_lift,
-    is_significant,
-    lift_se,
-    value_se,
-)
 
 if TYPE_CHECKING:
     from ..decision_analyzer import DecisionAnalyzer
@@ -260,76 +254,41 @@ def _action_auc_and_roc(pos: list[int], neg: list[int]) -> tuple[float, list[flo
 
 
 def _compute_experiment_summary(ia: ImpactAnalyzer) -> pl.DataFrame:
-    """Compute per-experiment engagement & value lifts with 95% CIs."""
-    raw = ia.summarize_experiments().collect()
-    rows: list[dict] = []
-    for row in raw.iter_rows(named=True):
-        exp_name = row["Experiment"]
-        impr_t = int(round(row["Impressions_Test"] or 0.0))
-        impr_c = int(round(row["Impressions_Control"] or 0.0))
-        acc_t = int(round(row["Accepts_Test"] or 0.0))
-        acc_c = int(round(row["Accepts_Control"] or 0.0))
-        vpi_t = row.get("ValuePerImpression_Test")
-        vpi_c = row.get("ValuePerImpression_Control")
-
-        if impr_t > 0 and impr_c > 0 and acc_c > 0:
-            eng = calculate_engagement_lift(acc_t, impr_t, acc_c, impr_c)
-            eng_lift: float | None = eng.lift
-            eng_ci: float | None = eng.ci_95()
-            eng_sig = eng.significant
-        else:
-            eng_lift = None
-            eng_ci = None
-            eng_sig = False
-
-        if impr_t > 0 and impr_c > 0 and vpi_t is not None and vpi_c is not None and vpi_c > 0:
-            rate_t = accept_rate(acc_t, impr_t)
-            rate_c = accept_rate(acc_c, impr_c)
-            av_t = vpi_t / rate_t if rate_t > 0 else 0.0
-            av_c = vpi_c / rate_c if rate_c > 0 else 0.0
-            se_t = value_se(acc_t, impr_t, av_t)
-            se_c = value_se(acc_c, impr_c, av_c)
-            val_lift_f = calculate_lift(vpi_t, vpi_c)
-            val_se_f = lift_se(vpi_t, vpi_c, se_t, se_c)
-            val_lift: float | None = val_lift_f
-            val_ci: float | None = Z_95 * val_se_f
-            val_sig = is_significant(val_lift_f, val_se_f)
-        else:
-            val_lift = None
-            val_ci = None
-            val_sig = False
-
-        rows.append(
+    """Compute per-experiment engagement & value lifts with 95% CIs via ``ia.plot.lift_bars``."""
+    eng = (
+        ia.plot.lift_bars("Engagement_Lift", return_df=True)
+        .rename(
             {
-                "Experiment": exp_name,
-                "Engagement_Lift": eng_lift,
-                "Engagement_CI": eng_ci,
-                "Engagement_Significant": eng_sig,
-                "Value_Lift": val_lift,
-                "Value_CI": val_ci,
-                "Value_Significant": val_sig,
-                "Impressions_Test": impr_t,
-                "Impressions_Control": impr_c,
-                "Accepts_Test": acc_t,
-                "Accepts_Control": acc_c,
+                "Lift": "Engagement_Lift",
+                "CI_95": "Engagement_CI",
+                "Significant": "Engagement_Significant",
             }
         )
-
-    return pl.DataFrame(
-        rows,
-        schema={
-            "Experiment": pl.Utf8(),
-            "Engagement_Lift": pl.Float64(),
-            "Engagement_CI": pl.Float64(),
-            "Engagement_Significant": pl.Boolean(),
-            "Value_Lift": pl.Float64(),
-            "Value_CI": pl.Float64(),
-            "Value_Significant": pl.Boolean(),
-            "Impressions_Test": pl.Int64(),
-            "Impressions_Control": pl.Int64(),
-            "Accepts_Test": pl.Int64(),
-            "Accepts_Control": pl.Int64(),
-        },
+        .drop("SE")
+        .collect()
+    )
+    val = (
+        ia.plot.lift_bars("Value_Lift", return_df=True)
+        .select(
+            "Experiment",
+            pl.col("Lift").alias("Value_Lift"),
+            pl.col("CI_95").alias("Value_CI"),
+            pl.col("Significant").alias("Value_Significant"),
+        )
+        .collect()
+    )
+    return eng.join(val, on="Experiment", how="left", maintain_order="left").select(
+        "Experiment",
+        "Engagement_Lift",
+        "Engagement_CI",
+        "Engagement_Significant",
+        "Value_Lift",
+        "Value_CI",
+        "Value_Significant",
+        "Impressions_Test",
+        "Impressions_Control",
+        "Accepts_Test",
+        "Accepts_Control",
     )
 
 
@@ -442,15 +401,25 @@ class ImpactSimulator:
             raise ValueError("n_steps must be a positive integer.")
 
         for _ in range(n_steps):
-            ih_lf, da_lf = interaction_history_and_decisions(
-                self._world,
-                self.config.batch_size,
-                options=self._ih_options,
-                batch_index=self._batch_index,
-                max_da_decisions=_DA_DECISIONS_PER_BATCH,
+            decisions = list(
+                simulate_decisions(
+                    self._world,
+                    self.config.batch_size,
+                    options=self._ih_options,
+                    batch_index=self._batch_index,
+                )
             )
-            ih_df = ih_lf.collect()
-            da_df = da_lf.collect()
+            ih_df = decisions_to_ih_frame(
+                decisions,
+                include_diagnostics=True,
+                allow_empty_pool=True,
+            ).collect()
+            nba_decisions = [d for d in decisions if d.group == "NBA"][:_DA_DECISIONS_PER_BATCH]
+            da_df = decisions_to_da_frame(
+                self._world,
+                nba_decisions,
+                allow_empty_pool=True,
+            ).collect()
             self._batch_index += 1
             self._steps += 1
             self._accumulate_batch(ih_df)
@@ -586,7 +555,6 @@ class ImpactSimulator:
         if self._da_cache is not None:
             return self._da_cache
         from ..decision_analyzer import DecisionAnalyzer
-        from ..sample_data._ih import _DA_SCHEMA
 
         if self._da_batches:
             da_df = pl.concat(list(self._da_batches), how="vertical")

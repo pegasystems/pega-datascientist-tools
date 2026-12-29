@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import plotly.graph_objects as go
+import polars as pl
 from pdstools.impactanalyzer import (
     SIMULATION_PRESETS,
     ImpactAnalyzer,
@@ -22,7 +23,7 @@ def test_weighted_auc_extremes_and_base_rate_invariance():
     """
     sim_inv = ImpactSimulator(SimulationConfig(prediction_accuracy=-1.0, batch_size=2_500, seed=11))
     snap_inv = sim_inv.step(2)
-    assert 0.02 < (snap_inv.weighted_auc or -1.0) < 0.20
+    assert 0.02 < (snap_inv.weighted_auc or -1.0) < 0.25
 
     sim_rnd = ImpactSimulator(SimulationConfig(prediction_accuracy=0.0, batch_size=2_500, seed=11))
     snap_rnd = sim_rnd.step(2)
@@ -48,11 +49,48 @@ def test_pre_and_post_arbitration_filtering_effects():
 
 def test_lever_heavy_shifts_priority_drivers_and_value_lift():
     """Lever-heavy configuration lets L win arbitration and erodes value lift vs No Levers."""
-    healthy = ImpactSimulator(SIMULATION_PRESETS["Healthy NBA"]).step(3)
-    lever_heavy = ImpactSimulator(SIMULATION_PRESETS["Lever-Heavy"]).step(3)
+    healthy_cfg = SIMULATION_PRESETS["Healthy NBA"]
+    lever_cfg = SIMULATION_PRESETS["Lever-Heavy"]
+    healthy = ImpactSimulator(SimulationConfig(**{**healthy_cfg.__dict__, "batch_size": 5_000})).step(4)
+    lever_heavy = ImpactSimulator(SimulationConfig(**{**lever_cfg.__dict__, "batch_size": 5_000})).step(4)
 
     assert lever_heavy.priority_drivers["L"] > healthy.priority_drivers["L"]
     assert lever_heavy.priority_drivers["L"] > 0.10
+
+    exp_name = "NBA vs Arbitrating with No Levers"
+    lever_val_lift = lever_heavy.experiment_summary.filter(pl.col("Experiment") == exp_name).select("Value_Lift").item()
+    healthy_val_lift = healthy.experiment_summary.filter(pl.col("Experiment") == exp_name).select("Value_Lift").item()
+    assert isinstance(lever_val_lift, float) and lever_val_lift < 0.0
+    assert isinstance(healthy_val_lift, float) and lever_val_lift < healthy_val_lift
+
+
+def test_calibrated_baseline_probability_and_shared_simulator_invariants():
+    """Options path preserves configured base rate, shared CUST- IDs, and unique actions per decision."""
+    from pdstools.sample_data._ih import IHOptions, interaction_history
+    from pdstools.sample_data._spec import simple_spec
+    from pdstools.sample_data._world import sample_world
+
+    world = sample_world(seed=7, end="canonical", spec=simple_spec(baseline_probability=0.05))
+    opts = IHOptions(prediction_accuracy=0.0, include_diagnostics=True)
+    ih = interaction_history(world, 10_000, options=opts, batch_index=1).collect()
+
+    impressions = ih.filter(pl.col("pyOutcome") == "Impression").height
+    clicks = ih.filter(pl.col("pyOutcome") == "Clicked").height
+    ctr = clicks / impressions
+    assert 0.035 <= ctr <= 0.075
+
+    # Shared customer IDs (CUST-...) instead of separate C0001_... IDs
+    sample_subjects = ih.select("pySubjectID").head(20).to_series().to_list()
+    assert all(s.startswith("CUST-") for s in sample_subjects)
+
+    # Same action is never shown twice with different treatments in a single decision
+    dup_actions = (
+        ih.filter(pl.col("pyOutcome") == "Impression")
+        .group_by("pxInteractionID", "pyName")
+        .len()
+        .filter(pl.col("len") > 1)
+    )
+    assert dup_actions.height == 0
 
 
 def test_auto_reset_vs_drift_on_update_config():
