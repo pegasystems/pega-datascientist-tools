@@ -375,16 +375,18 @@ class Scoring:
 
         * **Without group_filter** (rank-based): uses pre-aggregated data and
           a fixed *win_rank* threshold to split wins/losses.
-        * **With group_filter** (group-based): uses sample data and
-          per-interaction rank boundaries of the selected group to identify
-          actions it beats (*Wins*) or loses to (*Losses*).
+        * **With group_filter** (group-based): uses sample data and the same
+          definition of winning as :meth:`get_win_loss_counts`. *Wins* are the
+          other actions outside the top *win_rank* in decisions the group won,
+          *Losses* the actions in the top *win_rank* in decisions it lost.
 
         Parameters
         ----------
         level : str or list of str
             Column(s) to group the distribution by (e.g. ``"Action"``).
         win_rank : int, optional
-            Fixed rank threshold (required when *group_filter* is ``None``).
+            Actions ranked in the top *win_rank* win. Required when
+            *group_filter* is ``None``, otherwise 1 by default.
         additional_filters : pl.Expr or list of pl.Expr, optional
             Extra filters applied before aggregation.
         group_filter : pl.Expr or list of pl.Expr, optional
@@ -429,29 +431,9 @@ class Scoring:
         if status not in {"Wins", "Losses"}:
             raise ValueError("When group_filter is provided, status must be either 'Wins' or 'Losses'.")
 
-        selected_group_rank_boundaries = self.get_selected_group_rank_boundaries(
-            group_filter=group_filter,
-            additional_filters=additional_filters,
+        comparison_rows = self._competitors(
+            group_filter, win=status == "Wins", win_rank=win_rank or 1, additional_filters=additional_filters
         )
-
-        stage_filtered_data = apply_filter(self.da.sample, additional_filters).filter(
-            pl.col(self.da.level).is_in(self.da.stages_from_arbitration_down)
-        )
-
-        if status == "Wins":
-            # Actions beaten by the selected group are ranked below the selected worst rank.
-            comparison_rows = stage_filtered_data.join(
-                selected_group_rank_boundaries,
-                on="Interaction ID",
-                how="inner",
-            ).filter(pl.col("Rank") > pl.col("selected_group_worst_rank"))
-        else:
-            # Actions that beat the selected group are ranked above the selected best rank.
-            comparison_rows = stage_filtered_data.join(
-                selected_group_rank_boundaries,
-                on="Interaction ID",
-                how="inner",
-            ).filter(pl.col("Rank") < pl.col("selected_group_best_rank"))
 
         n_interactions = comparison_rows.select(pl.n_unique("Interaction ID")).collect().item()
 
@@ -475,97 +457,30 @@ class Scoring:
 
         return distribution
 
-    def _winning_from(
+    def _competitors(
         self,
-        interactions: pl.LazyFrame,
+        group_filter: pl.Expr | list[pl.Expr],
+        *,
+        win: bool,
         win_rank: int,
-        groupby_cols: list[str],
-        top_k: int = 20,
         additional_filters: pl.Expr | list[pl.Expr] | None = None,
     ) -> pl.LazyFrame:
-        """Actions beaten by the comparison group in its winning interactions.
-
-        Parameters
-        ----------
-        interactions
-            Interaction IDs where the comparison group wins.
-        win_rank
-            Rank threshold used to define "winning".
-        groupby_cols
-            Columns to group by (e.g. ``["Issue", "Group", "Action"]``).
-        top_k
-            Return only the top-k entries.
-        additional_filters
-            Optional extra filters (e.g. channel filter).
-        """
-        stage_filtered = apply_filter(self.da.sample, additional_filters).filter(
+        """Sampled actions that the comparison group beats (*win*) or loses to."""
+        group = pl.all_horizontal(group_filter).fill_null(False)
+        best_rank = pl.col("Rank").filter(group).min().over("Interaction ID")
+        rows = apply_filter(self.da.sample, additional_filters).filter(
             pl.col(self.da.level).is_in(self.da.stages_from_arbitration_down)
         )
-        rows = stage_filtered.join(interactions, on="Interaction ID", how="inner").filter(pl.col("Rank") > win_rank)
-        n_interactions = rows.select(pl.n_unique("Interaction ID")).collect().item()
-        dist = (
-            rows.group_by(groupby_cols)
-            .agg(Decisions=pl.len())
-            .filter(pl.col("Decisions") > 0)
-            .sort("Decisions", descending=True)
-            .head(top_k)
-        )
-        if n_interactions > 0:
-            dist = dist.with_columns(
-                (pl.col("Decisions") / pl.lit(n_interactions)).round(1).alias("Avg per Decision"),
-            )
-        else:
-            dist = dist.with_columns(pl.lit(0.0).alias("Avg per Decision"))
-        return dist
-
-    def _losing_to(
-        self,
-        interactions: pl.LazyFrame,
-        win_rank: int,
-        groupby_cols: list[str],
-        top_k: int = 20,
-        additional_filters: pl.Expr | list[pl.Expr] | None = None,
-    ) -> pl.LazyFrame:
-        """Actions that beat the comparison group in its losing interactions.
-
-        Parameters
-        ----------
-        interactions
-            Interaction IDs where the comparison group loses.
-        win_rank
-            Rank threshold used to define "winning".
-        groupby_cols
-            Columns to group by (e.g. ``["Issue", "Group", "Action"]``).
-        top_k
-            Return only the top-k entries.
-        additional_filters
-            Optional extra filters (e.g. channel filter).
-        """
-        stage_filtered = apply_filter(self.da.sample, additional_filters).filter(
-            pl.col(self.da.level).is_in(self.da.stages_from_arbitration_down)
-        )
-        rows = stage_filtered.join(interactions, on="Interaction ID", how="inner").filter(pl.col("Rank") < win_rank)
-        n_interactions = rows.select(pl.n_unique("Interaction ID")).collect().item()
-        dist = (
-            rows.group_by(groupby_cols)
-            .agg(Decisions=pl.len())
-            .filter(pl.col("Decisions") > 0)
-            .sort("Decisions", descending=True)
-            .head(top_k)
-        )
-        if n_interactions > 0:
-            dist = dist.with_columns(
-                (pl.col("Decisions") / pl.lit(n_interactions)).round(1).alias("Avg per Decision"),
-            )
-        else:
-            dist = dist.with_columns(pl.lit(0.0).alias("Avg per Decision"))
-        return dist
+        if win:
+            return rows.filter(best_rank <= win_rank, pl.col("Rank") > win_rank, ~group)
+        return rows.filter(best_rank > win_rank, pl.col("Rank") <= win_rank)
 
     def get_winning_or_losing_interactions(
         self,
         group_filter: pl.Expr | list[pl.Expr],
         win: bool,
         additional_filters: pl.Expr | list[pl.Expr] | None = None,
+        win_rank: int = 1,
     ) -> pl.LazyFrame:
         """Interaction IDs where the comparison group wins or loses.
 
@@ -580,12 +495,13 @@ class Scoring:
         group_filter : pl.Expr or list of pl.Expr
             Filter defining the comparison group.
         win : bool
-            If True, return interactions where the group wins (there are
-            lower-ranked actions outside the group).  If False, return
-            interactions where the group loses (there are higher-ranked
-            actions outside the group).
+            If True, return interactions where the group wins: its best action
+            is in the top *win_rank*. If False, return interactions where the
+            group takes part but does not win.
         additional_filters : pl.Expr or list of pl.Expr, optional
             Extra filters (e.g. channel filter).
+        win_rank : int, default 1
+            Rank threshold, as in :meth:`get_win_loss_counts`.
 
         Returns
         -------
@@ -597,20 +513,9 @@ class Scoring:
             group_filter=group_filter,
             additional_filters=additional_filters,
         )
-        stage_filtered_data = apply_filter(self.da.decision_data, additional_filters).filter(
-            pl.col(self.da.level).is_in(self.da.stages_from_arbitration_down)
-        )
-
-        if win:
-            interaction_filter = pl.col("Rank") > pl.col("selected_group_worst_rank")
-        else:
-            interaction_filter = pl.col("Rank") < pl.col("selected_group_best_rank")
-
-        return (
-            stage_filtered_data.join(selected_group_rank_boundaries, on="Interaction ID", how="inner")
-            .filter(interaction_filter)
-            .select("Interaction ID")
-            .unique()
+        best_rank = pl.col("selected_group_best_rank")
+        return selected_group_rank_boundaries.filter(best_rank <= win_rank if win else best_rank > win_rank).select(
+            "Interaction ID"
         )
 
     def get_win_loss_counts(
@@ -663,18 +568,13 @@ class Scoring:
     ) -> tuple[pl.LazyFrame, pl.LazyFrame]:
         """Distribution of actions the comparison group wins from and loses to.
 
-        Computes two aggregated distributions in a single pass over the
-        stage-filtered data:
+        * **winning_from**: actions outside the top *win_rank* in
+          *interactions_win*.
+        * **losing_to**: actions in the top *win_rank* in *interactions_loss*.
 
-        * **winning_from**: actions ranked below the comparison group (i.e.
-          actions it beats).
-        * **losing_to**: actions ranked above the comparison group (i.e.
-          actions that beat it).
-
-        Either *group_filter* or *win_rank* must be provided to define the
-        rank boundary.  When *group_filter* is given the boundary is the
-        per-interaction best/worst rank of the selected group.  When only
-        *win_rank* is given a fixed rank threshold is used instead.
+        Either *group_filter* or *win_rank* must be provided. With
+        *group_filter*, the actions of the group itself are left out, and only
+        decisions that the group wins or loses are used.
 
         Parameters
         ----------
@@ -693,30 +593,27 @@ class Scoring:
         group_filter
             Filter expression(s) defining the comparison group.
         win_rank
-            Fixed rank threshold. Required when *group_filter* is ``None``.
+            Actions ranked in the top *win_rank* win. Required when
+            *group_filter* is ``None``, otherwise 1 by default.
 
         Returns
         -------
         tuple of (winning_from, losing_to), both ``pl.LazyFrame`` with
         columns from *groupby_cols* plus ``Decisions``.
         """
-        stage_filtered_data = apply_filter(self.da.sample, additional_filters).filter(
-            pl.col(self.da.level).is_in(self.da.stages_from_arbitration_down)
-        )
-
         if group_filter is None:
             if win_rank is None:
                 raise ValueError("win_rank must be provided when group_filter is None.")
-            win_rows = stage_filtered_data.filter(pl.col("Rank") > win_rank)
-            loss_rows = stage_filtered_data.filter(pl.col("Rank") < win_rank)
-        else:
-            boundaries = self.get_selected_group_rank_boundaries(
-                group_filter=group_filter,
-                additional_filters=additional_filters,
+            rows = apply_filter(self.da.sample, additional_filters).filter(
+                pl.col(self.da.level).is_in(self.da.stages_from_arbitration_down)
             )
-            joined = stage_filtered_data.join(boundaries, on="Interaction ID", how="inner")
-            win_rows = joined.filter(pl.col("Rank") > pl.col("selected_group_worst_rank"))
-            loss_rows = joined.filter(pl.col("Rank") < pl.col("selected_group_best_rank"))
+            win_rows = rows.filter(pl.col("Rank") > win_rank)
+            loss_rows = rows.filter(pl.col("Rank") <= win_rank)
+        else:
+            win_rows, loss_rows = (
+                self._competitors(group_filter, win=win, win_rank=win_rank or 1, additional_filters=additional_filters)
+                for win in (True, False)
+            )
 
         def _aggregate(rows: pl.LazyFrame, interactions: pl.LazyFrame) -> pl.LazyFrame:
             return (

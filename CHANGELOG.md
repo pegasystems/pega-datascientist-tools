@@ -140,6 +140,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Decision Analyzer win/loss analysis uses one definition of winning: the best
+  action of the comparison group is in the top `win_rank`. The lists of
+  actions a group wins from and loses to, and
+  `get_winning_or_losing_interactions`, used "any action ranked below or above
+  the group" instead. They included decisions the group did not win, ignored
+  the winning rank selected in the app, and disagreed with
+  `get_win_loss_counts`. `get_winning_or_losing_interactions` has a new
+  `win_rank` argument, 1 by default. The private helpers `_winning_from` and
+  `_losing_to` are removed; the latter always returned no rows at rank 1.
 - Decision Analyzer sampling by a number of interactions (`sample_interactions`,
   `prepare_and_save`, `pdstools da --sample`) keeps exactly that number when the
   data has fewer than about 100,000 interactions. It estimated the total from a
