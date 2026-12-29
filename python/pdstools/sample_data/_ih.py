@@ -87,6 +87,29 @@ _DIAGNOSTIC_SCHEMA = pl.Schema(
     },
 )
 
+_DA_SCHEMA = pl.Schema(
+    {
+        "pxInteractionID": pl.Utf8(),
+        "pxDecisionTime": pl.Datetime("us"),
+        "pyIssue": pl.Utf8(),
+        "pyGroup": pl.Utf8(),
+        "pyName": pl.Utf8(),
+        "Primary_ContainerPayload_Channel": pl.Utf8(),
+        "Primary_ContainerPayload_Direction": pl.Utf8(),
+        "Stage_pyName": pl.Utf8(),
+        "Stage_pyStageGroup": pl.Utf8(),
+        "Stage_pyOrder": pl.Int32(),
+        "pxStrategyName": pl.Utf8(),
+        "pxComponentName": pl.Utf8(),
+        "pxComponentType": pl.Utf8(),
+        "FinalPropensity": pl.Float64(),
+        "Value": pl.Float64(),
+        "ContextWeight": pl.Float64(),
+        "Weight": pl.Float64(),
+        "Priority": pl.Float64(),
+    },
+)
+
 _LATENT_SIGNAL_BETA = 2.6
 _CUST_SIGNAL_WEIGHT = 0.90
 _ACTION_SIGNAL_WEIGHT = sqrt(1.0 - _CUST_SIGNAL_WEIGHT * _CUST_SIGNAL_WEIGHT)
@@ -897,7 +920,10 @@ def _interaction_history_with_options(
     n: int,
     options: IHOptions,
     batch_index: int,
-) -> pl.LazyFrame:
+    *,
+    collect_da: bool = False,
+    max_da_decisions: int = 1_000,
+) -> tuple[pl.LazyFrame, pl.LazyFrame | None]:
     rng = entity_rng(world.seed, "ih", "interactions-opt", str(n), str(batch_index))
     channels: dict[ChannelKey, Channel] = {(c.name, c.direction): c for c in world.spec.channels}
     baselines = {key: world.baseline(*key) for key in channels}
@@ -909,6 +935,8 @@ def _interaction_history_with_options(
 
     schema = _DIAGNOSTIC_SCHEMA if options.include_diagnostics else _SCHEMA
     rows: dict[str, list] = {name: [] for name in schema}
+    da_rows: dict[str, list] | None = {name: [] for name in _DA_SCHEMA} if collect_da else None
+    da_decision_count = 0
 
     # Precompute deterministic per-action V and L factors once per batch.
     v_factors: dict[str, float] = {}
@@ -962,6 +990,8 @@ def _interaction_history_with_options(
         z_cust = rng.gauss(0.0, 1.0)
         eps_cust = rng.gauss(0.0, 1.0)
         offers: list[_OptionOffer] = []
+        record_da = da_rows is not None and group == "NBA" and da_decision_count < max_da_decisions
+        filtered_stage: dict[str, tuple[str, int, str]] = {}
         for candidate in selected:
             action_id = candidate.action.id
             z_action = rng.gauss(0.0, 1.0)
@@ -979,6 +1009,13 @@ def _interaction_history_with_options(
             else:
                 suitable = rng.random() < _sigmoid(suit_logit + _RELEVANCE_POLICY_BETA * z_action)
             passes = eligible and applicable and suitable
+            if record_da and not passes:
+                if not eligible:
+                    filtered_stage[action_id] = ("AllActionsEligibility", 700, "Eligibility")
+                elif not applicable:
+                    filtered_stage[action_id] = ("AllActionsApplicability", 800, "Applicability")
+                else:
+                    filtered_stage[action_id] = ("AllActionsSuitability", 900, "Suitability")
             v_factor = v_factors[action_id]
             l_factor = l_factors[action_id]
             c_factor = (
@@ -1030,6 +1067,74 @@ def _interaction_history_with_options(
                             break
 
         interaction_id = f"{base_id + index}"
+        if record_da and da_rows is not None:
+            da_decision_count += 1
+            chosen_action_ids = {o.candidate.action.id for o in chosen}
+            best_offer_by_action: dict[str, tuple[float, _OptionOffer]] = {}
+            for offer in pool:
+                aid = offer.candidate.action.id
+                prio = offer.score * offer.v_factor * offer.c_factor * offer.l_factor
+                prev = best_offer_by_action.get(aid)
+                if prev is None or prio > prev[0]:
+                    best_offer_by_action[aid] = (prio, offer)
+            for candidate in selected:
+                aid = candidate.action.id
+                action = candidate.action
+                if aid in best_offer_by_action:
+                    prio, offer = best_offer_by_action[aid]
+                    if aid in chosen_action_ids:
+                        stage_name, stage_group, stage_order = "Output", "Output", 10000
+                        comp_name, comp_type = "Results", "Result"
+                    else:
+                        stage_name, stage_group, stage_order = "ArbitrationPriorityThresholds", "Arbitration", 3600
+                        comp_name, comp_type = "Arbitration", "Prioritize"
+                    da_tuple: tuple[object, ...] = (
+                        interaction_id,
+                        when,
+                        action.issue,
+                        action.group,
+                        action.name,
+                        spec_channel.name,
+                        spec_channel.direction,
+                        stage_name,
+                        stage_group,
+                        stage_order,
+                        "NBAStrategyFramework",
+                        comp_name,
+                        comp_type,
+                        offer.score,
+                        offer.v_factor,
+                        offer.c_factor,
+                        offer.l_factor,
+                        prio,
+                    )
+                else:
+                    stage_name, stage_order, comp_name = filtered_stage.get(
+                        aid, ("AllActionsEligibility", 700, "Eligibility")
+                    )
+                    da_tuple = (
+                        interaction_id,
+                        when,
+                        action.issue,
+                        action.group,
+                        action.name,
+                        spec_channel.name,
+                        spec_channel.direction,
+                        stage_name,
+                        "EngagementPolicies",
+                        stage_order,
+                        "NBAStrategyFramework",
+                        comp_name,
+                        "Filter",
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                    )
+                for column, da_cell in zip(_DA_SCHEMA, da_tuple, strict=True):
+                    da_rows[column].append(da_cell)
+
         experiment = "Conversion-Control" if rng.random() < _CONVERSION_CONTROL_SHARE else "Conversion-Test"
         mkt_type = "ModelControl" if group.startswith("ModelControl") else (None if group == "NBA" else group)
         model_control = {"ModelControl_1": "Control", "ModelControl_2": "Test"}.get(group, "NBA")
@@ -1124,7 +1229,31 @@ def _interaction_history_with_options(
                 for column, cell in zip(schema, full_tuple, strict=True):
                     rows[column].append(cell)
 
-    return pl.LazyFrame(rows, schema=schema).sort("pxInteractionID", "pxOutcomeTime", "ExposureID", "pyOutcome")
+    ih_lf = pl.LazyFrame(rows, schema=schema).sort("pxInteractionID", "pxOutcomeTime", "ExposureID", "pyOutcome")
+    da_lf = pl.LazyFrame(da_rows, schema=_DA_SCHEMA) if da_rows is not None else None
+    return ih_lf, da_lf
+
+
+def interaction_history_and_decisions(
+    world: SampleWorld,
+    n: int,
+    *,
+    options: IHOptions,
+    batch_index: int = 0,
+    max_da_decisions: int = 1_000,
+) -> tuple[pl.LazyFrame, pl.LazyFrame]:
+    """Sample Interaction History rows alongside Decision Analyzer (EEV2) rows for the same batch."""
+    ih_lf, da_lf = _interaction_history_with_options(
+        world,
+        n,
+        options,
+        batch_index,
+        collect_da=True,
+        max_da_decisions=max_da_decisions,
+    )
+    if da_lf is None:
+        raise RuntimeError("collect_da=True must return Decision Analyzer rows.")
+    return ih_lf, da_lf
 
 
 def interaction_history(
@@ -1163,7 +1292,8 @@ def interaction_history(
     if isinstance(batch_index, bool) or not isinstance(batch_index, int) or batch_index < 0:
         raise ValueError("batch_index must be a non-negative integer.")
     if options is not None or batch_index != 0:
-        return _interaction_history_with_options(world, n, options or IHOptions(), batch_index)
+        ih_lf, _ = _interaction_history_with_options(world, n, options or IHOptions(), batch_index)
+        return ih_lf
 
     rows: dict[str, list] = {name: [] for name in _SCHEMA}
     for decision in simulate_decisions(world, n):

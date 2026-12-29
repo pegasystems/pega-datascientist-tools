@@ -13,6 +13,7 @@ from __future__ import annotations
 import math
 from typing import Literal
 
+import polars as pl
 import streamlit as st
 
 from pdstools.impactanalyzer import (
@@ -20,8 +21,6 @@ from pdstools.impactanalyzer import (
     ImpactSimulator,
     SimulationConfig,
     plot_auc_timeline,
-    plot_optionality,
-    plot_priority_drivers,
 )
 from pdstools.utils.streamlit_utils import standard_page_config
 
@@ -418,6 +417,7 @@ def _render_live_dashboard() -> None:
         sim.step()
     snap = sim.snapshot()
     ia = sim.to_impact_analyzer()
+    da = sim.to_decision_analyzer()
 
     # Compact telemetry bar & stats strip
     mode_label = "Drift (keeping history)" if st.session_state["sim_keep_history"] else "Auto-reset on change"
@@ -501,8 +501,16 @@ def _render_live_dashboard() -> None:
         st.plotly_chart(plot_auc_timeline(snap))
 
     with col_opt:
-        zero_count = snap.optionality_buckets.get("0", 0)
-        zero_share = (zero_count / snap.total_decisions) if snap.total_decisions > 0 else 0.0
+        opt_df = da.aggregates.get_optionality_data().filter(pl.col(da.level) == "Arbitration").collect()
+        total_opt_decisions = int(opt_df["Interactions"].sum()) if opt_df.height > 0 else 0
+        if total_opt_decisions > 0:
+            zero_count = int(opt_df.filter(pl.col("nOffers") == 0)["Interactions"].sum())
+            zero_share = zero_count / total_opt_decisions
+            mean_opt = float((opt_df["nOffers"] * opt_df["Interactions"]).sum() / total_opt_decisions)
+        else:
+            zero_share = 1.0
+            mean_opt = 0.0
+
         opt_limits = MetricLimits.get_limit_for_metric("InboundOptionality") or {}
         no_action_limits = MetricLimits.get_limit_for_metric("InboundNoActionRatio") or {}
         opt_min = float(opt_limits.get("minimum") or 2.0)
@@ -512,19 +520,19 @@ def _render_live_dashboard() -> None:
         opt_delta_color: Literal["normal", "inverse", "off"]
         if zero_share > no_action_bp_max:
             opt_headline = "High No-Decision %"
-            opt_subtitle = f"{zero_share:.0%} without actions · mean {snap.mean_optionality:.1f}"
+            opt_subtitle = f"{zero_share:.0%} without actions · mean {mean_opt:.1f}"
             opt_delta_color = "inverse"
-        elif snap.mean_optionality < opt_min:
+        elif mean_opt < opt_min:
             opt_headline = "Critically Low"
-            opt_subtitle = f"Mean {snap.mean_optionality:.1f} actions (< {opt_min:.0f} min)"
+            opt_subtitle = f"Mean {mean_opt:.1f} actions (< {opt_min:.0f} min)"
             opt_delta_color = "inverse"
-        elif snap.mean_optionality < opt_bp_min:
+        elif mean_opt < opt_bp_min:
             opt_headline = "Low Optionality"
-            opt_subtitle = f"Mean {snap.mean_optionality:.1f} actions (< {opt_bp_min:.0f} target)"
+            opt_subtitle = f"Mean {mean_opt:.1f} actions (< {opt_bp_min:.0f} target)"
             opt_delta_color = "off"
         else:
             opt_headline = "Healthy Optionality"
-            opt_subtitle = f"Mean {snap.mean_optionality:.1f} actions · {zero_share:.0%} no-action"
+            opt_subtitle = f"Mean {mean_opt:.1f} actions · {zero_share:.0%} no-action"
             opt_delta_color = "normal"
 
         st.metric(
@@ -534,26 +542,42 @@ def _render_live_dashboard() -> None:
             delta_color=opt_delta_color,
             delta_arrow="off",
             help=(
-                "Surviving actions entering arbitration per decision, evaluated against "
-                "MetricLimits Decision Health thresholds (target ≥ 7 actions, ≤ 10% no-action)."
+                "Computed by DecisionAnalyzer: surviving actions entering arbitration per decision, "
+                "evaluated against MetricLimits Decision Health thresholds (target ≥ 7 actions, ≤ 10% no-action)."
             ),
         )
-        st.plotly_chart(plot_optionality(snap))
+        if opt_df.height > 0:
+            opt_fig = da.plot.propensity_vs_optionality("Arbitration")
+            opt_fig.update_layout(
+                title="Optionality at Arbitration",
+                height=240,
+                margin=dict(l=45, r=45, t=42, b=40),
+                showlegend=False,
+            )
+            st.plotly_chart(opt_fig)
+        else:
+            st.info("No actions survived to Arbitration.")
 
     with col_drv:
-        p_share = snap.priority_drivers.get("p", 0.0)
-        v_share = snap.priority_drivers.get("V", 0.0)
-        c_share = snap.priority_drivers.get("C", 0.0)
-        l_share = snap.priority_drivers.get("L", 0.0)
-        if (c_share + l_share) >= 0.25 or p_share < 0.35:
-            driver_label = "Marketing Led"
-            driver_subtitle = "Big influence of Levers and/or Context Weights"
-        elif v_share >= 0.20:
-            driver_label = "Revenue Led"
-            driver_subtitle = "Balanced mix of Propensity and Value"
+        sens_df = da.scoring.get_sensitivity(win_rank=1).collect()
+        sens_map = dict(zip(sens_df["Factor"].to_list(), sens_df["Influence"].to_list(), strict=True))
+        total_wins = int(sens_map.get("Priority") or 0)
+        if total_wins > 0:
+            v_rate = float(sens_map.get("Value") or 0) / total_wins
+            c_rate = float(sens_map.get("Context Weights") or 0) / total_wins
+            l_rate = float(sens_map.get("Levers") or 0) / total_wins
+            if (c_rate + l_rate) >= 0.35:
+                driver_label = "Marketing Led"
+                driver_subtitle = "Big influence of Levers and/or Context Weights"
+            elif v_rate >= 0.25:
+                driver_label = "Revenue Led"
+                driver_subtitle = "Balanced mix of Propensity and Value"
+            else:
+                driver_label = "Empathy Led"
+                driver_subtitle = "Propensity dominates"
         else:
-            driver_label = "Empathy Led"
-            driver_subtitle = "Propensity dominates"
+            driver_label = "No Arbitration Wins"
+            driver_subtitle = "No actions reached Arbitration"
         st.metric(
             "Priority Drivers",
             driver_label,
@@ -561,12 +585,20 @@ def _render_live_dashboard() -> None:
             delta_color="off",
             delta_arrow="off",
             help=(
-                "Decisioning posture from winning-offer priority drivers: "
-                "Empathy Led (mostly p), Revenue Led (balanced p & V), "
-                "or Marketing Led (small p / strong C & L overrides)."
+                "Computed by DecisionAnalyzer global sensitivity: % of decisions whose winner changes "
+                "when each prioritization factor (Propensity, Value, Context Weights, Levers) is removed."
             ),
         )
-        st.plotly_chart(plot_priority_drivers(snap))
+        if total_wins > 0:
+            sens_fig = da.plot.sensitivity(win_rank=1, total_decisions=total_wins)
+            sens_fig.update_layout(
+                title="Prioritization Sensitivity",
+                height=240,
+                margin=dict(l=20, r=20, t=42, b=40),
+            )
+            st.plotly_chart(sens_fig)
+        else:
+            st.info("No arbitration decisions available for sensitivity analysis.")
 
     st.divider()
     st.markdown("##### Impact Analyzer KPIs — 5 Experiments (95% CI error bars)")

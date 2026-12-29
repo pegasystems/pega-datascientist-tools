@@ -160,3 +160,22 @@ def test_empathetic_nba_preset_pure_propensity_and_high_optionality():
     assert snap.priority_drivers["C"] == 0.0
     assert snap.priority_drivers["L"] == 0.0
     assert isinstance(snap.weighted_auc, float) and snap.weighted_auc > 0.60
+
+
+def test_to_decision_analyzer_uses_real_v2_optionality_and_sensitivity():
+    """ImpactSimulator.to_decision_analyzer() returns a V2 DecisionAnalyzer with working plots."""
+    sim = ImpactSimulator(SIMULATION_PRESETS["Lever-Heavy"])
+    sim.step(1)
+    da = sim.to_decision_analyzer()
+    assert da.extract_type == "decision_analyzer"
+
+    opt_fig = da.plot.propensity_vs_optionality("Arbitration")
+    assert isinstance(opt_fig, go.Figure)
+
+    sens_df = da.scoring.get_sensitivity(win_rank=1).collect()
+    sens_map = dict(zip(sens_df["Factor"].to_list(), sens_df["Influence"].to_list(), strict=True))
+    assert sens_map["Priority"] > 0
+    assert sens_map["Levers"] > 0
+
+    sens_fig = da.plot.sensitivity(win_rank=1, total_decisions=sens_map["Priority"])
+    assert isinstance(sens_fig, go.Figure)

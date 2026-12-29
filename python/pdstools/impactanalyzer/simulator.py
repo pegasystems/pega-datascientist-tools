@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, overload
 
@@ -11,7 +12,7 @@ from ..sample_data._ih import (
     IMPRESSION_OUTCOME,
     POSITIVE_OUTCOME,
     IHOptions,
-    interaction_history,
+    interaction_history_and_decisions,
 )
 from ..sample_data._impact import impact_analyzer_data
 from ..sample_data._spec import SampleSpec, simple_spec
@@ -28,9 +29,12 @@ from .statistics import (
 )
 
 if TYPE_CHECKING:
+    from ..decision_analyzer import DecisionAnalyzer
     from ..utils.plot_utils import Figure
 
 _N_PROPENSITY_BINS = 100
+_MAX_DA_BATCHES = 3
+_DA_DECISIONS_PER_BATCH = 500
 _ROC_GRID_POINTS = 51
 _ROC_FPR_GRID: tuple[float, ...] = tuple(i / (_ROC_GRID_POINTS - 1) for i in range(_ROC_GRID_POINTS))
 OPTIONALITY_BUCKET_LABELS: tuple[str, ...] = ("0", "1", "2–3", "4–7", "8–15", "16+")
@@ -363,6 +367,8 @@ class ImpactSimulator:
         self._auc_tick: int = 0
         self._auc_history: list[tuple[int, float | None]] = []
         self._ia_data: pl.DataFrame = pl.DataFrame(schema=_EMPTY_IA_SCHEMA)
+        self._da_batches: deque[pl.DataFrame] = deque(maxlen=_MAX_DA_BATCHES)
+        self._da_cache: DecisionAnalyzer | None = None
         self._rebuild_world()
 
     def _rebuild_world(self) -> None:
@@ -398,6 +404,8 @@ class ImpactSimulator:
             self._auc_tick = 0
             self._auc_history = []
         self._ia_data = pl.DataFrame(schema=_EMPTY_IA_SCHEMA)
+        self._da_batches.clear()
+        self._da_cache = None
 
     def update_config(self, config: SimulationConfig, *, reset: bool = True) -> None:
         """Apply a new :class:`SimulationConfig`.
@@ -434,15 +442,21 @@ class ImpactSimulator:
             raise ValueError("n_steps must be a positive integer.")
 
         for _ in range(n_steps):
-            ih_df = interaction_history(
+            ih_lf, da_lf = interaction_history_and_decisions(
                 self._world,
                 self.config.batch_size,
                 options=self._ih_options,
                 batch_index=self._batch_index,
-            ).collect()
+                max_da_decisions=_DA_DECISIONS_PER_BATCH,
+            )
+            ih_df = ih_lf.collect()
+            da_df = da_lf.collect()
             self._batch_index += 1
             self._steps += 1
             self._accumulate_batch(ih_df)
+            if da_df.height > 0:
+                self._da_batches.append(da_df)
+            self._da_cache = None
 
         return self.snapshot()
 
@@ -566,6 +580,23 @@ class ImpactSimulator:
     def to_impact_analyzer(self) -> ImpactAnalyzer:
         """Return an :class:`ImpactAnalyzer` backed by the accumulated actuals."""
         return ImpactAnalyzer(self._ia_data.lazy())
+
+    def to_decision_analyzer(self) -> DecisionAnalyzer:
+        """Return a :class:`~pdstools.decision_analyzer.DecisionAnalyzer` backed by recent simulated decisions."""
+        if self._da_cache is not None:
+            return self._da_cache
+        from ..decision_analyzer import DecisionAnalyzer
+        from ..sample_data._ih import _DA_SCHEMA
+
+        if self._da_batches:
+            da_df = pl.concat(list(self._da_batches), how="vertical")
+        else:
+            da_df = pl.DataFrame(schema=_DA_SCHEMA)
+        self._da_cache = DecisionAnalyzer(
+            da_df.lazy(),
+            sample_size=_MAX_DA_BATCHES * _DA_DECISIONS_PER_BATCH,
+        )
+        return self._da_cache
 
     def snapshot(self) -> SimulationSnapshot:
         """Compute a point-in-time :class:`SimulationSnapshot`."""
@@ -799,7 +830,7 @@ def plot_auc_timeline(
         height=240,
         margin=dict(l=45, r=20, t=42, b=40),
         xaxis=dict(
-            title="",
+            title="Timeline",
             range=[x_start - 0.5, x_end + 0.5],
             tickformat="d",
             automargin=True,
