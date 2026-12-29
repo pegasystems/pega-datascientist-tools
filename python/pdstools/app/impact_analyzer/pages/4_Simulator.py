@@ -491,15 +491,12 @@ def _render_live_dashboard() -> None:
         v_share = snap.priority_drivers.get("V", 0.0)
         c_share = snap.priority_drivers.get("C", 0.0)
         l_share = snap.priority_drivers.get("L", 0.0)
-        if p_share >= 0.70:
-            driver_label = "Empathy Led"
-            driver_subtitle = "Propensity dominates"
-        elif p_share < 0.35 or (c_share + l_share) >= 0.45:
+        if (c_share + l_share) >= 0.25 or p_share < 0.35:
             driver_label = "Marketing Led"
-            driver_subtitle = "Context Weights and Levers play a large role"
+            driver_subtitle = "Big influence of Levers and/or Context Weights"
         elif v_share >= 0.20:
             driver_label = "Revenue Led"
-            driver_subtitle = "Propensity and Value are balanced"
+            driver_subtitle = "Balanced mix of Propensity and Value"
         else:
             driver_label = "Empathy Led"
             driver_subtitle = "Propensity dominates"
