@@ -443,7 +443,7 @@ def _render_live_dashboard() -> None:
         f"Mode: {mode_label}"
     )
 
-    st.markdown("##### Direct Measurements (from live stream & arbitration snapshots)")
+    st.markdown("##### Key Performance Indicators")
 
     from pdstools.utils.metric_limits import MetricLimits
 
