@@ -61,7 +61,7 @@ def test_interaction_history_and_impact_are_pinned(world):
         "Opened": 242,
         "Pending": 1639,
     }
-    impact = impact_analyzer_data(interactions).collect()
+    impact = impact_analyzer_data(interactions, world.spec).collect()
     assert impact.height == 4107
     assert int(impact["Impressions"].sum()) == 5886
     assert int(impact["Accepts"].sum()) == 174

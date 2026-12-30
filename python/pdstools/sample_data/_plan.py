@@ -230,6 +230,11 @@ class ResolvedPlan:
         return self.totals.get(channel, {}).get(day)
 
 
+def stream_id(action_id: str, channel: str, direction: str, treatment_id: str | None) -> str:
+    """Identify what is offered: the treatment, or the action in its channel when it has none."""
+    return treatment_id or f"{action_id}/{channel}/{direction}"
+
+
 @cache
 def resolved_plan(world: SampleWorld) -> ResolvedPlan | None:
     """Match the plan of a world to its models; ``None`` for a world without a plan.
@@ -290,6 +295,9 @@ def resolved_plan(world: SampleWorld) -> ResolvedPlan | None:
         if configuration not in (own, membership.challenger_configuration, *multi_channel):
             refuse("a configuration that has no model for that action and channel", row)
             continue
+        if not action.active:
+            refuse("an action that is not active", row)
+            continue
         if configuration in multi_channel:
             if treatment is not None:
                 refuse("a treatment on a multi-channel configuration, whose models are per action", row)
@@ -301,6 +309,8 @@ def resolved_plan(world: SampleWorld) -> ResolvedPlan | None:
                 refuse("a treatment that the action does not have in that channel", row)
                 continue
             parts = [(match, impressions, positives)]
+        elif not membership.treatment_ids:
+            parts = [(None, impressions, positives)]
         else:
             options = [treatments[t] for t in membership.treatment_ids]
             shown = _split(impressions, [t.volume_share for t in options])
@@ -310,8 +320,13 @@ def resolved_plan(world: SampleWorld) -> ResolvedPlan | None:
                 weights = [n * t.baseline_probability for n, t in zip(shown, options, strict=True)]
                 accepted = list(_split(positives, weights if sum(weights) > 0 else [float(n) for n in shown], shown))
             parts = [(t.id, n, p) for t, n, p in zip(options, shown, accepted, strict=True)]
+        model_parts = parts
+        if (configuration, action.id, channel, direction, parts[0][0]) not in bounds:
+            # The models of this configuration are per action: they learn from every treatment.
+            accepted_total = None if positives is None else sum(p or 0 for _, _, p in parts)
+            model_parts = [(None, impressions, accepted_total)]
         outside = False
-        for treatment_id, _, _ in parts:
+        for treatment_id, _, _ in model_parts:
             start, stop = bounds[(configuration, action.id, channel, direction, treatment_id)]
             outside |= not start <= day < stop
         if outside:
@@ -324,12 +339,16 @@ def resolved_plan(world: SampleWorld) -> ResolvedPlan | None:
             per_treatment = per_day.setdefault(key, {}).setdefault(day, {}).setdefault(action.id, {})
             for treatment_id, shown_count, _ in parts:
                 per_treatment[treatment_id] = per_treatment.get(treatment_id, 0) + shown_count
-                if propensity is not None and treatment_id is not None and shown_count:
+                if propensity is not None and shown_count:
                     # Rows that add up for a treatment average by their impressions.
-                    weighted = given.setdefault((treatment_id, day), [0.0, 0])
+                    stream = stream_id(action.id, channel, direction, treatment_id)
+                    weighted = given.setdefault((stream, day), [0.0, 0])
                     weighted[0] += propensity * shown_count
                     weighted[1] += shown_count
-        for treatment_id, shown_count, accepted_count in parts:
+        if model_parts is not parts and configuration == own:
+            # The counts per treatment are kept as well, for the views that are not about models.
+            model_parts = [*model_parts, *parts]
+        for treatment_id, shown_count, accepted_count in model_parts:
             days = counts.setdefault((configuration, action.id, channel, direction, treatment_id), {})
             earlier = days.get(day)
             if earlier is not None:

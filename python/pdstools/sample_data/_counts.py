@@ -9,17 +9,19 @@ subject.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import polars as pl
 
-from ._adm import _runs_to_end, _weight, adm_models
-from ._plan import resolved_plan
+from ._adm import _runs_to_end, _weight
+from ._plan import resolved_plan, stream_id
 from ._random import entity_rng
 from ._world import binomial
 
 if TYPE_CHECKING:
     from ._world import SampleWorld
+    from .schema import Action, ActionChannel, Treatment
 
 _SCHEMA = {
     "Day": pl.Date,
@@ -57,47 +59,90 @@ def interaction_counts(world: SampleWorld) -> pl.LazyFrame:
     -------
     pl.LazyFrame
         One row per treatment and day of its lifetime, keyed by the action
-        and treatment identifiers of the specification.
+        and treatment identifiers of the specification. An action without
+        treatments in a channel has one row per day there, with an empty
+        treatment.
     """
     return counts_with_rate(world).select(list(_SCHEMA))
 
 
-def counts_with_rate(world: SampleWorld) -> pl.LazyFrame:
-    """The rows of :func:`interaction_counts` with ``Rate``: the response probability of the treatment that day."""
-    spec = world.spec
-    actions = {a.id: a for a in spec.actions}
-    configurations = {t.id: t.configuration for t in spec.treatments}
-    models = [
-        m for m in adm_models(spec) if configurations.get(m.context.treatment_id or "") == m.context.configuration
-    ]
-    bounds = {}
-    for model in models:
-        action = actions[model.context.action_id]
+@dataclass(frozen=True)
+class _Stream:
+    """What is offered in one channel: a treatment of an action, or the action itself when it has none."""
+
+    action: Action
+    membership: ActionChannel
+    treatment: Treatment | None
+    weight: float
+    rate: float
+    launched: bool
+    start: int
+    stop: int
+
+    @property
+    def id(self) -> str:
+        return stream_id(
+            self.action.id,
+            self.membership.channel,
+            self.membership.direction,
+            None if self.treatment is None else self.treatment.id,
+        )
+
+
+def _streams(world: SampleWorld) -> list[_Stream]:
+    treatments = {t.id: t for t in world.spec.treatments}
+    streams = []
+    for action in world.spec.active_actions:
         start = world.window_day(action.start_day) if action.start_day > 0 else 0
         stop = world.days if _runs_to_end(action.stop_day) else world.window_day(action.stop_day or 0)
-        bounds[model.model_id] = (start, stop)
+        for member in action.channels:
+            offered: list[Treatment | None] = [treatments[t] for t in member.treatment_ids]
+            for treatment in offered or [None]:
+                share = 1.0 if treatment is None else treatment.volume_share
+                rate = (treatment or member).baseline_probability
+                streams.append(
+                    _Stream(
+                        action, member, treatment, member.volume_weight * share, rate, action.start_day > 0, start, stop
+                    )
+                )
+    return streams
+
+
+def counts_with_rate(world: SampleWorld) -> pl.LazyFrame:
+    """The rows of :func:`interaction_counts` with what the outcome counts need as well.
+
+    ``Rate`` is the response probability of the treatment that day and
+    ``Baseline`` its mature one; ``Stream`` identifies what is offered.
+    """
+    streams = _streams(world)
     totals: list[dict[tuple[str, str], float]] = [{} for _ in range(world.days)]
-    for model in models:
-        key = (model.context.channel, model.context.direction)
-        start, stop = bounds[model.model_id]
-        for day in range(start, stop):
-            totals[day][key] = totals[day].get(key, 0.0) + _weight(model, start, day)
+    for stream in streams:
+        key = (stream.membership.channel, stream.membership.direction)
+        for day in range(stream.start, stream.stop):
+            totals[day][key] = totals[day].get(key, 0.0) + _weight(stream, stream.start, day)
 
     plan = resolved_plan(world)
-    schema = {**_SCHEMA, "Rate": pl.Float64}
+    schema = {
+        **_SCHEMA,
+        "Rate": pl.Float64,
+        "Baseline": pl.Float64,
+        "Stream": pl.Utf8,
+        "Configuration": pl.Utf8,
+        "Placement": pl.Utf8,
+    }
     rows: dict[str, list] = {name: [] for name in schema}
-    for model in models:
-        context = model.context
-        plan_key = (context.configuration, context.action_id, context.channel, context.direction, context.treatment_id)
-        key = (context.channel, context.direction)
+    for stream in streams:
+        action, member, treatment = stream.action, stream.membership, stream.treatment
+        treatment_id = None if treatment is None else treatment.id
+        plan_key = (member.configuration, action.id, member.channel, member.direction, treatment_id)
+        key = (member.channel, member.direction)
         days = world.channel_days(*key)
         baseline = world.baseline(*key)
-        effects = world.action_effects(context.action_id, *key)
-        rng = entity_rng(world.seed, "counts", str(context.treatment_id))
-        start, stop = bounds[model.model_id]
-        for day in range(start, stop):
-            share = _weight(model, start, day) / totals[day][key]
-            rate = model.rate * days[day].ctr / baseline
+        effects = world.action_effects(action.id, *key)
+        rng = entity_rng(world.seed, "counts", stream.id)
+        for day in range(stream.start, stream.stop):
+            share = _weight(stream, stream.start, day) / totals[day][key]
+            rate = stream.rate * days[day].ctr / baseline
             if effects is not None:
                 share = min(1.0, share * effects[day][0])
                 rate *= effects[day][1]
@@ -110,17 +155,21 @@ def counts_with_rate(world: SampleWorld) -> pl.LazyFrame:
                 positives = binomial(impressions, min(1.0, rate), rng.gauss(0.0, 1.0)) if given[1] is None else given[1]
             values = (
                 days[day].date,
-                context.action_id,
-                context.treatment_id,
-                context.channel,
-                context.direction,
-                actions[context.action_id].issue,
-                actions[context.action_id].group,
-                actions[context.action_id].name,
-                model.treatment,
+                action.id,
+                treatment_id,
+                member.channel,
+                member.direction,
+                action.issue,
+                action.group,
+                action.name,
+                None if treatment is None else treatment.name,
                 impressions,
                 positives,
                 min(1.0, rate),
+                stream.rate,
+                stream.id,
+                member.configuration,
+                None if treatment is None else treatment.placement,
             )
             for column, value in zip(schema, values, strict=True):
                 rows[column].append(value)

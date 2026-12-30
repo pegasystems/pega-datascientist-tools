@@ -300,7 +300,7 @@ def test_options_path_honors_planted_experiment_lifts():
 
     exp = "NBA vs Random Relevant Action"
     lift_base = (
-        ImpactAnalyzer(impact_analyzer_data(ih_base))
+        ImpactAnalyzer(impact_analyzer_data(ih_base, base_spec))
         .summarize_experiments()
         .filter(pl.col("Experiment") == exp)
         .select("CTR_Lift")
@@ -308,7 +308,7 @@ def test_options_path_honors_planted_experiment_lifts():
         .item()
     )
     lift_steered = (
-        ImpactAnalyzer(impact_analyzer_data(ih_steered))
+        ImpactAnalyzer(impact_analyzer_data(ih_steered, steered_spec))
         .summarize_experiments()
         .filter(pl.col("Experiment") == exp)
         .select("CTR_Lift")

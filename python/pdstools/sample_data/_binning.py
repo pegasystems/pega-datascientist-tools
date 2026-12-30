@@ -553,7 +553,7 @@ def _gradient_boost(
         entry_type = "Active" if name in importance else "Inactive"
         _single_row(rows, model.model_id, totals, name, entry_type, predictors[name].data_type, groups[name], value)
     for key in configuration.context_keys:
-        _single_row(rows, model.model_id, totals, f"py{key}", "Inactive", "symbolic", 0, 0.0)
+        _single_row(rows, model.model_id, totals, f"py{key.removeprefix('py')}", "Inactive", "symbolic", 0, 0.0)
     _classifier(model.model_id, totals, rng, _GB_CLASSIFIER_BINS, rows)
 
 
@@ -618,8 +618,8 @@ def _summaries(
             "Direction": {m.context.direction for m in members},
         }
         context = {
-            key: top * _CONTEXT_KEY_WEIGHT.get(key, 0.0) if len(values[key]) > 1 else 0.0
-            for key in configuration.context_keys
+            key: top * _CONTEXT_KEY_WEIGHT.get(key, 0.0) if len(values.get(key, ())) > 1 else 0.0
+            for key in (k.removeprefix("py") for k in configuration.context_keys)
         }
         total = sum(importance.values()) + sum(context.values())
         scale = 100 / total if total else 0.0

@@ -21,7 +21,7 @@ from pdstools.sample_data._impact import impact_analyzer_data
 from pdstools.sample_data._prediction import prediction_snapshots, predictions
 from pdstools.sample_data._spec import SampleSpec
 from pdstools.sample_data._world import OMNI, sample_world
-from pdstools.sample_data.schema import Configuration, ModelCase, SeededCases
+from pdstools.sample_data.schema import Configuration, ModelCase, Scope, SeededCases
 from polars.testing import assert_frame_equal
 
 
@@ -126,7 +126,7 @@ def test_interaction_history_uses_the_channel_parameters(world):
     assert second["Portal"] == pytest.approx(0.25, abs=0.03)
     assert second["Kiosk"] == second["Push"] == second["Courier"] == 0
 
-    impact = impact_analyzer_data(interactions).collect()
+    impact = impact_analyzer_data(interactions, world.spec).collect()
     shown = raw.filter(pl.col("pyOutcome").is_in(["Impression", "Pending"])).height
     assert impact["Impressions"].sum() == shown
     assert impact["Accepts"].sum() == raw.filter(pl.col("pyOutcome").is_in(["Clicked", "Accepted"])).height
@@ -313,7 +313,7 @@ def test_a_challenger_can_run_on_any_channel(custom_spec):
     assert others["pyModelTechnique"].unique().to_list() == ["NaiveBayes"]
 
 
-def test_reject_inconsistent_routes(custom_spec):
+def test_actions_of_one_channel_can_have_their_own_challenger(custom_spec):
     challenged = _with_challenger(custom_spec, "Kiosk", 91)
     action = next(a for a in challenged.actions if any(m.channel == "Kiosk" for m in a.channels))
     partial = replace(
@@ -322,10 +322,26 @@ def test_reject_inconsistent_routes(custom_spec):
             replace(m, challenger_configuration=None) if m.channel == "Kiosk" else m for m in action.channels
         ),
     )
-    with pytest.raises(ValueError, match="share the channel's challenger"):
-        replace(challenged, actions=tuple(partial if a is action else a for a in challenged.actions))
+    spec = replace(challenged, actions=tuple(partial if a is action else a for a in challenged.actions))
+    challengers = {m.context.action_id for m in adm_models(spec) if m.context.configuration == "Kiosk_Challenger"}
+    assert challengers
+    assert action.id not in challengers
 
-    reserved = replace(custom_spec.configurations[0], exclusive_to=("Portal", "Inbound", "Care", "Support"))
+
+def test_a_configuration_can_reserve_several_parts_of_the_catalog(custom_spec):
+    places = {
+        (m.channel, m.direction, a.issue, a.group)
+        for a in custom_spec.actions
+        for m in a.channels
+        if m.configuration == custom_spec.configurations[0].name
+    }
+    reserved = replace(custom_spec.configurations[0], exclusive_to=tuple(Scope(*place) for place in sorted(places)))
+    spec = replace(custom_spec, configurations=(reserved, *custom_spec.configurations[1:]))
+    assert len(adm_models(spec)) == len(adm_models(custom_spec))
+
+
+def test_reject_inconsistent_routes(custom_spec):
+    reserved = replace(custom_spec.configurations[0], exclusive_to=(Scope("Portal", "Inbound", "Care", "Support"),))
     with pytest.raises(ValueError, match="exclusive routing"):
         replace(custom_spec, configurations=(reserved, *custom_spec.configurations[1:]))
 

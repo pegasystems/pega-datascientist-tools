@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import polars as pl
 
-from ._ih import IMPRESSION_OUTCOME, POSITIVE_OUTCOME
+from ._outcomes import IMPRESSION_OUTCOME, positive_outcomes
+
+if TYPE_CHECKING:
+    from ._spec import SampleSpec
 
 _DIMENSIONS = ("SnapshotTime", "ControlGroup", "Channel", "Issue", "Group", "Name", "Treatment")
 
 
-def impact_analyzer_data(interactions: pl.LazyFrame) -> pl.LazyFrame:
+def impact_analyzer_data(interactions: pl.LazyFrame, spec: SampleSpec) -> pl.LazyFrame:
     """Aggregate raw sample IH rows to Impact Analyzer's long format.
 
     Each exposure counts once: an impression when it was offered, an accept
@@ -21,6 +26,8 @@ def impact_analyzer_data(interactions: pl.LazyFrame) -> pl.LazyFrame:
     ----------
     interactions : pl.LazyFrame
         Raw rows from :func:`pdstools.sample_data._ih.interaction_history`.
+    spec : SampleSpec
+        Specification the rows come from; it names the positive outcomes.
 
     Returns
     -------
@@ -29,7 +36,10 @@ def impact_analyzer_data(interactions: pl.LazyFrame) -> pl.LazyFrame:
         with ``Impressions``, ``Accepts`` and ``ValuePerImpression``.
     """
     impression = pl.col("pyOutcome") == pl.col("pyDirection").replace_strict(IMPRESSION_OUTCOME)
-    accept = pl.col("pyOutcome") == pl.col("pyDirection").replace_strict(POSITIVE_OUTCOME)
+    accept = pl.any_horizontal(
+        (pl.col("pyChannel") == channel) & (pl.col("pyDirection") == direction) & pl.col("pyOutcome").is_in(names)
+        for (channel, direction), names in positive_outcomes(spec).items()
+    )
     exposures = interactions.group_by("ExposureID").agg(
         pl.col("pxOutcomeTime").filter(impression).min().dt.truncate("1d").alias("SnapshotTime"),
         pl.col("MktValue").first().str.strip_prefix("NBAHealth_").alias("ControlGroup"),

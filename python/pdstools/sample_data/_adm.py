@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import cache
 from math import exp, pi, sin
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 from uuid import NAMESPACE_URL, uuid5
 
 import polars as pl
@@ -220,17 +220,42 @@ def _pool(world: SampleWorld, model: AdmModel, day: int) -> tuple[str, float]:
     """
     name, direction = model.context.channel, model.context.direction
     channel = f"{name}/{direction}"
-    if model.context.treatment_id is None:
+    if model.context.role == "multi_channel":
         return f"{channel}|{OMNI}|{model.context.configuration}", 1.0
-    challenger_day = world.challenger_day(name, direction)
-    if challenger_day is not None and day >= challenger_day:
-        challenger = world.spec.challenger(name, direction)
-        role = "challenger" if challenger is not None and challenger.name == model.context.configuration else "primary"
-        return f"{channel}|{role}", 0.5
-    return channel, 1.0
+    if model.context.role == "challenger":
+        return f"{channel}|challenger", 0.5
+    return f"{channel}|primary", 0.5 if _is_challenged(world, model, day) else 1.0
 
 
-def _weight(model: AdmModel, start: int, day: int) -> float:
+def _is_challenged(world: SampleWorld, model: AdmModel, day: int) -> bool:
+    start = world.action_challenger_day(model.context.action_id, model.context.channel, model.context.direction)
+    return start is not None and day >= start
+
+
+def _add_to_pools(world: SampleWorld, model: AdmModel, start: int, day: int, totals: dict[str, float]) -> None:
+    """Add the weight of a model on one day to the totals its traffic share is measured against.
+
+    Challengers split the traffic of all actions in the channel, so an
+    action that has no challenger running counts in their total as well.
+    """
+    pool, _ = _pool(world, model, day)
+    weight = _weight(model, start, day)
+    totals[pool] = totals.get(pool, 0.0) + weight
+    first = world.challenger_day(model.context.channel, model.context.direction)
+    if model.context.role == "primary" and first is not None and day >= first and not _is_challenged(world, model, day):
+        challengers = f"{model.context.channel}/{model.context.direction}|challenger"
+        totals[challengers] = totals.get(challengers, 0.0) + weight
+
+
+class _Weighted(Protocol):
+    @property
+    def weight(self) -> float: ...
+
+    @property
+    def launched(self) -> bool: ...
+
+
+def _weight(model: _Weighted, start: int, day: int) -> float:
     if not model.launched:
         return model.weight
     return model.weight * (1 + _NOVELTY_BOOST * exp(-(day - start) / _NOVELTY_DAYS))
@@ -264,8 +289,7 @@ def seeded_cases(world: SampleWorld) -> dict[str, str]:
     for model in models:
         start, stop = _window_bounds(world, model.context)
         if start == 0 and stop > 0:
-            pool, _ = _pool(world, model, 0)
-            initial_totals[pool] = initial_totals.get(pool, 0.0) + _weight(model, start, 0)
+            _add_to_pools(world, model, start, 0, initial_totals)
 
     eligible = sorted(
         (
@@ -317,8 +341,7 @@ def _pool_totals(world: SampleWorld, models: tuple[AdmModel, ...]) -> list[dict[
     for model in models:
         start, stop = _window_bounds(world, model.context)
         for day in range(start, stop):
-            pool, _ = _pool(world, model, day)
-            totals[day][pool] = totals[day].get(pool, 0.0) + _weight(model, start, day)
+            _add_to_pools(world, model, start, day, totals[day])
     return totals
 
 

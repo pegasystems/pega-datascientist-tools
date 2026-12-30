@@ -6,7 +6,8 @@ from datetime import date
 import polars as pl
 import pytest
 from pdstools.sample_data import DEFAULT_SPEC, DEMO_EXPERIMENTS, ExperimentLift, SampleSpec
-from pdstools.sample_data._ih import POSITIVE_OUTCOME, interaction_history, simulate_decisions
+from pdstools.sample_data._ih import interaction_history, simulate_decisions
+from pdstools.sample_data._outcomes import POSITIVE_OUTCOME
 from pdstools.sample_data._world import sample_world
 
 INTERACTIONS = 30_000

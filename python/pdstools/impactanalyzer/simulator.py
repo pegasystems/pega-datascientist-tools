@@ -11,13 +11,12 @@ import polars as pl
 from ..sample_data._decisions import _SCHEMA as _DA_SCHEMA
 from ..sample_data._decisions import decisions_to_da_frame
 from ..sample_data._ih import (
-    IMPRESSION_OUTCOME,
-    POSITIVE_OUTCOME,
     IHOptions,
     decisions_to_ih_frame,
     simulate_decisions,
 )
 from ..sample_data._impact import impact_analyzer_data
+from ..sample_data._outcomes import IMPRESSION_OUTCOME, POSITIVE_OUTCOME
 from ..sample_data._spec import SampleSpec, simple_spec
 from ..sample_data._world import SampleWorld, sample_world
 from .ImpactAnalyzer import ImpactAnalyzer
@@ -440,7 +439,7 @@ class ImpactSimulator:
     def _accumulate_batch(self, ih_df: pl.DataFrame) -> None:
         # 1. Aggregate Impact Analyzer actuals via shared sample_data helper.
         batch_ia = (
-            impact_analyzer_data(ih_df.lazy())
+            impact_analyzer_data(ih_df.lazy(), self._world.spec)
             .group_by("SnapshotTime", "ControlGroup", "Channel")
             .agg(
                 pl.col("Impressions").sum().alias("Impressions"),

@@ -167,7 +167,7 @@ class DemoData:
 
     @cached_property
     def outcome_counts(self) -> pl.LazyFrame:
-        """Daily counts per treatment and outcome, in the shape of the ``actuals`` table.
+        """Daily counts per treatment (or action without treatments) and outcome, in the shape of the ``actuals`` table.
 
         :attr:`interaction_counts` with one row per outcome, in the outcome
         names of :attr:`ih`, as Pega Customer Decision Hub analytics read
@@ -267,7 +267,7 @@ class DemoData:
 
     @cached_property
     def interaction_counts(self) -> pl.LazyFrame:
-        """Daily impressions and positive responses per treatment.
+        """Daily impressions and positive responses per treatment, or action without treatments.
 
         The aggregate counterpart of :attr:`ih`: drawn from the world at its
         full channel volumes instead of from sampled decisions, with one row
@@ -314,7 +314,7 @@ class DemoData:
             )
             for m in adm_models(self.world.spec)
         ]
-        return pl.DataFrame(rows, schema=_MODEL_COLUMNS, orient="row")
+        return pl.DataFrame(rows, schema=dict.fromkeys(_MODEL_COLUMNS, pl.Utf8), orient="row")
 
     def write_parquet(self, path: str | os.PathLike = ".", *, explained: int = DEFAULT_EXPLAINED) -> dict[str, Path]:
         """Write the views without a Pega dataset export as Parquet files.

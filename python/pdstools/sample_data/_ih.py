@@ -20,6 +20,14 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from ._adm import _runs_to_end
+from ._outcomes import (
+    CONVERSION_OUTCOME,
+    IMPRESSION_OUTCOME,
+    OPENED_OUTCOME,
+    has_conversions,
+    positive_outcomes,
+    recorded_outcomes,
+)
 from ._plan import resolved_plan
 from ._random import entity_rng, entity_seed
 from ._subjects import subject_population
@@ -37,10 +45,6 @@ IA_TARGET_FRACTION = 0.01
 """Configured target of each Impact Analyzer control group."""
 IA_GROUPS = ("EngagementPolicy", "ModelControl", "LeverPriority", "PropensityPriority", "NBAPrioritization")
 """Active Impact Analyzer experiment types, in stock hash-range order."""
-POSITIVE_OUTCOME = {"Inbound": "Clicked", "Outbound": "Accepted"}
-"""Positive engagement outcome per direction."""
-IMPRESSION_OUTCOME = {"Inbound": "Impression", "Outbound": "Pending"}
-"""Outcome recorded per direction when an action is offered."""
 POLICY_PASS = {"eligibility": 0.95, "applicability": 0.85, "suitability": 0.9}
 """Probability that an action passes each synthetic engagement policy for a subject."""
 
@@ -299,6 +303,11 @@ def action_value(action_id: str) -> float:
     return 20.0 + 10.0 * stable_bucket("value:", action_id, 19)
 
 
+def business_value(action: Action) -> float:
+    """Value of a positive response to an action: its own, or else the synthetic one."""
+    return action_value(action.id) if action.value is None else float(action.value)
+
+
 def context_weight(action_id: str) -> float:
     """Synthetic context weight used in NBA arbitration."""
     return 0.8 + 0.1 * stable_bucket("context:", action_id, 5)
@@ -354,19 +363,24 @@ def ia_group(seed: int, subject_id: str, period: str, target_fraction: float = I
 class _Candidate:
     action: Action
     membership: ActionChannel
-    treatments: tuple[Treatment, ...]
+    treatments: tuple[Treatment | None, ...]
+    """The treatments to choose from; one ``None`` for an action offered without a treatment."""
     shares: tuple[float, ...]
     technique: str
     challenger_technique: str | None
     value: float
     context: float
     lever: float
+    challenger_day: int | None
+    positive: str
+    negative: str | None
+    converts: bool
 
 
 @dataclass
 class _Offer:
     candidate: _Candidate
-    treatment: Treatment
+    treatment: Treatment | None
     technique: str
     probability: float
     score: float
@@ -376,6 +390,14 @@ class _Offer:
     applicable: bool
     suitable: bool
     challenged: bool
+
+    @property
+    def treatment_id(self) -> str | None:
+        return None if self.treatment is None else self.treatment.id
+
+    @property
+    def treatment_name(self) -> str | None:
+        return None if self.treatment is None else self.treatment.name
 
 
 @dataclass
@@ -423,27 +445,34 @@ class Decision:
 @cache
 def channel_catalog(world: SampleWorld) -> dict[ChannelKey, tuple[tuple[_Candidate, int, int], ...]]:
     treatments = {t.id: t for t in world.spec.treatments}
-    techniques = {c.name: c.technique for c in world.spec.configurations}
+    configurations = {c.name: c for c in world.spec.configurations}
+    channels = {(c.name, c.direction): c for c in world.spec.channels}
     catalog: dict[ChannelKey, list[tuple[_Candidate, int, int]]] = {
         (c.name, c.direction): [] for c in world.spec.channels
     }
-    for action in world.spec.actions:
+    for action in world.spec.active_actions:
         start = world.window_day(action.start_day) if action.start_day > 0 else 0
         stop = world.days if _runs_to_end(action.stop_day) else world.window_day(action.stop_day or 0)
         for membership in action.channels:
             options = tuple(treatments[t] for t in membership.treatment_ids)
+            place = (membership.channel, membership.direction)
+            configuration = configurations[membership.configuration]
+            challenger = configurations.get(membership.challenger_configuration or "")
             candidate = _Candidate(
                 action,
                 membership,
-                options,
-                tuple(t.volume_share for t in options),
-                techniques[membership.configuration],
-                techniques.get(membership.challenger_configuration or ""),
-                action_value(action.id),
+                options or (None,),
+                tuple(t.volume_share for t in options) or (1.0,),
+                configuration.technique,
+                None if challenger is None else challenger.technique,
+                business_value(action),
                 context_weight(action.id),
-                business_lever(action.id),
+                business_lever(action.id) * action.weight,
+                world.action_challenger_day(action.id, *place),
+                *recorded_outcomes(channels[place], configuration),
+                has_conversions(world.spec, place),
             )
-            catalog[(membership.channel, membership.direction)].append((candidate, start, stop))
+            catalog[place].append((candidate, start, stop))
     return {channel: tuple(entries) for channel, entries in catalog.items()}
 
 
@@ -473,7 +502,9 @@ def _treatment_shares(world: SampleWorld, channel: ChannelKey, day: int, candida
     plan = resolved_plan(world)
     given = None if plan is None else plan.treatments_shown(channel, day)
     if given is not None:
-        planned = [float(given.get(candidate.action.id, {}).get(t.id, 0)) for t in candidate.treatments]
+        planned = [
+            float(given.get(candidate.action.id, {}).get(None if t is None else t.id, 0)) for t in candidate.treatments
+        ]
         if sum(planned) > 0:
             return planned
     return candidate.shares
@@ -542,7 +573,7 @@ def outcome_labels(world: SampleWorld) -> dict[str, dict[str, list[str]]]:
     return {
         f"{c.name}/{c.direction}": {
             "Impressions": [IMPRESSION_OUTCOME[c.direction]],
-            "Accepts": [POSITIVE_OUTCOME[c.direction]],
+            "Accepts": list(positive_outcomes(world.spec)[(c.name, c.direction)]),
         }
         for c in world.spec.channels
     }
@@ -747,19 +778,22 @@ def _respond(
             is_opened = positive or rng.random() < (open_probability - accept) / (1 - accept)
         if is_opened:
             opened = shown + timedelta(minutes=rng.expovariate(1 / 360))
-            events.append((opened, "Opened", None))
+            events.append((opened, OPENED_OUTCOME, None))
             # Drawn after the opening time, so a world without a planted lift keeps its stream.
             if rng.random() < accept / open_probability if positive is None else positive:
                 positive_time = opened + timedelta(minutes=rng.expovariate(1 / 20))
     elif rng.random() < accept if positive is None else positive:
         delay = rng.expovariate(1 / channel.response_delay_minutes)
         positive_time = shown + timedelta(minutes=delay)
+    if positive_time is None and candidate.negative is not None:
+        delay = rng.expovariate(1 / channel.response_delay_minutes)
+        events.append((shown + timedelta(minutes=delay), candidate.negative, None))
     if positive_time is not None:
-        events.append((positive_time, POSITIVE_OUTCOME[channel.direction], candidate.value))
-        if rng.random() < _CONVERSION[experiment]:
+        events.append((positive_time, candidate.positive, candidate.value))
+        if candidate.converts and rng.random() < _CONVERSION[experiment]:
             converted = positive_time + timedelta(hours=rng.expovariate(1 / 30))
             if converted < end:
-                events.append((converted, "Conversion", None))
+                events.append((converted, CONVERSION_OUTCOME, None))
     return open_score, events
 
 
@@ -883,10 +917,13 @@ def _simulate(
                 affinity = exp(sigma * rng.gauss(0.0, 1.0) - sigma * sigma / 2)
                 effects = world.action_effects(action_id, *channel) if action_id in storied else None
                 rate_effect = 1.0 if effects is None else effects[day][1]
-                probability = min(0.95, treatment.baseline_probability * scale * affinity * rate_effect)
-                technique = (challenged and candidate.challenger_technique) or candidate.technique
+                baseline = (treatment or candidate.membership).baseline_probability
+                probability = min(0.95, baseline * scale * affinity * rate_effect)
+                started = candidate.challenger_day is not None and day >= candidate.challenger_day
+                by_challenger = challenged and started
+                technique = (by_challenger and candidate.challenger_technique) or candidate.technique
                 noise = _score_noise(state.auc, technique)
-                if challenged:
+                if by_challenger:
                     noise *= _CHALLENGER_NOISE_FACTOR
                 offers.append(
                     _Offer(
@@ -900,7 +937,7 @@ def _simulate(
                         eligible and applicable and suitable,
                         applicable,
                         suitable,
-                        bool(challenged and candidate.challenger_technique),
+                        by_challenger,
                     )
                 )
         else:
@@ -938,11 +975,16 @@ def _simulate(
                     v_factors[action_id],
                     c_factor,
                     l_factors[action_id],
+                    candidate.challenger_day,
+                    candidate.positive,
+                    candidate.negative,
+                    candidate.converts,
                 )
                 treatment = rng.choices(candidate.treatments, _treatment_shares(world, channel, day, candidate))[0]
                 effects = world.action_effects(action_id, *channel) if action_id in storied else None
                 rate_effect = 1.0 if effects is None else effects[day][1]
-                p0 = min(0.95, max(1e-6, treatment.baseline_probability * scale * rate_effect))
+                baseline = (treatment or candidate.membership).baseline_probability
+                p0 = min(0.95, max(1e-6, baseline * scale * rate_effect))
                 b0 = _calibrated_logit(float(f"{p0:.3g}"), _LATENT_SIGNAL_BETA)
                 z = _CUST_SIGNAL_WEIGHT * z_cust + _ACTION_SIGNAL_WEIGHT * z_action
                 probability = min(0.95, max(1e-6, _sigmoid(b0 + _LATENT_SIGNAL_BETA * z)))
@@ -952,7 +994,9 @@ def _simulate(
                     eps = _CUST_SIGNAL_WEIGHT * eps_cust + _ACTION_SIGNAL_WEIGHT * rng.gauss(0.0, 1.0)
                     z_hat = acc * z + acc_noise_std * eps
                     score = _sigmoid(b0 + _LATENT_SIGNAL_BETA * z_hat)
-                technique = (challenged and candidate.challenger_technique) or candidate.technique
+                started = candidate.challenger_day is not None and day >= candidate.challenger_day
+                by_challenger = challenged and started
+                technique = (by_challenger and candidate.challenger_technique) or candidate.technique
                 offers.append(
                     _Offer(
                         opt_candidate,
@@ -965,7 +1009,7 @@ def _simulate(
                         passes,
                         applicable,
                         suitable,
-                        bool(challenged and candidate.challenger_technique),
+                        by_challenger,
                     )
                 )
 
@@ -1099,7 +1143,7 @@ def decisions_to_ih_frame(
                 candidate.action.issue,
                 candidate.action.group,
                 candidate.action.name,
-                offer.treatment.name,
+                None if offer.treatment is None else offer.treatment.name,
                 offer.technique,
                 decision.experiment,
                 f"NBAHealth_{group}",

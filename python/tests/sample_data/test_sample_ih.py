@@ -3,14 +3,8 @@ import datetime
 import polars as pl
 import pytest
 from pdstools import IH
-from pdstools.sample_data._ih import (
-    IMPRESSION_OUTCOME,
-    POSITIVE_OUTCOME,
-    action_value,
-    ia_group,
-    ia_shares,
-    interaction_history,
-)
+from pdstools.sample_data._ih import action_value, ia_group, ia_shares, interaction_history
+from pdstools.sample_data._outcomes import IMPRESSION_OUTCOME, POSITIVE_OUTCOME
 from pdstools.sample_data._world import sample_world
 
 
@@ -276,7 +270,7 @@ def test_ih_options_diagnostics_and_batches():
     assert no_offer.height > 0
     assert (no_offer["Optionality"] == 0).any()
 
-    ia_df = impact_analyzer_data(batch0.lazy()).collect()
+    ia_df = impact_analyzer_data(batch0.lazy(), sim_world.spec).collect()
     assert ia_df.height > 0
     assert ia_df["Impressions"].sum() == batch0.filter(pl.col("pyOutcome") == "Impression").height
 

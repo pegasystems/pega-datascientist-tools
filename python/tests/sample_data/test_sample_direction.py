@@ -96,7 +96,7 @@ def test_predictions_and_interactions_exist_per_direction(world, spec):
     treatments = kiosk.group_by("pyDirection").agg(pl.col("pyTreatment").unique())
     for direction, names in treatments.iter_rows():
         assert all(f"_Kiosk_{direction}_" in name for name in names)
-    impact = impact_analyzer_data(interactions).collect()
+    impact = impact_analyzer_data(interactions, world.spec).collect()
     assert {"Kiosk/Inbound", "Kiosk/Outbound"} <= set(impact["Channel"].unique())
 
 

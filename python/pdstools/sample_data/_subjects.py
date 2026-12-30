@@ -24,8 +24,6 @@ if TYPE_CHECKING:
 
     Value = str | float | None
 
-SUBJECT_FAMILIES = ("customer", "account", "external_model")
-"""Predictor families that describe the subject, not one offer."""
 _SUBJECTS_PER_INTERACTION = 1 / 3
 
 
@@ -36,6 +34,12 @@ def subject_population(spec: SampleSpec, n: int) -> tuple[str, ...]:
     three decisions.
     """
     return spec.subject_ids or tuple(f"CUST-{i:07d}" for i in range(max(1, round(n * _SUBJECTS_PER_INTERACTION))))
+
+
+def subject_predictors(spec: SampleSpec) -> tuple[Predictor, ...]:
+    """The predictors that describe the subject, not the single interaction."""
+    families = {g.name for g in spec.predictor_groups if g.level == "subject"}
+    return tuple(p for p in spec.predictors if p.family in families)
 
 
 def predictor_value(predictor: Predictor, rng: Random) -> str | float | None:
@@ -122,7 +126,7 @@ _DERIVED: dict[str, Callable[[str, dict[str, Value], date, Random], Value]] = {
 
 @cache
 def _attribute_source(world: SampleWorld) -> Callable[[str], dict[str, Value]]:
-    subject = [p for p in world.spec.predictors if p.family in SUBJECT_FAMILIES]
+    subject = subject_predictors(world.spec)
     inputs = [p for p in subject if p.baseline_eligible]
     others = [p for p in subject if not p.baseline_eligible]
     derived = [p.id for p in subject if p.distribution is None and p.id in _DERIVED]
@@ -177,11 +181,11 @@ def subject_profiles(world: SampleWorld, n: int) -> pl.LazyFrame:
     -------
     pl.LazyFrame
         One row per subject, in the order of the population:
-        ``pySubjectID``, ``pySubjectType`` and one column per customer,
-        account and external-model predictor of the specification, also
-        those that are no model input. Dates are ``YYYYMMDD`` text.
+        ``pySubjectID``, ``pySubjectType`` and one column per predictor
+        that describes the subject, also those that are no model input.
+        Dates are ``YYYYMMDD`` text.
     """
-    predictors = [p for p in world.spec.predictors if p.family in SUBJECT_FAMILIES]
+    predictors = subject_predictors(world.spec)
     schema = {
         "pySubjectID": pl.Utf8(),
         "pySubjectType": pl.Utf8(),

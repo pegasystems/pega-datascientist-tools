@@ -135,8 +135,12 @@ class SampleWorld:
         return "none", 0.0
 
     def challenger_day(self, channel: str, direction: Direction | None = None) -> int | None:
-        """Window day on which the challenger of a channel starts; ``None`` without one."""
+        """Window day on which the first challenger of a channel starts; ``None`` without one."""
         return _challenger_day(self, channel, self._direction(channel, direction))
+
+    def action_challenger_day(self, action_id: str, channel: str, direction: str) -> int | None:
+        """Window day on which the challenger of one action in one channel starts; ``None`` without one."""
+        return _challengers(self).get((action_id, channel, direction), (None, 0.0))[0]
 
     @property
     def channels(self) -> tuple[str, ...]:
@@ -223,18 +227,19 @@ class SampleWorld:
         return daily * self.scale, spec_channel.baseline_probability
 
     def _learning(self, channel: Channel, day: int, baseline: float, initial: float) -> tuple[float, float, float]:
-        challenger = self.challenger_day(channel.name, channel.direction)
+        challenger, share = _challenger_share(self, channel.name, channel.direction, day)
         nb_learning = 1 - exp(-day / 9)
         nb_lift = 0.05 + 0.37 * (1 - exp(-day / 28))
         nb_auc = 50 + 20 * nb_learning
         ctr = initial + (baseline - initial) * (1 - exp(-day / 14))
-        if challenger is None or day < challenger:
+        if challenger is None:
             return ctr, nb_lift, nb_auc
         age = day - challenger
         agb_learning = 1 - exp(-age / 14)
         agb_lift = 0.05 + 0.53 * (1 - exp(-age / 21))
         agb_auc = 50 + 23 * agb_learning
-        return ctr, (nb_lift + agb_lift) / 2, (nb_auc + agb_auc) / 2
+        # A challenger takes half of the decisions on its action; the other actions stay with their own model.
+        return ctr, (nb_lift * (2 - share) + agb_lift * share) / 2, (nb_auc * (2 - share) + agb_auc * share) / 2
 
 
 @cache
@@ -311,9 +316,40 @@ def _action_effects(
 
 
 @cache
+def _challengers(world: SampleWorld) -> dict[tuple[str, str, str], tuple[int, float]]:
+    """Start day of the challenger and volume weight, per action, channel and direction with a challenger."""
+    starts = {c.name: world.window_day(c.start_day) for c in world.spec.configurations}
+    return {
+        (a.id, m.channel, m.direction): (starts[m.challenger_configuration], m.volume_weight)
+        for a in world.spec.active_actions
+        for m in a.channels
+        if m.challenger_configuration is not None
+    }
+
+
+@cache
 def _challenger_day(world: SampleWorld, channel: str, direction: Direction | None) -> int | None:
-    configuration = None if direction is None else world.spec.challenger(channel, direction)
-    return None if configuration is None else world.window_day(configuration.start_day)
+    days = [day for (_, *place), (day, _) in _challengers(world).items() if place == [channel, direction]]
+    return min(days, default=None)
+
+
+@cache
+def _challenger_share(world: SampleWorld, channel: str, direction: Direction, day: int) -> tuple[int | None, float]:
+    """First day of the challengers running on this day, and the share of the volume whose action has one."""
+    running = [
+        start_weight
+        for (_, *place), start_weight in _challengers(world).items()
+        if place == [channel, direction] and start_weight[0] <= day
+    ]
+    if not running:
+        return None, 0.0
+    weights = [
+        m.volume_weight
+        for a in world.spec.active_actions
+        for m in a.channels
+        if (m.channel, m.direction) == (channel, direction)
+    ]
+    return min(day for day, _ in running), sum(weight for _, weight in running) / sum(weights)
 
 
 @cache

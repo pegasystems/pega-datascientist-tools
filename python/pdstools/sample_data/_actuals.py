@@ -9,7 +9,8 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from ._counts import counts_with_rate
-from ._ih import _CONVERSION, _CONVERSION_CONTROL_SHARE, IMPRESSION_OUTCOME, POSITIVE_OUTCOME, action_value
+from ._ih import _CONVERSION, _CONVERSION_CONTROL_SHARE, business_value
+from ._outcomes import CONVERSION_OUTCOME, IMPRESSION_OUTCOME, OPENED_OUTCOME, has_conversions, recorded_outcomes
 from ._plan import resolved_plan
 from ._random import entity_rng
 from ._world import binomial
@@ -64,10 +65,12 @@ def outcome_counts(world: SampleWorld) -> pl.LazyFrame:
 
     - the impressions of a treatment, as ``Impression`` on an inbound and
       ``Pending`` on an outbound channel;
-    - its positive responses, as ``Clicked`` or ``Accepted``, with the
-      value of the action summed in ``Value``;
+    - its positive responses, as ``Clicked`` or ``Accepted`` or as the
+      outcome labels of the channel or the configuration say, with the value
+      of the action summed in ``Value``;
     - ``Opened`` on a channel where an offer is opened before it is
       accepted, which includes every positive response;
+    - the negative responses, where the outcome labels name them;
     - ``Conversion``, a part of the positive responses.
 
     ``pyPropensity`` and ``FinalPropensity`` are the propensity summed over
@@ -80,9 +83,9 @@ def outcome_counts(world: SampleWorld) -> pl.LazyFrame:
     spread of customer affinity in the channel. The sample world does not
     adjust propensities after the model, so both columns are equal.
 
-    An outcome that did not occur on a day has no row. The segment tag, the
-    label, the placement type and the unique-response flag are empty: the
-    sample world has no segments or placements.
+    An outcome that did not occur on a day has no row. The placement type is
+    the placement of the treatment. The segment tag, the label and the
+    unique-response flag are empty: the sample world has no segments.
 
     Parameters
     ----------
@@ -97,8 +100,8 @@ def outcome_counts(world: SampleWorld) -> pl.LazyFrame:
     """
     spec = world.spec
     channels = {(c.name, c.direction): c for c in spec.channels}
-    baselines = {t.id: t.baseline_probability for t in spec.treatments}
-    values = {a.id: action_value(a.id) for a in spec.actions}
+    configurations = {c.name: c for c in spec.configurations}
+    values = {a.id: business_value(a) for a in spec.actions}
     streams: dict[str, Random] = {}
     propensity_streams: dict[str, Random] = {}
     rows: list[tuple] = []
@@ -108,7 +111,7 @@ def outcome_counts(world: SampleWorld) -> pl.LazyFrame:
     for (
         day,
         action_id,
-        treatment_id,
+        _,
         channel_name,
         direction,
         issue,
@@ -118,37 +121,44 @@ def outcome_counts(world: SampleWorld) -> pl.LazyFrame:
         shown,
         positive,
         rate,
+        baseline,
+        stream,
+        configuration,
+        placement,
     ) in counts.iter_rows():
         channel = channels[(channel_name, direction)]
-        rng = streams.get(treatment_id)
+        rng = streams.get(stream)
         if rng is None:
-            rng = streams[treatment_id] = entity_rng(world.seed, "actuals", treatment_id)
-        noise = propensity_streams.get(treatment_id)
+            rng = streams[stream] = entity_rng(world.seed, "actuals", stream)
+        noise = propensity_streams.get(stream)
         if noise is None:
             # Its own stream: the propensities do not move the counts drawn below.
-            noise = propensity_streams[treatment_id] = entity_rng(world.seed, "actuals", "propensity", treatment_id)
+            noise = propensity_streams[stream] = entity_rng(world.seed, "actuals", "propensity", stream)
         shown_propensity = min(0.999, rate * exp(_PROPENSITY_NOISE * noise.gauss(0.0, 1.0)))
-        planned = plan.propensity(treatment_id, day_index[day]) if plan is not None else None
+        planned = plan.propensity(stream, day_index[day]) if plan is not None else None
         if planned is not None:
             shown_propensity = min(0.999, planned)
         # Response probability is the rate times a lognormal affinity, so responders average exp(sigma^2) higher.
         positive_propensity = min(0.999, shown_propensity * exp(channel.affinity_sigma**2))
+        positive_label, negative_label = recorded_outcomes(channel, configurations[configuration])
         outcomes: list[tuple[str, int, float | None, float]] = [
             (IMPRESSION_OUTCOME[direction], shown, None, shown_propensity),
-            (POSITIVE_OUTCOME[direction], positive, positive * values[action_id], positive_propensity),
+            (positive_label, positive, positive * values[action_id], positive_propensity),
         ]
         if channel.open_event:
             # As in the Interaction History: an offer is opened, and only then accepted.
-            rate = baselines[treatment_id]
-            opening = min(1.0, max(rate, 0.08 + 4 * rate))
-            unanswered = binomial(shown - positive, (opening - rate) / (1 - rate), rng.gauss(0.0, 1.0))
+            opening = min(1.0, max(baseline, 0.08 + 4 * baseline))
+            unanswered = binomial(shown - positive, (opening - baseline) / (1 - baseline), rng.gauss(0.0, 1.0))
             opened = positive + unanswered
             lift = positive * (positive_propensity - shown_propensity) / opened if opened else 0.0
             opened_propensity = shown_propensity + lift
-            outcomes.append(("Opened", opened, None, opened_propensity))
-        outcomes.append(
-            ("Conversion", binomial(positive, _CONVERSION_RATE, rng.gauss(0.0, 1.0)), None, positive_propensity)
-        )
+            outcomes.append((OPENED_OUTCOME, opened, None, opened_propensity))
+        if negative_label is not None and shown > positive:
+            total = shown * shown_propensity - positive * positive_propensity
+            outcomes.append((negative_label, shown - positive, None, max(0.0, total / (shown - positive))))
+        if has_conversions(spec, (channel_name, direction)):
+            converted = binomial(positive, _CONVERSION_RATE, rng.gauss(0.0, 1.0))
+            outcomes.append((CONVERSION_OUTCOME, converted, None, positive_propensity))
         when = datetime.combine(day, time())
         rows.extend(
             (
@@ -166,7 +176,7 @@ def outcome_counts(world: SampleWorld) -> pl.LazyFrame:
                 direction,
                 None,
                 None,
-                None,
+                placement,
                 None,
                 value,
                 propensity * count,
