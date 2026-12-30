@@ -239,3 +239,81 @@ def test_to_decision_analyzer_uses_real_v2_optionality_and_sensitivity():
     assert emp_map["Value"] == 0
     assert emp_map["Context Weights"] == 0
     assert emp_map["Levers"] == 0
+
+
+def test_re_rank_constant_factor_has_zero_influence_on_tied_priorities():
+    """Removing a factor that is constant across candidates must report 0 influence even on ties."""
+    from datetime import datetime
+
+    from pdstools.decision_analyzer import DecisionAnalyzer
+
+    # Action B won (Stage Order 10000) despite tying Action A on priority (0.1),
+    # while Value = Context Weight = Levers = 1.0 for both. Dropping Value/C/L
+    # changes no priority and must not attribute influence to them via alphabetical tie-breaking.
+    now = datetime(2026, 12, 30, 10, 0, 0)
+    df = pl.DataFrame(
+        {
+            "pxInteractionID": ["I1", "I1"],
+            "pxDecisionTime": [now, now],
+            "pyIssue": ["Sales", "Sales"],
+            "pyGroup": ["Cards", "Cards"],
+            "pyName": ["ActionA", "ActionB"],
+            "Primary_ContainerPayload_Channel": ["Web", "Web"],
+            "Primary_ContainerPayload_Direction": ["Inbound", "Inbound"],
+            "Stage_pyName": ["ArbitrationPriorityThresholds", "Output"],
+            "Stage_pyStageGroup": ["Arbitration", "Output"],
+            "Stage_pyOrder": [3600, 10000],
+            "pxStrategyName": ["NBAStrategyFramework", "NBAStrategyFramework"],
+            "pxComponentName": ["Arbitration", "Results"],
+            "pxComponentType": ["Prioritize", "Result"],
+            "FinalPropensity": [0.1, 0.1],
+            "Value": [1.0, 1.0],
+            "ContextWeight": [1.0, 1.0],
+            "Weight": [1.0, 1.0],
+            "Priority": [0.1, 0.1],
+        }
+    )
+    da = DecisionAnalyzer(df.lazy())
+    sens = da.scoring.get_sensitivity(win_rank=1).collect()
+    sens_map = dict(zip(sens["Factor"].to_list(), sens["Influence"].to_list(), strict=True))
+    assert sens_map == {"Priority": 1, "Propensity": 0, "Value": 0, "Context Weights": 0, "Levers": 0}
+
+
+def test_options_path_honors_planted_experiment_lifts():
+    """Passing IHOptions alongside spec.experiments steers control-arm lifts as configured."""
+    from dataclasses import replace
+
+    from pdstools.sample_data._ih import IHOptions, interaction_history
+    from pdstools.sample_data._impact import impact_analyzer_data
+    from pdstools.sample_data._spec import simple_spec
+    from pdstools.sample_data._world import sample_world
+    from pdstools.sample_data.schema import ExperimentLift
+
+    base_spec = simple_spec(baseline_probability=0.05)
+    steered_spec = replace(
+        base_spec,
+        experiments=(ExperimentLift("NBAPrioritization", engagement_lift=0.80, value_lift=0.80),),
+    )
+    opts = IHOptions(prediction_accuracy=0.0)
+    ih_base = interaction_history(sample_world(seed=9, end="canonical", spec=base_spec), 4_000, options=opts)
+    ih_steered = interaction_history(sample_world(seed=9, end="canonical", spec=steered_spec), 4_000, options=opts)
+
+    exp = "NBA vs Random Relevant Action"
+    lift_base = (
+        ImpactAnalyzer(impact_analyzer_data(ih_base))
+        .summarize_experiments()
+        .filter(pl.col("Experiment") == exp)
+        .select("CTR_Lift")
+        .collect()
+        .item()
+    )
+    lift_steered = (
+        ImpactAnalyzer(impact_analyzer_data(ih_steered))
+        .summarize_experiments()
+        .filter(pl.col("Experiment") == exp)
+        .select("CTR_Lift")
+        .collect()
+        .item()
+    )
+    assert isinstance(lift_base, float) and isinstance(lift_steered, float)
+    assert lift_steered > lift_base + 0.30

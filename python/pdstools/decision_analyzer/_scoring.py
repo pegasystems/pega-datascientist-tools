@@ -99,6 +99,18 @@ class Scoring:
                 fill_exprs.append(pl.lit(default).alias(col_name))
 
         value_factor = pl.when(pl.col("Value") == 0).then(1.0).otherwise(pl.col("Value"))
+        constant_factor_guards = [
+            pl.when(dropped_expr.n_unique().over("Interaction ID") <= 1)
+            .then(pl.col("rank_PVCL"))
+            .otherwise(pl.col(rank_col))
+            .alias(rank_col)
+            for rank_col, dropped_expr in (
+                ("rank_VCL", pl.col("Propensity")),
+                ("rank_PCL", value_factor),
+                ("rank_PVL", pl.col("Context Weight")),
+                ("rank_PVC", pl.col("Levers")),
+            )
+        ]
         return (
             apply_filter(
                 self.da.sample.with_columns(fill_exprs),
@@ -114,6 +126,7 @@ class Scoring:
                 prio_PVC=(pl.col("Propensity") * value_factor * pl.col("Context Weight")),
             )
             .with_columns(*rank_exprs)
+            .with_columns(*constant_factor_guards)
         )
 
     def get_selected_group_rank_boundaries(

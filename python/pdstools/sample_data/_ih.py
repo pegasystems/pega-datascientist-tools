@@ -91,7 +91,6 @@ _LATENT_SIGNAL_BETA = 2.6
 _CUST_SIGNAL_WEIGHT = 0.90
 _ACTION_SIGNAL_WEIGHT = sqrt(1.0 - _CUST_SIGNAL_WEIGHT * _CUST_SIGNAL_WEIGHT)
 _RELEVANCE_POLICY_BETA = 0.7
-_TREATMENT_CORR = 0.85
 _VALUE_DISPLAY_SCALE = 100.0
 
 
@@ -936,7 +935,7 @@ def _simulate(
                 effects = world.action_effects(action_id, *channel) if action_id in storied else None
                 rate_effect = 1.0 if effects is None else effects[day][1]
                 p0 = min(0.95, max(1e-6, treatment.baseline_probability * scale * rate_effect))
-                b0 = _calibrated_logit(round(p0, 4), _LATENT_SIGNAL_BETA)
+                b0 = _calibrated_logit(float(f"{p0:.3g}"), _LATENT_SIGNAL_BETA)
                 z = _CUST_SIGNAL_WEIGHT * z_cust + _ACTION_SIGNAL_WEIGHT * z_action
                 probability = min(0.95, max(1e-6, _sigmoid(b0 + _LATENT_SIGNAL_BETA * z)))
                 if acc == 0.0:

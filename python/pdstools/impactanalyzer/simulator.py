@@ -417,7 +417,12 @@ class ImpactSimulator:
                 include_diagnostics=True,
                 allow_empty_pool=True,
             ).collect()
-            nba_decisions = [d for d in decisions if d.group == "NBA"][:_DA_DECISIONS_PER_BATCH]
+            all_nba = [d for d in decisions if d.group == "NBA"]
+            if len(all_nba) > _DA_DECISIONS_PER_BATCH:
+                stride = len(all_nba) / _DA_DECISIONS_PER_BATCH
+                nba_decisions = [all_nba[int(i * stride)] for i in range(_DA_DECISIONS_PER_BATCH)]
+            else:
+                nba_decisions = all_nba
             da_df = decisions_to_da_frame(
                 self._world,
                 nba_decisions,
