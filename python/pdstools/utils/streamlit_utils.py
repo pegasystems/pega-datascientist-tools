@@ -137,6 +137,16 @@ def standard_page_config(page_title: str, layout: Literal["centered", "wide"] = 
     """
     from streamlit.errors import StreamlitAPIException
 
+    # Ensure pandas finishes initializing under Python's import lock before any
+    # Plotly chart runs. Plotly's optional_imports.get_module("pandas",
+    # should_load=False) peeks at sys.modules directly without locking, which
+    # raises AttributeError("partially initialized module 'pandas'") when
+    # another Streamlit thread is concurrently importing pandas on startup.
+    try:
+        import pandas as _pd  # noqa: F401
+    except ImportError:
+        pass
+
     kwargs.setdefault("menu_items", _MENU_ITEMS)
     logo_path = _ASSETS_DIR / "pega-logo.svg"
     if logo_path.exists():

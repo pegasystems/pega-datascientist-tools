@@ -2,35 +2,33 @@
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, overload
 
 import polars as pl
 
+from ..sample_data._decisions import _SCHEMA as _DA_SCHEMA
+from ..sample_data._decisions import decisions_to_da_frame
 from ..sample_data._ih import (
     IMPRESSION_OUTCOME,
     POSITIVE_OUTCOME,
     IHOptions,
-    interaction_history,
+    decisions_to_ih_frame,
+    simulate_decisions,
 )
 from ..sample_data._impact import impact_analyzer_data
 from ..sample_data._spec import SampleSpec, simple_spec
 from ..sample_data._world import SampleWorld, sample_world
 from .ImpactAnalyzer import ImpactAnalyzer
-from .statistics import (
-    Z_95,
-    accept_rate,
-    calculate_engagement_lift,
-    calculate_lift,
-    is_significant,
-    lift_se,
-    value_se,
-)
 
 if TYPE_CHECKING:
+    from ..decision_analyzer import DecisionAnalyzer
     from ..utils.plot_utils import Figure
 
 _N_PROPENSITY_BINS = 100
+_MAX_DA_BATCHES = 2
+_DA_DECISIONS_PER_BATCH = 300
 _ROC_GRID_POINTS = 51
 _ROC_FPR_GRID: tuple[float, ...] = tuple(i / (_ROC_GRID_POINTS - 1) for i in range(_ROC_GRID_POINTS))
 OPTIONALITY_BUCKET_LABELS: tuple[str, ...] = ("0", "1", "2–3", "4–7", "8–15", "16+")
@@ -203,6 +201,7 @@ class SimulationSnapshot:
     funnel_rates: dict[str, float]
     experiment_summary: pl.DataFrame
     auc_history: tuple[tuple[int, float | None], ...] = ()
+    success_rate_history: tuple[tuple[int, float | None], ...] = ()
 
 
 def _action_auc_and_roc(pos: list[int], neg: list[int]) -> tuple[float, list[float]]:
@@ -256,76 +255,41 @@ def _action_auc_and_roc(pos: list[int], neg: list[int]) -> tuple[float, list[flo
 
 
 def _compute_experiment_summary(ia: ImpactAnalyzer) -> pl.DataFrame:
-    """Compute per-experiment engagement & value lifts with 95% CIs."""
-    raw = ia.summarize_experiments().collect()
-    rows: list[dict] = []
-    for row in raw.iter_rows(named=True):
-        exp_name = row["Experiment"]
-        impr_t = int(round(row["Impressions_Test"] or 0.0))
-        impr_c = int(round(row["Impressions_Control"] or 0.0))
-        acc_t = int(round(row["Accepts_Test"] or 0.0))
-        acc_c = int(round(row["Accepts_Control"] or 0.0))
-        vpi_t = row.get("ValuePerImpression_Test")
-        vpi_c = row.get("ValuePerImpression_Control")
-
-        if impr_t > 0 and impr_c > 0 and acc_c > 0:
-            eng = calculate_engagement_lift(acc_t, impr_t, acc_c, impr_c)
-            eng_lift: float | None = eng.lift
-            eng_ci: float | None = eng.ci_95()
-            eng_sig = eng.significant
-        else:
-            eng_lift = None
-            eng_ci = None
-            eng_sig = False
-
-        if impr_t > 0 and impr_c > 0 and vpi_t is not None and vpi_c is not None and vpi_c > 0:
-            rate_t = accept_rate(acc_t, impr_t)
-            rate_c = accept_rate(acc_c, impr_c)
-            av_t = vpi_t / rate_t if rate_t > 0 else 0.0
-            av_c = vpi_c / rate_c if rate_c > 0 else 0.0
-            se_t = value_se(acc_t, impr_t, av_t)
-            se_c = value_se(acc_c, impr_c, av_c)
-            val_lift_f = calculate_lift(vpi_t, vpi_c)
-            val_se_f = lift_se(vpi_t, vpi_c, se_t, se_c)
-            val_lift: float | None = val_lift_f
-            val_ci: float | None = Z_95 * val_se_f
-            val_sig = is_significant(val_lift_f, val_se_f)
-        else:
-            val_lift = None
-            val_ci = None
-            val_sig = False
-
-        rows.append(
+    """Compute per-experiment engagement & value lifts with 95% CIs via ``ia.plot.lift_bars``."""
+    eng = (
+        ia.plot.lift_bars("Engagement_Lift", return_df=True)
+        .rename(
             {
-                "Experiment": exp_name,
-                "Engagement_Lift": eng_lift,
-                "Engagement_CI": eng_ci,
-                "Engagement_Significant": eng_sig,
-                "Value_Lift": val_lift,
-                "Value_CI": val_ci,
-                "Value_Significant": val_sig,
-                "Impressions_Test": impr_t,
-                "Impressions_Control": impr_c,
-                "Accepts_Test": acc_t,
-                "Accepts_Control": acc_c,
+                "Lift": "Engagement_Lift",
+                "CI_95": "Engagement_CI",
+                "Significant": "Engagement_Significant",
             }
         )
-
-    return pl.DataFrame(
-        rows,
-        schema={
-            "Experiment": pl.Utf8(),
-            "Engagement_Lift": pl.Float64(),
-            "Engagement_CI": pl.Float64(),
-            "Engagement_Significant": pl.Boolean(),
-            "Value_Lift": pl.Float64(),
-            "Value_CI": pl.Float64(),
-            "Value_Significant": pl.Boolean(),
-            "Impressions_Test": pl.Int64(),
-            "Impressions_Control": pl.Int64(),
-            "Accepts_Test": pl.Int64(),
-            "Accepts_Control": pl.Int64(),
-        },
+        .drop("SE")
+        .collect()
+    )
+    val = (
+        ia.plot.lift_bars("Value_Lift", return_df=True)
+        .select(
+            "Experiment",
+            pl.col("Lift").alias("Value_Lift"),
+            pl.col("CI_95").alias("Value_CI"),
+            pl.col("Significant").alias("Value_Significant"),
+        )
+        .collect()
+    )
+    return eng.join(val, on="Experiment", how="left", maintain_order="left").select(
+        "Experiment",
+        "Engagement_Lift",
+        "Engagement_CI",
+        "Engagement_Significant",
+        "Value_Lift",
+        "Value_CI",
+        "Value_Significant",
+        "Impressions_Test",
+        "Impressions_Control",
+        "Accepts_Test",
+        "Accepts_Control",
     )
 
 
@@ -362,7 +326,10 @@ class ImpactSimulator:
         self._action_neg: dict[str, list[int]] = {}
         self._auc_tick: int = 0
         self._auc_history: list[tuple[int, float | None]] = []
+        self._success_rate_history: list[tuple[int, float | None]] = []
         self._ia_data: pl.DataFrame = pl.DataFrame(schema=_EMPTY_IA_SCHEMA)
+        self._da_batches: deque[pl.DataFrame] = deque(maxlen=_MAX_DA_BATCHES)
+        self._da_cache: DecisionAnalyzer | None = None
         self._rebuild_world()
 
     def _rebuild_world(self) -> None:
@@ -397,7 +364,10 @@ class ImpactSimulator:
         if clear_auc_history:
             self._auc_tick = 0
             self._auc_history = []
+            self._success_rate_history = []
         self._ia_data = pl.DataFrame(schema=_EMPTY_IA_SCHEMA)
+        self._da_batches.clear()
+        self._da_cache = None
 
     def update_config(self, config: SimulationConfig, *, reset: bool = True) -> None:
         """Apply a new :class:`SimulationConfig`.
@@ -434,15 +404,36 @@ class ImpactSimulator:
             raise ValueError("n_steps must be a positive integer.")
 
         for _ in range(n_steps):
-            ih_df = interaction_history(
+            decisions = list(
+                simulate_decisions(
+                    self._world,
+                    self.config.batch_size,
+                    options=self._ih_options,
+                    batch_index=self._batch_index,
+                )
+            )
+            ih_df = decisions_to_ih_frame(
+                decisions,
+                include_diagnostics=True,
+                allow_empty_pool=True,
+            ).collect()
+            all_nba = [d for d in decisions if d.group == "NBA"]
+            if len(all_nba) > _DA_DECISIONS_PER_BATCH:
+                stride = len(all_nba) / _DA_DECISIONS_PER_BATCH
+                nba_decisions = [all_nba[int(i * stride)] for i in range(_DA_DECISIONS_PER_BATCH)]
+            else:
+                nba_decisions = all_nba
+            da_df = decisions_to_da_frame(
                 self._world,
-                self.config.batch_size,
-                options=self._ih_options,
-                batch_index=self._batch_index,
+                nba_decisions,
+                allow_empty_pool=True,
             ).collect()
             self._batch_index += 1
             self._steps += 1
             self._accumulate_batch(ih_df)
+            if da_df.height > 0:
+                self._da_batches.append(da_df)
+            self._da_cache = None
 
         return self.snapshot()
 
@@ -539,6 +530,14 @@ class ImpactSimulator:
         weighted_auc, _ = self._compute_weighted_auc_and_roc()
         self._auc_tick += 1
         self._auc_history.append((self._auc_tick, weighted_auc))
+        nba_rows = self._ia_data.filter(pl.col("ControlGroup") == "NBA")
+        if nba_rows.height > 0:
+            nba_impr = float(nba_rows["Impressions"].sum() or 0.0)
+            nba_acc = float(nba_rows["Accepts"].sum() or 0.0)
+            nba_sr: float | None = (nba_acc / nba_impr) if nba_impr > 0.0 else None
+        else:
+            nba_sr = None
+        self._success_rate_history.append((self._auc_tick, nba_sr))
 
     def _compute_weighted_auc_and_roc(self) -> tuple[float | None, tuple[float, ...]]:
         """Compute response-weighted unfolded AUC and interpolated ROC TPR."""
@@ -566,6 +565,22 @@ class ImpactSimulator:
     def to_impact_analyzer(self) -> ImpactAnalyzer:
         """Return an :class:`ImpactAnalyzer` backed by the accumulated actuals."""
         return ImpactAnalyzer(self._ia_data.lazy())
+
+    def to_decision_analyzer(self) -> DecisionAnalyzer:
+        """Return a :class:`~pdstools.decision_analyzer.DecisionAnalyzer` backed by recent simulated decisions."""
+        if self._da_cache is not None:
+            return self._da_cache
+        from ..decision_analyzer import DecisionAnalyzer
+
+        if self._da_batches:
+            da_df = pl.concat(list(self._da_batches), how="vertical")
+        else:
+            da_df = pl.DataFrame(schema=_DA_SCHEMA)
+        self._da_cache = DecisionAnalyzer(
+            da_df.lazy(),
+            sample_size=_MAX_DA_BATCHES * _DA_DECISIONS_PER_BATCH,
+        )
+        return self._da_cache
 
     def snapshot(self) -> SimulationSnapshot:
         """Compute a point-in-time :class:`SimulationSnapshot`."""
@@ -598,92 +613,13 @@ class ImpactSimulator:
             funnel_rates=funnel_rates,
             experiment_summary=_compute_experiment_summary(self.to_impact_analyzer()),
             auc_history=tuple(self._auc_history),
+            success_rate_history=tuple(self._success_rate_history),
         )
 
 
 # ---------------------------------------------------------------------------
-# Compact diagnostic plot helpers
+# Compact diagnostic plot helper
 # ---------------------------------------------------------------------------
-
-
-@overload
-def plot_weighted_roc(
-    snapshot: SimulationSnapshot,
-    *,
-    title: str | None = ...,
-    return_df: Literal[False] = ...,
-) -> Figure: ...
-
-
-@overload
-def plot_weighted_roc(
-    snapshot: SimulationSnapshot,
-    *,
-    title: str | None = ...,
-    return_df: Literal[True],
-) -> pl.DataFrame: ...
-
-
-def plot_weighted_roc(
-    snapshot: SimulationSnapshot,
-    *,
-    title: str | None = None,
-    return_df: bool = False,
-) -> Figure | pl.DataFrame:
-    """Plot the response-weighted per-action ROC curve (unfolded AUC in ``[0, 1]``)."""
-    df = pl.DataFrame({"FPR": list(snapshot.roc_fpr), "TPR": list(snapshot.roc_tpr)})
-    if return_df:
-        return df
-
-    import plotly.graph_objects as go
-
-    auc = snapshot.weighted_auc
-    if auc is None:
-        line_color = "#8795A1"
-        auc_label = "n/a"
-    elif auc < 0.48:
-        line_color = "#d62728"
-        auc_label = f"{auc:.3f}"
-    elif auc > 0.52:
-        line_color = "#1F6BFF"
-        auc_label = f"{auc:.3f}"
-    else:
-        line_color = "#8795A1"
-        auc_label = f"{auc:.3f}"
-
-    fig = go.Figure()
-    fig.add_trace(
-        go.Scatter(
-            x=[0.0, 1.0],
-            y=[0.0, 1.0],
-            mode="lines",
-            line=dict(color="#CBD5E1", dash="dash", width=1.5),
-            name="Random (0.50)",
-            hoverinfo="skip",
-        )
-    )
-    fig.add_trace(
-        go.Scatter(
-            x=list(snapshot.roc_fpr),
-            y=list(snapshot.roc_tpr),
-            mode="lines",
-            line=dict(color=line_color, width=2.5),
-            fill="tonexty",
-            fillcolor="rgba(214,39,40,0.12)" if (auc is not None and auc < 0.48) else "rgba(31,107,255,0.12)",
-            name=f"Weighted ROC (AUC {auc_label})",
-            hovertemplate="FPR: %{x:.2f}<br>TPR: %{y:.2f}<extra></extra>",
-        )
-    )
-    fig.update_layout(
-        title=title or f"Weighted Per-Action ROC (AUC = {auc_label})",
-        template="pega",
-        showlegend=False,
-        height=240,
-        margin=dict(l=45, r=20, t=42, b=40),
-        xaxis=dict(title="FPR", range=[0, 1], automargin=True),
-        yaxis=dict(title="TPR", range=[0, 1], automargin=True),
-    )
-    return fig
 
 
 @overload
@@ -797,9 +733,9 @@ def plot_auc_timeline(
         template="pega",
         showlegend=False,
         height=240,
-        margin=dict(l=45, r=20, t=42, b=40),
+        margin=dict(l=45, r=12, t=42, b=40),
         xaxis=dict(
-            title="",
+            title="Timeline",
             range=[x_start - 0.5, x_end + 0.5],
             tickformat="d",
             automargin=True,
@@ -810,130 +746,104 @@ def plot_auc_timeline(
 
 
 @overload
-def plot_optionality(
+def plot_success_rate_timeline(
     snapshot: SimulationSnapshot,
     *,
+    window: int = ...,
     title: str | None = ...,
     return_df: Literal[False] = ...,
 ) -> Figure: ...
 
 
 @overload
-def plot_optionality(
+def plot_success_rate_timeline(
     snapshot: SimulationSnapshot,
     *,
+    window: int = ...,
     title: str | None = ...,
     return_df: Literal[True],
 ) -> pl.DataFrame: ...
 
 
-def plot_optionality(
+def plot_success_rate_timeline(
     snapshot: SimulationSnapshot,
     *,
+    window: int = 20,
     title: str | None = None,
     return_df: bool = False,
 ) -> Figure | pl.DataFrame:
-    """Plot the arbitration optionality histogram (surviving actions per decision)."""
-    total = max(1, sum(snapshot.optionality_buckets.values()))
-    buckets = list(OPTIONALITY_BUCKET_LABELS)
-    counts = [snapshot.optionality_buckets.get(b, 0) for b in buckets]
-    shares = [c / total for c in counts]
-    df = pl.DataFrame({"Bucket": buckets, "Decisions": counts, "Share": shares})
+    """Plot NBA Success Rate (CTR) over simulation updates with a sliding window.
+
+    Parameters
+    ----------
+    snapshot : SimulationSnapshot
+        Snapshot containing ``success_rate_history``.
+    window : int, default 20
+        Maximum number of recent updates kept in view before the x-axis slides.
+    title : str, optional
+        Custom chart title. Defaults to ``"Success Rate over Time"``.
+    return_df : bool, default False
+        When ``True``, return the windowed Polars DataFrame instead of a Figure.
+    """
+    if isinstance(window, bool) or not isinstance(window, int) or window < 1:
+        raise ValueError("window must be a positive integer.")
+
+    visible = snapshot.success_rate_history[-window:]
+    steps = [step for step, _ in visible]
+    rates = [rate for _, rate in visible]
+    df = pl.DataFrame(
+        {"Update": steps, "SuccessRate": rates},
+        schema={"Update": pl.Int64, "SuccessRate": pl.Float64},
+    )
     if return_df:
         return df
 
     import plotly.graph_objects as go
 
-    colors = ["#d62728" if b == "0" else ("#ff7f0e" if b == "1" else "#1F6BFF") for b in buckets]
-    fig = go.Figure(
-        go.Bar(
-            x=buckets,
-            y=shares,
-            marker_color=colors,
-            text=[f"{s:.0%}" if s >= 0.01 else "" for s in shares],
-            textposition="outside",
-            hovertemplate="Actions: %{x}<br>Share: %{y:.1%}<br>Decisions: %{customdata:,}<extra></extra>",
-            customdata=counts,
+    line_color = "#111827"
+    if steps:
+        x_end = max(window, steps[-1])
+        x_start = x_end - window + 1
+    else:
+        x_start, x_end = 1, window
+
+    valid_rates = [r for r in rates if r is not None]
+    y_max = max([snapshot.config.baseline_probability * 1.5, *valid_rates], default=0.10) * 1.25
+
+    fig = go.Figure()
+    fig.add_hline(
+        y=snapshot.config.baseline_probability,
+        line_dash="dash",
+        line_color="#94A3B8",
+        line_width=1.25,
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=steps,
+            y=rates,
+            mode="lines+markers",
+            line=dict(color=line_color, width=2.25),
+            marker=dict(size=5, color=line_color),
+            name="Success Rate",
+            hovertemplate="Update %{x}<br>Success Rate: %{y:.2%}<extra></extra>",
         )
     )
     fig.update_layout(
-        title=title or "Optionality at Arbitration",
+        title=title or "Success Rate over Time",
         template="pega",
         showlegend=False,
         height=240,
-        margin=dict(l=45, r=20, t=42, b=40),
+        margin=dict(l=48, r=12, t=42, b=40),
         xaxis=dict(
-            title="Surviving actions",
-            type="category",
-            categoryorder="array",
-            categoryarray=buckets,
+            title="Timeline",
+            range=[x_start - 0.5, x_end + 0.5],
+            tickformat="d",
             automargin=True,
         ),
         yaxis=dict(
-            title="Decisions",
-            tickformat=".0%",
-            range=[0, min(1.0, max(shares, default=0.1) * 1.25 + 0.05)],
-            automargin=True,
-        ),
-    )
-    return fig
-
-
-@overload
-def plot_priority_drivers(
-    snapshot: SimulationSnapshot,
-    *,
-    title: str | None = ...,
-    return_df: Literal[False] = ...,
-) -> Figure: ...
-
-
-@overload
-def plot_priority_drivers(
-    snapshot: SimulationSnapshot,
-    *,
-    title: str | None = ...,
-    return_df: Literal[True],
-) -> pl.DataFrame: ...
-
-
-def plot_priority_drivers(
-    snapshot: SimulationSnapshot,
-    *,
-    title: str | None = None,
-    return_df: bool = False,
-) -> Figure | pl.DataFrame:
-    """Plot the share of NBA winning offers driven by each arbitration factor (p, V, C, L)."""
-    factors = list(PRIORITY_DRIVER_LABELS)
-    shares = [snapshot.priority_drivers.get(f, 0.0) for f in factors]
-    df = pl.DataFrame({"Factor": factors, "Share": shares})
-    if return_df:
-        return df
-
-    import plotly.graph_objects as go
-
-    color_map = {"p": "#1F6BFF", "V": "#2ca02c", "C": "#9467bd", "L": "#ff7f0e"}
-    fig = go.Figure(
-        go.Bar(
-            x=factors,
-            y=shares,
-            marker_color=[color_map[f] for f in factors],
-            text=[f"{s:.0%}" for s in shares],
-            textposition="outside",
-            hovertemplate="Factor %{x}: %{y:.1%}<extra></extra>",
-        )
-    )
-    fig.update_layout(
-        title=title or "Priority Drivers (NBA Wins)",
-        template="pega",
-        showlegend=False,
-        height=240,
-        margin=dict(l=45, r=20, t=42, b=40),
-        xaxis=dict(title="Prioritization Factor", automargin=True),
-        yaxis=dict(
-            title="Share",
-            tickformat=".0%",
-            range=[0, min(1.0, max(shares, default=0.1) * 1.25 + 0.05)],
+            title="Success Rate",
+            range=[0, min(1.0, max(0.05, y_max))],
+            tickformat=".1%",
             automargin=True,
         ),
     )

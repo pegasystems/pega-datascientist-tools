@@ -715,7 +715,7 @@ class Plots(LazyNamespace):
                     se_val = se_f
                     ci_val = Z_95 * se_f
                     sig = is_significant(lift_f, se_f)
-                elif row.get("Value_Lift") is not None:
+                elif row.get("Value_Lift") is not None and math.isfinite(float(row["Value_Lift"])):
                     lift_val = float(row["Value_Lift"])
 
             rows.append(
@@ -753,10 +753,11 @@ class Plots(LazyNamespace):
         import plotly.graph_objects as go
 
         experiments = summary_df["Experiment"].to_list()
-        lifts = [0.0 if v is None else v for v in summary_df["Lift"].to_list()]
-        cis = [0.0 if v is None else v for v in summary_df["CI_95"].to_list()]
+        raw_lifts = [v if (v is not None and math.isfinite(v)) else None for v in summary_df["Lift"].to_list()]
+        raw_cis = [v if (v is not None and math.isfinite(v)) else None for v in summary_df["CI_95"].to_list()]
+        lifts = [0.0 if v is None else v for v in raw_lifts]
+        cis = [0.0 if v is None else v for v in raw_cis]
         sigs = summary_df["Significant"].to_list()
-        raw_lifts = summary_df["Lift"].to_list()
 
         colors = []
         texts = []

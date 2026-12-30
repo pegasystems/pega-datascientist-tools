@@ -9,9 +9,7 @@ from .simulator import (
     SimulationConfig,
     SimulationSnapshot,
     plot_auc_timeline,
-    plot_optionality,
-    plot_priority_drivers,
-    plot_weighted_roc,
+    plot_success_rate_timeline,
 )
 from .statistics import (
     FORMULAS,
@@ -36,8 +34,6 @@ __all__ = [
     "calculate_engagement_lift",
     "calculate_value_lift",
     "plot_auc_timeline",
-    "plot_optionality",
-    "plot_priority_drivers",
-    "plot_weighted_roc",
+    "plot_success_rate_timeline",
     "required_sample_size",
 ]

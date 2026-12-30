@@ -21,6 +21,8 @@ from ._ih import arbitration_pool, channel_catalog, priority, simulate_decisions
 from ._random import entity_rng
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from ._ih import Decision, _Candidate, _Offer
     from ._world import SampleWorld
     from .schema import Direction
@@ -203,7 +205,7 @@ class _Funnel:
             priority(decision.group, offer) * factor,
         )
 
-    def add(self, decision: Decision) -> None:
+    def add(self, decision: Decision, *, allow_empty_pool: bool = False) -> None:
         """Write the funnel of one decision."""
         channel = decision.channel
         key: tuple[str, Direction] = (channel.name, channel.direction)
@@ -213,7 +215,7 @@ class _Funnel:
         rng = entity_rng(self.world.seed, "decisions", decision.interaction_id)
         offers = {o.candidate.action.id: o for o in decision.offers}
         shown = {id(e.offer) for e in decision.exposures}
-        pool = {id(o) for o in arbitration_pool(decision.group, decision.offers)}
+        pool = {id(o) for o in arbitration_pool(decision.group, decision.offers, allow_empty=allow_empty_pool)}
         for candidate, start, stop in channel_catalog(self.world)[key]:
             action_id = candidate.action.id
             offer = offers.get(action_id)
@@ -289,6 +291,19 @@ class _Funnel:
             .select(_SCHEMA.names())
             .sort("pxInteractionID", "Stage_pyOrder", "pyIssue", "pyGroup", "pyName", "pyTreatment")
         )
+
+
+def decisions_to_da_frame(
+    world: SampleWorld,
+    decisions: Sequence[Decision],
+    *,
+    allow_empty_pool: bool = False,
+) -> pl.LazyFrame:
+    """Serialize a sequence of :class:`Decision` objects into the Explainability Extract v2 frame."""
+    funnel = _Funnel(world)
+    for decision in decisions:
+        funnel.add(decision, allow_empty_pool=allow_empty_pool)
+    return funnel.frame()
 
 
 def decision_funnel(world: SampleWorld, n: int, decisions: int = DEFAULT_DECISIONS) -> pl.LazyFrame:
