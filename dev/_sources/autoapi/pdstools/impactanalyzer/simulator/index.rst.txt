@@ -34,10 +34,8 @@ Functions
 
 .. autoapisummary::
 
-   pdstools.impactanalyzer.simulator.plot_weighted_roc
    pdstools.impactanalyzer.simulator.plot_auc_timeline
-   pdstools.impactanalyzer.simulator.plot_optionality
-   pdstools.impactanalyzer.simulator.plot_priority_drivers
+   pdstools.impactanalyzer.simulator.plot_success_rate_timeline
 
 
 Module Contents
@@ -274,6 +272,12 @@ Module Contents
 
 
 
+   .. py:attribute:: success_rate_history
+      :type:  tuple[tuple[int, float | None], ...]
+      :value: ()
+
+
+
 .. py:class:: ImpactSimulator(config: SimulationConfig | None = None)
 
    Streaming Impact Analyzer simulator backed by :mod:`pdstools.sample_data`.
@@ -336,16 +340,16 @@ Module Contents
 
 
 
+   .. py:method:: to_decision_analyzer() -> pdstools.decision_analyzer.DecisionAnalyzer
+
+      Return a :class:`~pdstools.decision_analyzer.DecisionAnalyzer` backed by recent simulated decisions.
+
+
+
    .. py:method:: snapshot() -> SimulationSnapshot
 
       Compute a point-in-time :class:`SimulationSnapshot`.
 
-
-
-.. py:function:: plot_weighted_roc(snapshot: SimulationSnapshot, *, title: str | None = ..., return_df: Literal[False] = ...) -> pdstools.utils.plot_utils.Figure
-                 plot_weighted_roc(snapshot: SimulationSnapshot, *, title: str | None = ..., return_df: Literal[True]) -> polars.DataFrame
-
-   Plot the response-weighted per-action ROC curve (unfolded AUC in ``[0, 1]``).
 
 
 .. py:function:: plot_auc_timeline(snapshot: SimulationSnapshot, *, window: int = ..., title: str | None = ..., return_df: Literal[False] = ...) -> pdstools.utils.plot_utils.Figure
@@ -363,15 +367,18 @@ Module Contents
    :type return_df: bool, default False
 
 
-.. py:function:: plot_optionality(snapshot: SimulationSnapshot, *, title: str | None = ..., return_df: Literal[False] = ...) -> pdstools.utils.plot_utils.Figure
-                 plot_optionality(snapshot: SimulationSnapshot, *, title: str | None = ..., return_df: Literal[True]) -> polars.DataFrame
+.. py:function:: plot_success_rate_timeline(snapshot: SimulationSnapshot, *, window: int = ..., title: str | None = ..., return_df: Literal[False] = ...) -> pdstools.utils.plot_utils.Figure
+                 plot_success_rate_timeline(snapshot: SimulationSnapshot, *, window: int = ..., title: str | None = ..., return_df: Literal[True]) -> polars.DataFrame
 
-   Plot the arbitration optionality histogram (surviving actions per decision).
+   Plot NBA Success Rate (CTR) over simulation updates with a sliding window.
 
-
-.. py:function:: plot_priority_drivers(snapshot: SimulationSnapshot, *, title: str | None = ..., return_df: Literal[False] = ...) -> pdstools.utils.plot_utils.Figure
-                 plot_priority_drivers(snapshot: SimulationSnapshot, *, title: str | None = ..., return_df: Literal[True]) -> polars.DataFrame
-
-   Plot the share of NBA winning offers driven by each arbitration factor (p, V, C, L).
+   :param snapshot: Snapshot containing ``success_rate_history``.
+   :type snapshot: SimulationSnapshot
+   :param window: Maximum number of recent updates kept in view before the x-axis slides.
+   :type window: int, default 20
+   :param title: Custom chart title. Defaults to ``"Success Rate over Time"``.
+   :type title: str, optional
+   :param return_df: When ``True``, return the windowed Polars DataFrame instead of a Figure.
+   :type return_df: bool, default False
 
 
