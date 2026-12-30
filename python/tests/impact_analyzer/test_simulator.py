@@ -10,6 +10,7 @@ from pdstools.impactanalyzer import (
     ImpactSimulator,
     SimulationConfig,
     plot_auc_timeline,
+    plot_success_rate_timeline,
 )
 
 
@@ -175,9 +176,27 @@ def test_auc_timeline_sliding_window_and_reset():
     last_auc = snap8.auc_history[-1][1]
     assert isinstance(last_auc, float) and last_auc < 0.5
 
-    # Explicit reset() clears the AUC timeline
+    # Explicit reset() clears both timelines
     sim.reset()
     assert sim.snapshot().auc_history == ()
+    assert sim.snapshot().success_rate_history == ()
+
+
+def test_success_rate_timeline_sliding_window_and_config_persistence():
+    """plot_success_rate_timeline tracks NBA success rate across updates and config changes."""
+    sim = ImpactSimulator(SimulationConfig(batch_size=300, seed=7))
+    snap = sim.step(6)
+    df = plot_success_rate_timeline(snap, window=4, return_df=True)
+    fig = plot_success_rate_timeline(snap, window=4)
+    assert isinstance(fig, go.Figure)
+    assert list(df["Update"]) == [3, 4, 5, 6]
+    assert list(fig.layout.xaxis.range) == [2.5, 6.5]
+    assert all(isinstance(r, float) and 0.0 <= r <= 1.0 for r in df["SuccessRate"].to_list())
+
+    sim.update_config(SimulationConfig(prediction_accuracy=-0.85, batch_size=300, seed=7), reset=True)
+    snap_after = sim.step(1)
+    df_after = plot_success_rate_timeline(snap_after, window=4, return_df=True)
+    assert list(df_after["Update"]) == [4, 5, 6, 7]
 
 
 def test_empathetic_nba_preset_pure_propensity_and_high_optionality():

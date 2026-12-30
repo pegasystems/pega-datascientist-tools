@@ -201,6 +201,7 @@ class SimulationSnapshot:
     funnel_rates: dict[str, float]
     experiment_summary: pl.DataFrame
     auc_history: tuple[tuple[int, float | None], ...] = ()
+    success_rate_history: tuple[tuple[int, float | None], ...] = ()
 
 
 def _action_auc_and_roc(pos: list[int], neg: list[int]) -> tuple[float, list[float]]:
@@ -325,6 +326,7 @@ class ImpactSimulator:
         self._action_neg: dict[str, list[int]] = {}
         self._auc_tick: int = 0
         self._auc_history: list[tuple[int, float | None]] = []
+        self._success_rate_history: list[tuple[int, float | None]] = []
         self._ia_data: pl.DataFrame = pl.DataFrame(schema=_EMPTY_IA_SCHEMA)
         self._da_batches: deque[pl.DataFrame] = deque(maxlen=_MAX_DA_BATCHES)
         self._da_cache: DecisionAnalyzer | None = None
@@ -362,6 +364,7 @@ class ImpactSimulator:
         if clear_auc_history:
             self._auc_tick = 0
             self._auc_history = []
+            self._success_rate_history = []
         self._ia_data = pl.DataFrame(schema=_EMPTY_IA_SCHEMA)
         self._da_batches.clear()
         self._da_cache = None
@@ -522,6 +525,14 @@ class ImpactSimulator:
         weighted_auc, _ = self._compute_weighted_auc_and_roc()
         self._auc_tick += 1
         self._auc_history.append((self._auc_tick, weighted_auc))
+        nba_rows = self._ia_data.filter(pl.col("ControlGroup") == "NBA")
+        if nba_rows.height > 0:
+            nba_impr = float(nba_rows["Impressions"].sum() or 0.0)
+            nba_acc = float(nba_rows["Accepts"].sum() or 0.0)
+            nba_sr: float | None = (nba_acc / nba_impr) if nba_impr > 0.0 else None
+        else:
+            nba_sr = None
+        self._success_rate_history.append((self._auc_tick, nba_sr))
 
     def _compute_weighted_auc_and_roc(self) -> tuple[float | None, tuple[float, ...]]:
         """Compute response-weighted unfolded AUC and interpolated ROC TPR."""
@@ -597,6 +608,7 @@ class ImpactSimulator:
             funnel_rates=funnel_rates,
             experiment_summary=_compute_experiment_summary(self.to_impact_analyzer()),
             auc_history=tuple(self._auc_history),
+            success_rate_history=tuple(self._success_rate_history),
         )
 
 
@@ -716,7 +728,7 @@ def plot_auc_timeline(
         template="pega",
         showlegend=False,
         height=240,
-        margin=dict(l=45, r=20, t=42, b=40),
+        margin=dict(l=45, r=12, t=42, b=40),
         xaxis=dict(
             title="Timeline",
             range=[x_start - 0.5, x_end + 0.5],
@@ -724,5 +736,110 @@ def plot_auc_timeline(
             automargin=True,
         ),
         yaxis=dict(title="AUC", range=[0, 1], automargin=True),
+    )
+    return fig
+
+
+@overload
+def plot_success_rate_timeline(
+    snapshot: SimulationSnapshot,
+    *,
+    window: int = ...,
+    title: str | None = ...,
+    return_df: Literal[False] = ...,
+) -> Figure: ...
+
+
+@overload
+def plot_success_rate_timeline(
+    snapshot: SimulationSnapshot,
+    *,
+    window: int = ...,
+    title: str | None = ...,
+    return_df: Literal[True],
+) -> pl.DataFrame: ...
+
+
+def plot_success_rate_timeline(
+    snapshot: SimulationSnapshot,
+    *,
+    window: int = 20,
+    title: str | None = None,
+    return_df: bool = False,
+) -> Figure | pl.DataFrame:
+    """Plot NBA Success Rate (CTR) over simulation updates with a sliding window.
+
+    Parameters
+    ----------
+    snapshot : SimulationSnapshot
+        Snapshot containing ``success_rate_history``.
+    window : int, default 20
+        Maximum number of recent updates kept in view before the x-axis slides.
+    title : str, optional
+        Custom chart title. Defaults to ``"Success Rate over Time"``.
+    return_df : bool, default False
+        When ``True``, return the windowed Polars DataFrame instead of a Figure.
+    """
+    if isinstance(window, bool) or not isinstance(window, int) or window < 1:
+        raise ValueError("window must be a positive integer.")
+
+    visible = snapshot.success_rate_history[-window:]
+    steps = [step for step, _ in visible]
+    rates = [rate for _, rate in visible]
+    df = pl.DataFrame(
+        {"Update": steps, "SuccessRate": rates},
+        schema={"Update": pl.Int64, "SuccessRate": pl.Float64},
+    )
+    if return_df:
+        return df
+
+    import plotly.graph_objects as go
+
+    line_color = "#111827"
+    if steps:
+        x_end = max(window, steps[-1])
+        x_start = x_end - window + 1
+    else:
+        x_start, x_end = 1, window
+
+    valid_rates = [r for r in rates if r is not None]
+    y_max = max([snapshot.config.baseline_probability * 1.5, *valid_rates], default=0.10) * 1.25
+
+    fig = go.Figure()
+    fig.add_hline(
+        y=snapshot.config.baseline_probability,
+        line_dash="dash",
+        line_color="#94A3B8",
+        line_width=1.25,
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=steps,
+            y=rates,
+            mode="lines+markers",
+            line=dict(color=line_color, width=2.25),
+            marker=dict(size=5, color=line_color),
+            name="Success Rate",
+            hovertemplate="Update %{x}<br>Success Rate: %{y:.2%}<extra></extra>",
+        )
+    )
+    fig.update_layout(
+        title=title or "Success Rate over Time",
+        template="pega",
+        showlegend=False,
+        height=240,
+        margin=dict(l=48, r=12, t=42, b=40),
+        xaxis=dict(
+            title="Timeline",
+            range=[x_start - 0.5, x_end + 0.5],
+            tickformat="d",
+            automargin=True,
+        ),
+        yaxis=dict(
+            title="Success Rate",
+            range=[0, min(1.0, max(0.05, y_max))],
+            tickformat=".1%",
+            automargin=True,
+        ),
     )
     return fig

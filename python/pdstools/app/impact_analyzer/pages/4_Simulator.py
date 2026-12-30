@@ -21,6 +21,7 @@ from pdstools.impactanalyzer import (
     ImpactSimulator,
     SimulationConfig,
     plot_auc_timeline,
+    plot_success_rate_timeline,
 )
 from pdstools.utils.streamlit_utils import standard_page_config
 
@@ -446,8 +447,24 @@ def _render_live_dashboard() -> None:
 
     from pdstools.utils.metric_limits import MetricLimits
 
-    # Top half: 3 direct-measurement diagnostic cards
-    col_auc, col_opt, col_drv = st.columns(3)
+    # Top half: 4 direct-measurement diagnostic cards (narrower trendlines + wider DA charts)
+    col_sr, col_auc, col_opt, col_drv = st.columns([0.85, 0.85, 1.15, 1.15])
+
+    with col_sr:
+        sr_headline = f"{nba_ctr:.2%}" if nba_impr > 0 else "n/a"
+        sr_subtitle = f"{int(round(nba_acc)):,} / {int(round(nba_impr)):,} responses"
+        st.metric(
+            "Success Rate",
+            sr_headline,
+            delta=sr_subtitle,
+            delta_color="off",
+            delta_arrow="off",
+            help=(
+                "Cumulative NBA positive response rate (Accepts / Impressions). "
+                "The dashed reference line marks the configured channel baseline probability."
+            ),
+        )
+        st.plotly_chart(plot_success_rate_timeline(snap))
 
     with col_auc:
         auc_limits = MetricLimits.get_limit_for_metric("ModelPerformance") or {}
