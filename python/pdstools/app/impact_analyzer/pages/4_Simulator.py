@@ -405,7 +405,7 @@ st.html(
     """
     <style>
     [data-testid="stMainBlockContainer"] {
-        padding-top: 1.5rem !important;
+        padding-top: 2.75rem !important;
         padding-bottom: 1rem !important;
     }
     .st-key-sim_kpi_panel {
