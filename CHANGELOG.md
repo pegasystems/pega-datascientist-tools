@@ -102,6 +102,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Breaking:** pdstools needs Python 3.11.5 or later; support for Python 3.10
+  is dropped. On Python 3.10, installers keep selecting the last release that
+  supports it.
+- The `pdstools` apps listen on `127.0.0.1` by default instead of on all network
+  interfaces, because they have no authentication and can read and write files
+  on the host. To share an app, or run it in a container, pass
+  `--server.address 0.0.0.0` or set `STREAMLIT_SERVER_ADDRESS`.
 - Decision Analysis Tool re-ranking treats a zero Value as neutral and keeps
   mandatory-action ordering independent of reconstructed PVCL scores (#1033).
 - Business Levers marks all-mandatory selections with ★; Thresholding flags
@@ -142,6 +149,30 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Decision Analyzer win/loss analysis uses one definition of winning: the best
+  action of the comparison group is in the top `win_rank`. The lists of
+  actions a group wins from and loses to, and
+  `get_winning_or_losing_interactions`, used "any action ranked below or above
+  the group" instead. They included decisions the group did not win, ignored
+  the winning rank selected in the app, and disagreed with
+  `get_win_loss_counts`. `get_winning_or_losing_interactions` has a new
+  `win_rank` argument, 1 by default. The private helpers `_winning_from` and
+  `_losing_to` are removed; the latter always returned no rows at rank 1.
+- `DecisionAnalyzer` treats NaN scores as missing. Actions that were filtered
+  out before arbitration can have NaN instead of null for priority and
+  propensity. They counted as prioritized and ranked first, which hid most of
+  the influence of the prioritization factors and marked stages without scores
+  as having propensities. Sensitivity, win/loss, rank and offer quality results
+  change for such data, including `sample_eev2.parquet`.
+- Decision Analyzer sampling by a number of interactions (`sample_interactions`,
+  `prepare_and_save`, `pdstools da --sample`) keeps exactly that number when the
+  data has fewer than about 100,000 interactions. It estimated the total from a
+  1% slice, so small data could give a far too small sample or none, and the
+  result changed with Polars 2.1. `prepare_and_save` no longer returns the full
+  data when the sample turns out smaller than requested.
+- `ONNXModel.from_sklearn_pipeline` writes opset 22 models with every
+  `skl2onnx` version. With `skl2onnx` 1.21 it wrote opset 26, which
+  `onnxruntime` 1.24 and older cannot load, so `validate()` failed.
 - `ADMDatamart.predictor_data` keeps its row order from one collect to the next;
   three of its joins had no order guarantee when Polars runs on several threads.
 - Decision Analyzer no longer marks missing or non-finite priority values as

@@ -21,6 +21,10 @@ classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
 ]
 keywords = [
     "pega",
@@ -29,7 +33,7 @@ keywords = [
     "datascientist",
     "tools",
 ]
-requires-python = ">=3.10,<3.15"
+requires-python = ">=3.11.5,<3.15"
 # Direct dependencies use bounded constraints (>=floor, <next-major) so that
 #   - the `Python tests floor.yml` workflow can prove the floors actually work
 #     (uv sync --resolution=lowest-direct), and
@@ -83,11 +87,9 @@ app = [
 onnx = [
     'scikit-learn>=1.6.1',
     'skl2onnx>=1.19.1', # Updated to be compatible with onnx 1.19.0+
-    'onnx>=1.18,<1.24', # Using ONNX 1.18.x specifically
+    'onnx>=1.18,<1.25', # Using ONNX 1.18.x specifically
     'pdstools[api]',
-    # onnxruntime 1.24+ dropped cp310 wheels; keep py3.10 on the 1.23.x line.
-    "onnxruntime>=1.22,<1.24; python_version < '3.11'",
-    "onnxruntime>=1.22,<1.25; python_version >= '3.11'",
+    "onnxruntime>=1.22,<1.33",
     "scipy>=1.15.3",
 ]
 torch = [
@@ -99,8 +101,25 @@ torch = [
 # everything install `pdstools[all,torch,nlp]`. CI runs torch- and nlp-
 # requiring tests in the dedicated TorchTests job.
 all = ['pdstools[app, pega_io, onnx, explanations]']
-dev = ['pre-commit', 'ruff>=0.15.19,<0.18', 'mypy>=1.18,<3', 'pyright>=1.1.411,<2', 'pyrefly>=1.1.1,<2', 'types-PyYAML', 'types-requests']
-docs = ['sphinx','furo','sphinx-autoapi','nbsphinx','sphinx-copybutton','sphinx-tabs','myst-parser', 'sphinx-argparse', 'xgboost', 'pydantic', 'httpx', 'streamlit', 'duckdb', 'anyio']
+dev = ['pre-commit', 'ruff>=0.15.19,<0.18', 'mypy>=1.18,<3', 'pyright>=1.1.411,<2', 'pyrefly>=1.1.1,<2', 'types-PyYAML', 'types-requests', 'watchdog']
+# The Sphinx packages need Python 3.13: docutils 0.23 needs Sphinx 9.2, which
+# has no release for older versions. Both docs workflows run on Python 3.13.
+docs = [
+    "sphinx; python_version >= '3.13'",
+    "furo; python_version >= '3.13'",
+    "sphinx-autoapi; python_version >= '3.13'",
+    "nbsphinx; python_version >= '3.13'",
+    "sphinx-copybutton; python_version >= '3.13'",
+    "sphinx-tabs; python_version >= '3.13'",
+    "myst-parser; python_version >= '3.13'",
+    "sphinx-argparse; python_version >= '3.13'",
+    "xgboost",
+    "pydantic",
+    "httpx",
+    "streamlit",
+    "duckdb",
+    "anyio",
+]
 tests = [
     'testbook>=0.4',
     'pytest>=8',
@@ -134,7 +153,7 @@ dev = [
 ]
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py311"
 line-length = 120
 
 [tool.ruff.lint]
@@ -274,13 +293,13 @@ exclude_lines = [
 ]
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.11"
 ignore_missing_imports = true
 warn_unused_ignores = true
 no_implicit_optional = true
 
 [tool.pyrefly]
-python-version = "3.10.0"
+python-version = "3.11.5"
 preset = "legacy"
 ignore-missing-imports = ["*"]
 

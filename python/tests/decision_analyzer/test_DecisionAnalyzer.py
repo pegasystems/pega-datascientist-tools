@@ -22,6 +22,7 @@ from pdstools.decision_analyzer.utils import (
     determine_extract_type,
     get_table_definition,
 )
+from polars.testing import assert_frame_equal
 
 basePath = pathlib.Path(__file__).parent.parent.parent.parent
 
@@ -995,6 +996,70 @@ class TestSelectedGroupRankBoundariesWinLoss:
                 groupby_cols=["Action"],
                 top_k=10,
             )
+
+    @pytest.mark.parametrize("win_rank", [1, 2, 3])
+    def test_win_and_loss_decisions_agree_with_counts(self, da_win_loss_boundary_tiny, win_rank):
+        scoring = da_win_loss_boundary_tiny.scoring
+        group = pl.col("Action").is_in(["B", "F"])
+        counts = scoring.get_win_loss_counts(group, win_rank=win_rank)
+        won, lost = (
+            set(
+                scoring.get_winning_or_losing_interactions(group, win=win, win_rank=win_rank)
+                .collect()["Interaction ID"]
+                .to_list()
+            )
+            for win in (True, False)
+        )
+        assert (len(won), len(lost)) == (counts["wins"], counts["losses"])
+        assert not won & lost
+
+    @pytest.mark.parametrize(
+        ("group", "win_rank", "beaten", "beaten_by"),
+        [
+            # I1 ranks A, B, D, C and I2 ranks E, F, G; the selected group is B, C and E.
+            (pl.col("Group") == "Selected", 1, ["F", "G"], ["A"]),
+            (pl.col("Group") == "Selected", 2, ["D", "G"], []),
+            # B ranks second: it does not beat D and C unless the top 2 win.
+            (pl.col("Action") == "B", 1, [], ["A"]),
+            (pl.col("Action") == "B", 2, ["C", "D"], []),
+            (pl.col("Action") == "C", 2, [], ["A", "B"]),
+            ([pl.col("Group") == "Selected", pl.col("Issue") == "Issue1"], 2, ["D"], []),
+        ],
+    )
+    def test_competitors_follow_win_rank(self, da_win_loss_boundary_tiny, group, win_rank, beaten, beaten_by):
+        scoring = da_win_loss_boundary_tiny.scoring
+        actions = {
+            status: scoring.get_win_loss_distribution_data(
+                "Action", win_rank=win_rank, group_filter=group, status=status
+            )
+            .collect()["Action"]
+            .sort()
+            .to_list()
+            for status in ("Wins", "Losses")
+        }
+        assert actions == {"Wins": beaten, "Losses": beaten_by}
+
+        winning_from, losing_to = scoring.get_win_loss_distributions(
+            interactions_win=scoring.get_winning_or_losing_interactions(group, win=True, win_rank=win_rank),
+            interactions_loss=scoring.get_winning_or_losing_interactions(group, win=False, win_rank=win_rank),
+            groupby_cols=["Action"],
+            top_k=10,
+            group_filter=group,
+            win_rank=win_rank,
+        )
+        assert winning_from.collect()["Action"].sort().to_list() == beaten
+        assert losing_to.collect()["Action"].sort().to_list() == beaten_by
+
+    def test_win_loss_distributions_without_group_include_the_winner(self, da_win_loss_boundary_tiny):
+        interactions = pl.LazyFrame({"Interaction ID": ["I1", "I2"]})
+        _, losing_to = da_win_loss_boundary_tiny.scoring.get_win_loss_distributions(
+            interactions_win=interactions,
+            interactions_loss=interactions,
+            groupby_cols=["Action"],
+            top_k=10,
+            win_rank=1,
+        )
+        assert losing_to.collect()["Action"].sort().to_list() == ["A", "E"]
 
     def test_win_loss_counts_at_rank_1(self, da_win_loss_boundary_tiny):
         selected_group_filter = pl.col("Group") == "Selected"
@@ -2125,7 +2190,7 @@ class TestFilteringAndScoping:
         """stage=None falls back to non-null Priority rows."""
         result = da_v2.aggregates.remaining_at_stage(stage=None)
         df = result.collect()
-        assert df.height == 1143136
+        assert df.height == 29421
         # All rows should have non-null Priority
         assert df["Priority"].null_count() == 0
 
@@ -2245,9 +2310,7 @@ class TestOfferQualityAnalysis:
         """Test that stages_with_propensity detects stages with propensity scores."""
         stages = da_v2.stages_with_propensity
         assert isinstance(stages, list)
-        assert len(stages) == 5
-        assert "Arbitration" in stages
-        assert "Output" in stages
+        assert set(stages) == {"Arbitration", "Bundling", "Output"}
 
     def test_stages_with_propensity_v1(self, da_v1):
         """Test stages_with_propensity on v1 data."""
@@ -2829,6 +2892,21 @@ class TestMinimalSensitivity:
     def test_influence_values_non_negative(self, da_minimal):
         df = da_minimal.scoring.get_sensitivity(win_rank=1).collect()
         assert df["Influence"].min() == 1
+
+    def test_nan_scores_count_as_missing(self, da_minimal):
+        """Actions filtered out before arbitration can have NaN instead of null scores."""
+        raw = pl.read_csv(f"{basePath}/data/da/sample_eev2_minimal.csv")
+        assert raw["Priority"].null_count() > 0
+        da_nan = DecisionAnalyzer(raw.with_columns(pl.col(pl.Float64).fill_null(float("nan"))).lazy())
+
+        assert_frame_equal(
+            da_nan.decision_data.select("Interaction ID", "Action", "Priority", "Propensity", "Rank").collect(),
+            da_minimal.decision_data.select("Interaction ID", "Action", "Priority", "Propensity", "Rank").collect(),
+        )
+        assert_frame_equal(
+            da_nan.scoring.get_sensitivity(win_rank=1).collect(),
+            da_minimal.scoring.get_sensitivity(win_rank=1).collect(),
+        )
 
 
 class TestMinimalWinLoss:

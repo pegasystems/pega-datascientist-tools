@@ -586,6 +586,29 @@ def _determine_output_directory(source_path: str | None, output_dir: str | None)
     return Path(".")
 
 
+# Below this many unique IDs in the 1% hash slice, the estimate of the total is
+# too noisy to sample on (at 1000 IDs its standard error is about 3%).
+_MIN_IDS_FOR_ESTIMATE = 1000
+
+
+def _count_interactions(df: pl.LazyFrame, id_column: str) -> tuple[int, bool]:
+    """Count the unique interactions: estimated for large data, exact for small data.
+
+    Reading a 1% hash slice is much cheaper than collecting all unique IDs, but
+    it only gives a usable estimate when enough IDs fall in the slice.
+
+    Returns
+    -------
+    tuple[int, bool]
+        The number of unique interactions, and whether it is exact.
+    """
+    sample_slice = df.filter(pl.col(id_column).hash() < int(_UINT64_MAX * 0.01))
+    sample_unique = sample_slice.select(pl.n_unique(id_column)).collect().item()
+    if sample_unique >= _MIN_IDS_FOR_ESTIMATE:
+        return sample_unique * 100, False
+    return df.select(pl.n_unique(id_column)).collect().item(), True
+
+
 def sample_interactions(
     df: pl.LazyFrame,
     n: int | None = None,
@@ -714,24 +737,22 @@ def sample_interactions(
         )
         return df.filter(pl.col(id_column).hash() < threshold)
 
-    # No total known — estimate unique interactions from a small sample of data.
-    # Reading a 1% hash slice is much cheaper than scanning all rows for unique IDs.
-    logger.info("Estimating interaction count from 1%% sample...")
-    sample_slice = df.filter(pl.col(id_column).hash() < int(_UINT64_MAX * 0.01))
-    sample_unique = sample_slice.select(pl.n_unique(id_column)).collect().item()
-    estimated_total = sample_unique * 100  # Scale up from 1% sample
-
-    if estimated_total <= n:
-        logger.info("Estimated %d interactions (≤ requested %d), skipping sampling.", estimated_total, n)
+    # No total known: estimate it from a 1% hash slice, or count when the data is small.
+    total, is_exact = _count_interactions(df, id_column)
+    if total <= n:
+        logger.info("Data has %d interactions (≤ requested %d), skipping sampling.", total, n)
         return df
 
+    if is_exact:
+        # Small data: keep the n interactions with the lowest hash. A threshold
+        # derived from n / total can miss n by a lot when there are few IDs.
+        logger.info("sample_interactions: LAZY hash filter, n=%d of %d", n, total)
+        hashes = df.select(pl.col(id_column).hash().alias("hash")).unique().collect().get_column("hash")
+        return df.filter(pl.col(id_column).hash().is_in(hashes.bottom_k(n).implode()))
+
     # Add 10% buffer to threshold to compensate for estimation variance.
-    threshold = max(1, min(int((_UINT64_MAX * n / estimated_total) * 1.1), _UINT64_MAX))
-    logger.info(
-        "sample_interactions: LAZY hash filter (estimated), n=%d, est_total=%d",
-        n,
-        estimated_total,
-    )
+    threshold = max(1, min(int((_UINT64_MAX * n / total) * 1.1), _UINT64_MAX))
+    logger.info("sample_interactions: LAZY hash filter (estimated), n=%d, est_total=%d", n, total)
     return df.filter(pl.col(id_column).hash() < threshold)
 
 
@@ -861,12 +882,11 @@ def prepare_and_save(
             use_random=use_random,
         )
 
-        # Check if sampling was actually needed (when n-based sampling is requested)
-        if n is not None:
-            actual_count = sampled_lf.select(pl.n_unique(id_column)).collect().item()
-            if actual_count <= n:
-                logger.info("Data has %d interactions (≤ requested %d), skipping file write.", actual_count, n)
-                return df, None
+        # sample_interactions returns its input when the data is not larger than n.
+        # The size of the sample cannot tell: a real sample can hold n or fewer.
+        if n is not None and sampled_lf is df:
+            logger.info("Data has at most %d interactions, skipping file write.", n)
+            return df, None
     else:
         sampled_lf = df
 
@@ -901,18 +921,10 @@ def prepare_and_save(
             sample_percentage = fraction * 100.0
             method = "exact"
         elif n is not None:
-            # Estimate the total using 1% hash sample (same method as sample_interactions)
-            logger.info("Estimating total interaction count from 1%% sample for metadata...")
-            sample_slice = df.filter(pl.col(id_column).hash() < int(_UINT64_MAX * 0.01))
-            sample_unique = sample_slice.select(pl.n_unique(id_column)).collect().item()
-            estimated_total = sample_unique * 100
-
-            if estimated_total > 0:
-                sample_percentage = (processed_count / estimated_total) * 100.0
-                logger.info("Estimated %d total interactions, sample is %.2f%%", estimated_total, sample_percentage)
-            else:
-                sample_percentage = 100.0  # Avoid division by zero
-            method = "approximated"
+            total, is_exact = _count_interactions(df, id_column)
+            sample_percentage = (processed_count / total) * 100.0 if total > 0 else 100.0
+            method = "exact" if is_exact else "approximated"
+            logger.info("%d total interactions (%s), sample is %.2f%%", total, method, sample_percentage)
         else:
             sample_percentage = 0.0
             method = "unknown"

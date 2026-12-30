@@ -601,9 +601,10 @@ The signatures and return shapes are unchanged.
 | `da.get_win_distribution_data(...)`                | `da.scoring.get_win_distribution_data(...)`                   |
 | `da.find_lever_value(...)`                         | `da.scoring.find_lever_value(...)`                            |
 
-Private helpers `_remaining_at_stage`, `_winning_from` and `_losing_to`
-also moved to `da.scoring` — if you were calling them (outside pdstools),
-prefix accordingly.
+The private helper `_remaining_at_stage` also moved to `da.scoring` — if you
+were calling it (outside pdstools), prefix accordingly. `_winning_from` and
+`_losing_to` were removed; use `da.scoring.get_win_loss_distribution_data(...)`
+with `group_filter`, `status` and `win_rank`.
 
 #### What stayed on `DecisionAnalyzer`
 
@@ -632,4 +633,5 @@ is unchanged.
   `pdstools decision_analyzer`, `pdstools impact_analyzer`) — same UX.
 - Polars version requirements: same major line (`<2`), but the tested
   minimum version is now `1.37`.
-- Python version: same minimum (3.10+).
+- Python version: same minimum (3.10+) in 5.0. Later releases need Python
+  3.11.5 or higher; see the changelog.
