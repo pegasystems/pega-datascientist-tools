@@ -404,11 +404,21 @@ with st.sidebar:
 st.html(
     """
     <style>
+    [data-testid="stMainBlockContainer"] {
+        padding-top: 1.5rem !important;
+        padding-bottom: 1rem !important;
+    }
     .st-key-sim_kpi_panel {
         background: linear-gradient(180deg, rgba(31, 107, 255, 0.055) 0%, rgba(31, 107, 255, 0.025) 100%);
         border: 1px solid rgba(31, 107, 255, 0.18) !important;
         border-radius: 12px !important;
-        padding: 1rem 1.25rem 0.75rem 1.25rem !important;
+        padding: 0.75rem 1.25rem 0.5rem 1.25rem !important;
+    }
+    .st-key-sim_ia_panel {
+        background: linear-gradient(180deg, rgba(245, 158, 11, 0.075) 0%, rgba(245, 158, 11, 0.03) 100%);
+        border: 1px solid rgba(245, 158, 11, 0.24) !important;
+        border-radius: 12px !important;
+        padding: 0.75rem 1.25rem 0.5rem 1.25rem !important;
     }
     </style>
     """
@@ -636,25 +646,25 @@ def _render_live_dashboard() -> None:
             else:
                 st.info("No arbitration decisions available for sensitivity analysis.")
 
-    st.divider()
-    st.markdown("##### Impact Analyzer KPIs — 5 Experiments (95% CI error bars)")
+    with st.container(key="sim_ia_panel", border=True):
+        st.markdown("##### Impact Analyzer KPIs — 5 Experiments (95% CI error bars)")
 
-    # Bottom half: side-by-side 5-bar Engagement Lift & Value Lift (95% CI)
-    col_eng, col_val = st.columns(2)
-    with col_eng:
-        st.plotly_chart(
-            ia.plot.lift_bars(
+        # Bottom half: side-by-side 5-bar Engagement Lift & Value Lift (95% CI)
+        col_eng, col_val = st.columns(2)
+        with col_eng:
+            eng_fig = ia.plot.lift_bars(
                 "Engagement_Lift",
                 title="Engagement Lift (95% CI)",
             )
-        )
-    with col_val:
-        st.plotly_chart(
-            ia.plot.lift_bars(
+            eng_fig.update_layout(height=270, paper_bgcolor="rgba(0,0,0,0)")
+            st.plotly_chart(eng_fig)
+        with col_val:
+            val_fig = ia.plot.lift_bars(
                 "Value_Lift",
                 title="Expected Value Lift (95% CI)",
             )
-        )
+            val_fig.update_layout(height=270, paper_bgcolor="rgba(0,0,0,0)")
+            st.plotly_chart(val_fig)
 
 
 _render_live_dashboard()
