@@ -90,7 +90,7 @@ _DIAGNOSTIC_SCHEMA = pl.Schema(
 _LATENT_SIGNAL_BETA = 2.6
 _CUST_SIGNAL_WEIGHT = 0.90
 _ACTION_SIGNAL_WEIGHT = sqrt(1.0 - _CUST_SIGNAL_WEIGHT * _CUST_SIGNAL_WEIGHT)
-_RELEVANCE_POLICY_BETA = 0.7
+_RELEVANCE_POLICY_BETA = 2.5
 _VALUE_DISPLAY_SCALE = 100.0
 
 
@@ -797,8 +797,16 @@ def _simulate(
     if options is not None:
         acc = options.prediction_accuracy
         acc_noise_std = sqrt(max(0.0, 1.0 - acc * acc))
-        app_logit = _logit(options.applicability_pass) if 0.0 < options.applicability_pass < 1.0 else 0.0
-        suit_logit = _logit(options.suitability_pass) if 0.0 < options.suitability_pass < 1.0 else 0.0
+        app_logit = (
+            _calibrated_logit(float(f"{options.applicability_pass:.3g}"), _RELEVANCE_POLICY_BETA)
+            if 0.0 < options.applicability_pass < 1.0
+            else 0.0
+        )
+        suit_logit = (
+            _calibrated_logit(float(f"{options.suitability_pass:.3g}"), _RELEVANCE_POLICY_BETA)
+            if 0.0 < options.suitability_pass < 1.0
+            else 0.0
+        )
         for action in world.spec.actions:
             v_factors[action.id] = (
                 _action_normalized_factor(
